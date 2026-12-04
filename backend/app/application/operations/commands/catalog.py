@@ -1,0 +1,45 @@
+"""Commands on accounts, categories and settings (operations.md §3)."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import ClassVar
+
+from app.domain.models.enums import AccountKind, CategoryKind, Mode
+
+
+@dataclass(frozen=True, kw_only=True)
+class CreateAccountCommand:
+    """From an agent this always becomes an `account_proposal` (FR-MOV-7)."""
+
+    name: ClassVar[str] = "create_account"
+    account_name: str
+    kind: AccountKind
+    identifier: str | None = None   # a label or the last 4 digits only (INV-10)
+
+
+@dataclass(frozen=True, kw_only=True)
+class CreateCategoryCommand:
+    """From an agent this always becomes a `category_proposal` (FR-CLS-2)."""
+
+    name: ClassVar[str] = "create_category"
+    category_name: str
+    kind: CategoryKind = CategoryKind.CATEGORY
+    parent_id: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class UpdateSettingsCommand:
+    """Fields left empty are not changed. The FR-SET-3 warning is the caller's job."""
+
+    name: ClassVar[str] = "update_settings"
+    mode: Mode | None = None
+    default_account_id: str | None = None
+    home_currency: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class InitializeInstanceCommand:
+    """First-start seeding (Epic 1 step 6, DL-25). System actor only; does nothing once done."""
+
+    name: ClassVar[str] = "initialize_instance"
+    default_account_name: str = "Main"

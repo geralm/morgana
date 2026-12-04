@@ -1,0 +1,176 @@
+from __future__ import annotations
+
+from typing import Any
+
+from app.application.operations.audited_writer import AuditedWriter
+from app.application.operations.commands.bulk import BulkCommand
+from app.application.operations.commands.command_serializer import CommandSerializer
+from app.application.operations.context import Context, OperationResult, OperationStatus
+from app.application.operations.handler_context import HandlerContext
+from app.application.operations.mode_authorizer import Decision, ModeAuthorizer
+from app.application.review.review_item_factory import ReviewItemFactory
+from app.domain.models.audit import OperationGroup
+from app.domain.models.enums import Actor, Mode, ReviewStatus
+from app.domain.models.events import DomainEvent, EventType
+from app.domain.models.filter import Filter
+from app.domain.rules.card_number_masker import CardNumberMasker
+from app.domain.rules.movement_validator import MovementValidator
+from app.ports.events import IEventBus
+from app.ports.persistence import IUnitOfWork, IUnitOfWorkFactory
+from app.shared.clock import Clock
+from app.shared.dataclass_codec import DataclassCodec
+from app.shared.id_generator import IdGenerator
+from app.shared.result import ErrorDetail, ErrorType, Result
+
+
+class OperationsService:
+    """THE write path (INV-5, NFR-2, rule 1). Every change to financial data goes through `execute`.
+
+    Steps (operations.md §1): authorize by mode → run the command's handler, which
+    validates (VAL-1–7) → either commit with audit entries under one operation group,
+    or, for a proposal, discard it and open a review item instead (DL-9) → publish events.
+    A failed command writes nothing (VAL-7).
+    """
+
+    def __init__(
+        self, units: IUnitOfWorkFactory, handlers: dict[type, Any], authorizer: ModeAuthorizer,
+        review_items: ReviewItemFactory, serializer: CommandSerializer, events: IEventBus,
+        validator: MovementValidator, masker: CardNumberMasker, codec: DataclassCodec, clock: Clock, ids: IdGenerator,
+    ) -> None:
+        self._units = units
+        self._handlers = handlers
+        self._authorizer = authorizer
+        self._review_items = review_items
+        self._serializer = serializer
+        self._events = events
+        self._validator = validator
+        self._masker = masker
+        self._codec = codec
+        self._clock = clock
+        self._ids = ids
+
+    async def execute(self, command: Any, ctx: Context) -> Result[OperationResult, ErrorDetail]:
+        proposal_reason: str | None = None
+        committed: Result[tuple[OperationResult, int | None], ErrorDetail] | None = None
+        async with self._units.begin() as uow:
+            settings = await uow.settings.get()
+            if not settings.is_success:
+                return settings
+            mode = settings.value.mode if settings.value else Mode.PILOT
+            decision = self._authorizer.before(command, ctx, mode)
+            if not decision.is_success:
+                return decision
+
+            writer = self._writer(uow, ctx, mode)
+            hc = HandlerContext(uow=uow, writer=writer, settings=settings.value, actor=ctx.actor, mode=mode,
+                                clock=self._clock, ids=self._ids, codec=self._codec, validator=self._validator,
+                                masker=self._masker)
+            handled = await self._run(command, hc)
+            if not handled.is_success:
+                if not self._authorizer.propose_instead_of_failing(command, ctx, mode, handled.error_details):
+                    return handled                       # VAL-7: nothing is committed
+                proposal_reason = handled.error_details.code
+            elif decision.value is Decision.EXECUTE:
+                committed = await self._commit(uow, writer, hc, ctx, mode)
+            # A proposal: leave this unit of work without committing (DL-9).
+        if committed is not None:
+            # Events go out after the unit of work is closed and its lock released.
+            if committed.is_success and committed.value[0].status is OperationStatus.COMMITTED:
+                await self._publish(writer, committed.value[0].data_version or 0, committed.value[1])
+            return committed if not committed.is_success else Result.ok(committed.value[0])
+        return await self._propose(command, ctx, mode, proposal_reason)
+
+    # ---- execution -----------------------------------------------------------------
+
+    async def _run(self, command: Any, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        commands = command.commands if isinstance(command, BulkCommand) else [command]
+        for single in commands:
+            if isinstance(single, BulkCommand):
+                return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("invalid_input", "Bulk cannot be nested."))
+            handler = self._handlers.get(type(single))
+            if handler is None:
+                return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("invalid_input", "Unknown command."))
+            done = await handler.handle(single, hc)
+            if not done.is_success:
+                return done
+        return Result.ok(None)
+
+    async def _commit(self, uow: IUnitOfWork, writer: AuditedWriter, hc: HandlerContext, ctx: Context,
+                      mode: Mode) -> Result[tuple[OperationResult, int | None], ErrorDetail]:
+        """Returns the result and, when review items were opened, the new open count (for events)."""
+        if not writer.entries:
+            return Result.ok((OperationResult(status=OperationStatus.NO_CHANGE, mode=mode), None))
+        meta = await uow.meta.get()
+        if not meta.is_success:
+            return meta
+        review_ids: list[str] = []
+        for follow_up in hc.follow_ups:   # date_check (VAL-3, DL-6), total_mismatch (VAL-4)
+            item = self._review_items.follow_up(follow_up, meta.value.data_version + 1, ctx.trigger_id)
+            added = await writer.add("review_items", item, actor=Actor.SYSTEM)   # DL-10
+            if not added.is_success:
+                return added
+            review_ids.append(item.id)
+        summary = writer.summary()
+        group = OperationGroup(id=writer.group_id, label=ctx.group_label, actor=ctx.actor, mode=mode,
+                               summary_json=self._codec.to_dict(summary), at=self._clock.now())
+        added_group = await uow.operation_groups.add(group)
+        if not added_group.is_success:
+            return added_group
+        open_count = await self._open_review_count(uow) if review_ids else None
+        committed = await uow.commit()
+        if not committed.is_success:
+            return committed
+        return Result.ok((OperationResult(
+            status=OperationStatus.COMMITTED, mode=mode, group_id=group.id, data_version=committed.value,
+            created_ids=writer.created_ids(), updated_ids=writer.updated_ids(),
+            review_item_ids=tuple(review_ids), summary=summary), open_count))
+
+    async def _propose(self, command: Any, ctx: Context, mode: Mode,
+                       reason: str | None) -> Result[OperationResult, ErrorDetail]:
+        """Pilot agent writes, agent account/category creation (every mode), agent VAL-2 overruns (DL-8)."""
+        async with self._units.begin() as uow:
+            meta = await uow.meta.get()
+            if not meta.is_success:
+                return meta
+            item = self._review_items.proposal(self._authorizer.proposal_kind(command),
+                                               self._serializer.to_json(command), meta.value.data_version + 1,
+                                               ctx.trigger_id, reason)
+            writer = self._writer(uow, Context(Actor.SYSTEM, ctx.trigger_type, ctx.trigger_id), mode)
+            added = await writer.add("review_items", item)   # DL-10: system record, audited
+            if not added.is_success:
+                return added
+            group = OperationGroup(id=writer.group_id, label=None, actor=Actor.SYSTEM, mode=mode,
+                                   at=self._clock.now())
+            added_group = await uow.operation_groups.add(group)
+            if not added_group.is_success:
+                return added_group
+            open_count = await self._open_review_count(uow)
+            committed = await uow.commit()
+            if not committed.is_success:
+                return committed
+        await self._publish(writer, committed.value, open_count)
+        return Result.ok(OperationResult(status=OperationStatus.PROPOSED, mode=mode, group_id=group.id,
+                                         data_version=committed.value, review_item_ids=(item.id,)))
+
+    # ---- helpers -------------------------------------------------------------------
+
+    def _writer(self, uow: IUnitOfWork, ctx: Context, mode: Mode) -> AuditedWriter:
+        return AuditedWriter(uow, self._codec, self._clock, self._ids, self._ids.new_id(), ctx.actor, mode,
+                             ctx.trigger_type, ctx.trigger_id)
+
+    async def _open_review_count(self, uow: IUnitOfWork) -> int | None:
+        found = await uow.review_items.find(Filter.where(status=ReviewStatus.OPEN))
+        return len(found.value) if found.is_success else None
+
+    async def _publish(self, writer: AuditedWriter, data_version: int, open_reviews: int | None) -> None:
+        """NFR-11: `record_changed` per record, `review_count_changed` when review items were opened (DL-24)."""
+        seen: set[tuple[str, str]] = set()
+        for entry in writer.entries:
+            key = (entry.record_type, entry.record_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            await self._events.publish(DomainEvent(EventType.RECORD_CHANGED, {
+                "record_type": entry.record_type, "record_id": entry.record_id, "data_version": data_version}))
+        if open_reviews is not None:
+            await self._events.publish(DomainEvent(EventType.REVIEW_COUNT_CHANGED, {"open": open_reviews}))

@@ -14,10 +14,46 @@ from app.adapters.persistence.sqlite.sqlite_table_store import SqliteTableStore
 from app.adapters.persistence.table_unit_of_work import TableStore, TableUnitOfWorkFactory
 from app.adapters.storage.local.local_storage_provider import LocalStorageProvider
 from app.api.controllers.health_controller import HealthController
+from app.application.operations.commands.catalog import (
+    CreateAccountCommand,
+    CreateCategoryCommand,
+    InitializeInstanceCommand,
+    UpdateSettingsCommand,
+)
+from app.application.operations.commands.catalog_handlers import (
+    CreateAccountHandler,
+    CreateCategoryHandler,
+    InitializeInstanceHandler,
+    UpdateSettingsHandler,
+)
+from app.application.operations.commands.command_serializer import CommandSerializer
+from app.application.operations.commands.link_handlers import LinkHandler, UnlinkHandler
+from app.application.operations.commands.movement_handlers import (
+    EditFieldsHandler,
+    RegisterMovementsHandler,
+    RestoreHandler,
+    SetTypeHandler,
+    SoftDeleteHandler,
+)
+from app.application.operations.commands.movements import (
+    EditFieldsCommand,
+    LinkCommand,
+    RegisterMovementsCommand,
+    RestoreCommand,
+    SetTypeCommand,
+    SoftDeleteCommand,
+    UnlinkCommand,
+)
+from app.application.operations.mode_authorizer import ModeAuthorizer
+from app.application.operations.operations_service import OperationsService
+from app.application.review.review_item_factory import ReviewItemFactory
 from app.api.result_http_mapper import ResultHttpMapper
 from app.config.bootstrap_config import BootstrapConfig
 from app.domain.models.enums import PersistenceKind
+from app.domain.rules.card_number_masker import CardNumberMasker
+from app.domain.rules.movement_validator import MovementValidator
 from app.shared.clock import Clock, SystemClock
+from app.shared.currency_catalog import CurrencyCatalog
 from app.shared.dataclass_codec import DataclassCodec
 from app.shared.id_generator import IdGenerator, UuidIdGenerator
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -54,6 +90,26 @@ class Container:
         self.unit_of_work_factory = TableUnitOfWorkFactory(lambda: store, self.codec)
         self.storage = LocalStorageProvider(config.files_dir)
         self.event_bus = InProcessEventBus()
+
+        handlers: dict[type, object] = {
+            RegisterMovementsCommand: RegisterMovementsHandler(),
+            EditFieldsCommand: EditFieldsHandler(),
+            SetTypeCommand: SetTypeHandler(),
+            SoftDeleteCommand: SoftDeleteHandler(),
+            RestoreCommand: RestoreHandler(),
+            LinkCommand: LinkHandler(),
+            UnlinkCommand: UnlinkHandler(),
+            CreateAccountCommand: CreateAccountHandler(self.text_normalizer),
+            CreateCategoryCommand: CreateCategoryHandler(self.text_normalizer),
+            UpdateSettingsCommand: UpdateSettingsHandler(CurrencyCatalog()),
+            InitializeInstanceCommand: InitializeInstanceHandler(config.persistence),
+        }
+        self.command_serializer = CommandSerializer(self.codec)
+        self.operations = OperationsService(
+            self.unit_of_work_factory, handlers, ModeAuthorizer(), ReviewItemFactory(self.clock, self.id_generator),
+            self.command_serializer, self.event_bus, MovementValidator(), CardNumberMasker(), self.codec,
+            self.clock, self.id_generator,
+        )
 
         self.result_http_mapper = ResultHttpMapper()
         self.health_controller = HealthController(self.result_http_mapper)

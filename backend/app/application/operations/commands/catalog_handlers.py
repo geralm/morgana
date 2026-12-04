@@ -1,0 +1,146 @@
+"""Handlers for accounts, categories, settings and first-start seeding (operations.md §3)."""
+from __future__ import annotations
+
+import dataclasses
+
+from app.application.operations.commands.catalog import (
+    CreateAccountCommand,
+    CreateCategoryCommand,
+    InitializeInstanceCommand,
+    UpdateSettingsCommand,
+)
+from app.application.operations.handler_context import HandlerContext
+from app.domain.models.account import Account
+from app.domain.models.category import Category
+from app.domain.models.enums import (
+    AccountCreatedBy,
+    AccountKind,
+    CategoryKind,
+    CategoryOrigin,
+    Lifecycle,
+    Mode,
+    PersistenceKind,
+)
+from app.domain.models.settings import Settings
+from app.shared.currency_catalog import CurrencyCatalog
+from app.shared.result import ErrorDetail, ErrorType, Result
+from app.shared.text_normalizer import TextNormalizer
+
+
+class _Names:
+    @staticmethod
+    def invalid(message: str) -> Result[None, ErrorDetail]:
+        return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("invalid_input", message))
+
+    @staticmethod
+    def taken(message: str) -> Result[None, ErrorDetail]:
+        return Result.fail(ErrorType.CONFLICT, ErrorDetail("name_taken", message))
+
+
+class CreateAccountHandler:
+    """Accounts are created by the owner, or by approving an agent's proposal (FR-MOV-7)."""
+
+    def __init__(self, normalizer: TextNormalizer) -> None:
+        self._normalizer = normalizer
+
+    async def handle(self, command: CreateAccountCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        name = command.account_name.strip()
+        if not name:
+            return _Names.invalid("An account needs a name.")
+        accounts = await hc.accounts()
+        if not accounts.is_success:
+            return accounts
+        wanted = self._normalizer.normalize(name)
+        if any(self._normalizer.normalize(a.name) == wanted and a.lifecycle is Lifecycle.ACTIVE
+               for a in accounts.value.values()):
+            return _Names.taken("An account with this name exists.")
+        identifier = None
+        if command.identifier:
+            # INV-10: a number keeps only its last 4 digits; a label is kept, masked.
+            identifier = hc.masker.last4(command.identifier) or hc.mask(command.identifier.strip())
+        now = hc.clock.now()
+        account = Account(id=hc.ids.new_id(), name=hc.mask(name) or name, kind=command.kind, identifier=identifier,
+                          created_by=AccountCreatedBy.USER if hc.is_owner else AccountCreatedBy.APPROVED_PROPOSAL,
+                          created_at=now, updated_at=now)
+        added = await hc.writer.add("accounts", account)
+        return added if not added.is_success else Result.ok(None)
+
+
+class CreateCategoryHandler:
+    """User categories and tags (FR-CLS-1); an agent can only propose one (FR-CLS-2)."""
+
+    def __init__(self, normalizer: TextNormalizer) -> None:
+        self._normalizer = normalizer
+
+    async def handle(self, command: CreateCategoryCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        name = command.category_name.strip()
+        if not name:
+            return _Names.invalid("A category needs a name.")
+        categories = await hc.categories()
+        if not categories.is_success:
+            return categories
+        if command.parent_id is not None:
+            parent = categories.value.get(command.parent_id)
+            if parent is None or parent.lifecycle is not Lifecycle.ACTIVE or parent.kind is not CategoryKind.CATEGORY:
+                return Result.fail(ErrorType.VALIDATION_ERROR,
+                                   ErrorDetail("VAL-5", "The parent category does not exist or is not active.", {"rule": "VAL-5"}))
+        wanted = self._normalizer.normalize(name)
+        if any(self._normalizer.normalize(c.name) == wanted and c.parent_id == command.parent_id
+               and c.kind is command.kind and c.lifecycle is Lifecycle.ACTIVE for c in categories.value.values()):
+            return _Names.taken("A category with this name exists here.")
+        now = hc.clock.now()
+        category = Category(id=hc.ids.new_id(), name=name, parent_id=command.parent_id, kind=command.kind,
+                            origin=CategoryOrigin.USER, created_at=now, updated_at=now)
+        added = await hc.writer.add("categories", category)
+        return added if not added.is_success else Result.ok(None)
+
+
+class UpdateSettingsHandler:
+    """Mode, default account and home currency (FR-SET-2). Existing amounts are never converted (FR-SET-3)."""
+
+    def __init__(self, currencies: CurrencyCatalog) -> None:
+        self._currencies = currencies
+
+    async def handle(self, command: UpdateSettingsCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        before = hc.settings
+        if before is None:
+            return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "The instance is not initialized."))
+        changes: dict[str, object] = {}
+        if command.mode is not None:
+            changes["mode"] = command.mode
+        if command.default_account_id is not None:
+            account = await hc.require("accounts", command.default_account_id)
+            if not account.is_success:
+                return account
+            if account.value.lifecycle is not Lifecycle.ACTIVE:
+                return Result.fail(ErrorType.VALIDATION_ERROR,
+                                   ErrorDetail("VAL-5", "The account is not active.", {"rule": "VAL-5"}))
+            changes["default_account_id"] = command.default_account_id
+        if command.home_currency is not None:
+            if not self._currencies.is_known(command.home_currency):
+                return _Names.invalid("Unknown currency code.")
+            changes["home_currency"] = command.home_currency.strip().upper()
+        if not changes:
+            return Result.ok(None)
+        saved = await hc.writer.save_settings(before, dataclasses.replace(before, **changes))
+        return saved if not saved.is_success else Result.ok(None)
+
+
+class InitializeInstanceHandler:
+    """First start: settings (Pilot, no currency yet), account "Main" as default (FR-SET-1, DL-12)."""
+
+    def __init__(self, persistence: PersistenceKind) -> None:
+        self._persistence = persistence
+
+    async def handle(self, command: InitializeInstanceCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        if hc.settings is not None:
+            return Result.ok(None)   # already initialized: nothing to do
+        now = hc.clock.now()
+        main = Account(id=hc.ids.new_id(), name=command.default_account_name, kind=AccountKind.BANK,
+                       created_by=AccountCreatedBy.USER, created_at=now, updated_at=now)
+        added = await hc.writer.add("accounts", main)
+        if not added.is_success:
+            return added
+        settings = Settings(default_account_id=main.id, mode=Mode.PILOT, persistence=self._persistence)
+        saved = await hc.writer.save_settings(None, settings)
+        return saved if not saved.is_success else Result.ok(None)

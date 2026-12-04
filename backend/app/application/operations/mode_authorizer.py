@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+from enum import Enum
+from typing import Any
+
+from app.application.operations.commands.bulk import BulkCommand
+from app.application.operations.commands.catalog import (
+    CreateAccountCommand,
+    CreateCategoryCommand,
+    InitializeInstanceCommand,
+)
+from app.application.operations.commands.movements import LinkCommand
+from app.application.operations.context import Context
+from app.domain.models.enums import Actor, Mode, ReviewKind
+from app.shared.result import ErrorDetail, ErrorType, Result
+
+
+class Decision(Enum):
+    EXECUTE = "execute"
+    PROPOSE = "propose"   # becomes a review item; nothing else is written
+
+
+class ModeAuthorizer:
+    """Decides what a command may do in the current mode (operations.md §2, FR-MOD-1, NFR-1).
+
+    The agent graph binds tools per mode too (Epic 2); this is the second guard.
+    """
+
+    _SYSTEM_ONLY = (InitializeInstanceCommand,)
+
+    def before(self, command: Any, ctx: Context, mode: Mode) -> Result[Decision, ErrorDetail]:
+        """Checked before anything runs. Agent writes are validated first, then proposed (DL-9)."""
+        if isinstance(command, self._SYSTEM_ONLY) and ctx.actor is not Actor.SYSTEM:
+            return self._forbidden("This operation is reserved to the system.")
+        if ctx.actor is Actor.SYSTEM and not isinstance(command, self._SYSTEM_ONLY):
+            return self._forbidden("The system actor only performs bookkeeping.")
+        if ctx.actor is not Actor.AGENT:
+            # Owner actions need no mode approval (FR-DSH-3); plan execution is checked in Epic 10.
+            return Result.ok(Decision.EXECUTE)
+        if mode is Mode.PLANNING:
+            return self._forbidden("Planning Mode does not allow changes.")
+        if self._creates_structure(command) or mode is Mode.PILOT:
+            return Result.ok(Decision.PROPOSE)          # FR-MOV-7, FR-CLS-2; Pilot: every agent write
+        return Result.ok(Decision.EXECUTE)              # Automatic
+
+    def propose_instead_of_failing(self, command: Any, ctx: Context, mode: Mode, error: ErrorDetail) -> bool:
+        """DL-8: an agent link over the VAL-2 limit becomes a proposal in every mode (except Planning)."""
+        return (ctx.actor is Actor.AGENT and mode is not Mode.PLANNING and error.code == "VAL-2"
+                and self._contains(command, LinkCommand))
+
+    def proposal_kind(self, command: Any) -> ReviewKind:
+        if isinstance(command, CreateAccountCommand):
+            return ReviewKind.ACCOUNT_PROPOSAL
+        if isinstance(command, CreateCategoryCommand):
+            return ReviewKind.CATEGORY_PROPOSAL
+        return ReviewKind.PROPOSED_CHANGE
+
+    def _creates_structure(self, command: Any) -> bool:
+        return self._contains(command, CreateAccountCommand) or self._contains(command, CreateCategoryCommand)
+
+    def _contains(self, command: Any, command_type: type) -> bool:
+        if isinstance(command, BulkCommand):
+            return any(self._contains(c, command_type) for c in command.commands)
+        return isinstance(command, command_type)
+
+    @staticmethod
+    def _forbidden(message: str) -> Result[Decision, ErrorDetail]:
+        return Result.fail(ErrorType.UNAUTHORIZED, ErrorDetail("mode_forbidden", message))
