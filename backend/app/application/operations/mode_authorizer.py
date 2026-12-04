@@ -9,7 +9,9 @@ from app.application.operations.commands.catalog import (
     CreateCategoryCommand,
     InitializeInstanceCommand,
 )
+from app.application.operations.commands.intake import RecordDocumentCommand, SubmitPlanCommand
 from app.application.operations.commands.movements import LinkCommand
+from app.application.operations.commands.proposals import ApproveProposalCommand, RejectProposalCommand
 from app.application.operations.commands.undo import UndoGroupCommand
 from app.application.operations.context import Context
 from app.domain.models.enums import Actor, Mode, ReviewKind
@@ -27,7 +29,8 @@ class ModeAuthorizer:
     The agent graph binds tools per mode too (Epic 2); this is the second guard.
     """
 
-    _SYSTEM_ONLY = (InitializeInstanceCommand,)
+    _SYSTEM_ONLY = (InitializeInstanceCommand, RecordDocumentCommand)
+    _OWNER_ONLY = (ApproveProposalCommand, RejectProposalCommand)
 
     def before(self, command: Any, ctx: Context, mode: Mode) -> Result[Decision, ErrorDetail]:
         """Checked before anything runs. Agent writes are validated first, then proposed (DL-9)."""
@@ -35,6 +38,13 @@ class ModeAuthorizer:
             return self._forbidden("This operation is reserved to the system.")
         if ctx.actor is Actor.SYSTEM and not isinstance(command, self._SYSTEM_ONLY):
             return self._forbidden("The system actor only performs bookkeeping.")
+        if isinstance(command, self._OWNER_ONLY) and ctx.actor not in (Actor.USER_CHAT, Actor.USER_DASHBOARD):
+            return self._forbidden("Only the owner decides on proposals.")
+        if isinstance(command, SubmitPlanCommand):
+            # Plans are Planning Mode output (agents.md §3); they change no financial data.
+            if ctx.actor is Actor.AGENT and mode is not Mode.PLANNING:
+                return self._forbidden("Plans are submitted in Planning Mode only.")
+            return Result.ok(Decision.EXECUTE)
         if getattr(command, "preview", False):
             return Result.ok(Decision.EXECUTE)          # a preview writes nothing (FR-EDT-4), in any mode
         if ctx.actor is not Actor.AGENT:

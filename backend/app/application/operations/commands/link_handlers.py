@@ -38,7 +38,7 @@ class LinkHandler:
             return valid
         now = hc.clock.now()
         link = Link(id=hc.ids.new_id(), kind=command.kind, from_movement_id=source.value.id,
-                    to_movement_id=expense.value.id, decided_by=DecidedBy.USER if hc.is_owner else DecidedBy.AGENT,
+                    to_movement_id=expense.value.id, decided_by=DecidedBy.USER if hc.is_owner and not hc.approved_proposal else DecidedBy.AGENT,
                     created_at=now, updated_at=now)
         added = await hc.writer.add("links", link, AuditAction.LINK)
         return added if not added.is_success else Result.ok(None)

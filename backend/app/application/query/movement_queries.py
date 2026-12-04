@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+from typing import Any
+
+from app.domain.models.enums import Lifecycle, MovementType
+from app.domain.models.filter import Filter, FilterOp
+from app.ports.persistence import IUnitOfWorkFactory
+from app.shared.result import ErrorDetail, ErrorType, Result
+
+
+@dataclass(frozen=True)
+class MovementRow:
+    """One movement as the assistant and the chat see it. Amounts in minor units; no totals (rule 2)."""
+
+    id: str
+    type: str
+    date: dt.date | None
+    date_status: str
+    amount_minor: int | None
+    amount_status: str
+    merchant: str | None
+    account: str | None
+    counter_account: str | None
+    note: str | None
+    lifecycle: str
+
+
+@dataclass(frozen=True)
+class MovementDetail:
+    movement: MovementRow
+    items: list[dict[str, Any]] = field(default_factory=list)
+    links: list[dict[str, Any]] = field(default_factory=list)
+    evidence: list[dict[str, Any]] = field(default_factory=list)
+    version: int = 1
+
+
+class MovementQueries:
+    """Read-only lookups for `list_movements` and `get_record` (agents.md §3). Figures such as totals
+    belong to the query engine of Epic 7; this class only lists records."""
+
+    MAX_ROWS = 50
+
+    def __init__(self, units: IUnitOfWorkFactory) -> None:
+        self._units = units
+
+    async def list(self, date_from: dt.date | None = None, date_to: dt.date | None = None,
+                   type: MovementType | None = None, include_deleted: bool = False,
+                   limit: int = 20) -> Result[list[MovementRow], ErrorDetail]:
+        where = Filter.all()
+        if not include_deleted:
+            where = where.and_("lifecycle", FilterOp.EQ, Lifecycle.ACTIVE)
+        if date_from:
+            where = where.and_("date", FilterOp.GE, date_from)
+        if date_to:
+            where = where.and_("date", FilterOp.LE, date_to)
+        if type:
+            where = where.and_("type", FilterOp.EQ, type)
+        async with self._units.read() as uow:
+            found = await uow.movements.find(where, order_by=["-date", "-created_at"],
+                                             limit=max(1, min(limit, self.MAX_ROWS)))
+            accounts = await uow.accounts.find(Filter.all())
+        if not found.is_success:
+            return found
+        if not accounts.is_success:
+            return accounts
+        names = {a.id: a.name for a in accounts.value}
+        return Result.ok([self._row(m, names) for m in found.value])
+
+    async def get(self, movement_id: str) -> Result[MovementDetail, ErrorDetail]:
+        async with self._units.read() as uow:
+            movement = await uow.movements.get(movement_id)
+            if not movement.is_success:
+                return movement
+            if movement.value is None:
+                return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Movement not found.", {"id": movement_id}))
+            items = await uow.items.find(Filter.where(movement_id=movement_id), order_by=["position"])
+            links_from = await uow.links.find(Filter.where(from_movement_id=movement_id, lifecycle=Lifecycle.ACTIVE))
+            links_to = await uow.links.find(Filter.where(to_movement_id=movement_id, lifecycle=Lifecycle.ACTIVE))
+            evidence = await uow.evidence.find(Filter.where(movement_id=movement_id))
+            accounts = await uow.accounts.find(Filter.all())
+        for found in (items, links_from, links_to, evidence, accounts):
+            if not found.is_success:
+                return found
+        names = {a.id: a.name for a in accounts.value}
+        m = movement.value
+        return Result.ok(MovementDetail(
+            movement=self._row(m, names),
+            items=[{"id": i.id, "position": i.position, "text": i.original_text, "line_total_minor": i.line_total_minor,
+                    "line_total_status": i.line_total_status.value if i.line_total_status else None} for i in items.value],
+            links=[{"id": l.id, "kind": l.kind.value, "from": l.from_movement_id, "to": l.to_movement_id}
+                   for l in links_from.value + links_to.value],
+            evidence=[{"document_id": e.document_id, "kind": e.kind.value, "field": e.field} for e in evidence.value],
+            version=m.version))
+
+    @staticmethod
+    def _row(m: Any, names: dict[str, str]) -> MovementRow:
+        return MovementRow(id=m.id, type=m.type.value, date=m.date, date_status=m.date_status.value,
+                           amount_minor=m.amount_minor, amount_status=m.amount_status.value, merchant=m.merchant,
+                           account=names.get(m.account_id), counter_account=names.get(m.counter_account_id),
+                           note=m.note, lifecycle=m.lifecycle.value)

@@ -37,6 +37,8 @@ class _Edits:
 
     @staticmethod
     def decided_by(hc: HandlerContext) -> DecidedBy | None:
+        if hc.approved_proposal:
+            return DecidedBy.AGENT   # the agent decided; the owner approved (DL-42)
         if hc.is_owner:
             return DecidedBy.USER
         return DecidedBy.AGENT if hc.actor is Actor.AGENT else None

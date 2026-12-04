@@ -1,0 +1,172 @@
+from __future__ import annotations
+
+import datetime as dt
+from typing import Literal
+
+from langchain_core.tools import BaseTool, StructuredTool
+from pydantic import BaseModel, Field
+
+from app.agents.tools.tool_result import ToolResult
+from app.agents.tools.turn_context import TurnContext
+from app.application.operations.commands.movements import (
+    EditFieldsCommand,
+    NewEvidence,
+    NewMovement,
+    RegisterMovementsCommand,
+    RestoreCommand,
+    SoftDeleteCommand,
+)
+from app.application.operations.commands.undo import UndoGroupCommand
+from app.application.operations.operations_service import OperationsService
+from app.domain.models.enums import AccountSource, EvidenceKind, MovementType, ValueStatus
+from app.shared.money_parser import MoneyParser
+from app.shared.result import ErrorDetail, ErrorType, Result
+from app.shared.text_normalizer import TextNormalizer
+
+
+class MovementArg(BaseModel):
+    type: MovementType = Field(description="expense, income, transfer, refund or reimbursement")
+    amount: str | None = Field(default=None, description="Amount in the home currency as digits, e.g. '12' or "
+                                                         "'12.50'. Null if the user did not say it.")
+    date: dt.date | None = Field(default=None, description="YYYY-MM-DD. Null means the day of the message.")
+    merchant: str | None = Field(default=None, max_length=200)
+    note: str | None = Field(default=None, max_length=500)
+    account: str | None = Field(default=None, description="Account name if the user named one; null = default.")
+    counter_account: str | None = Field(default=None, description="Transfers only: the account money goes to.")
+
+
+class RegisterArgs(BaseModel):
+    movements: list[MovementArg] = Field(min_length=1, max_length=20)
+
+
+class EditArgs(BaseModel):
+    movement_id: str
+    amount: str | None = None
+    date: dt.date | None = None
+    merchant: str | None = Field(default=None, max_length=200)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class IdsArgs(BaseModel):
+    movement_ids: list[str] = Field(min_length=1, max_length=100)
+
+
+class UndoArgs(BaseModel):
+    group_id: str
+
+
+class WriteTools:
+    """`register_movements`, `edit_fields`, `soft_delete`, `restore`, `undo_group` (agents.md §3).
+
+    Bound in Pilot and Automatic only. Every call goes through `OperationsService` as the agent,
+    which turns it into a proposal in Pilot and checks the mode again (rule 3).
+    """
+
+    def __init__(self, operations: OperationsService, money: MoneyParser, normalizer: TextNormalizer,
+                 results: ToolResult) -> None:
+        self._operations = operations
+        self._money = money
+        self._normalizer = normalizer
+        self._results = results
+
+    def tools(self, turn: TurnContext) -> list[BaseTool]:
+        async def register_movements(movements: list[MovementArg]) -> str:
+            built: list[NewMovement] = []
+            for arg in movements:
+                movement = self._movement(arg, turn)
+                if not movement.is_success:
+                    return self._results.failure(movement.error_details)
+                built.append(movement.value)
+            return self._results.operation(await self._operations.execute(
+                RegisterMovementsCommand(movements=built), turn.operation_context()))
+
+        async def edit_fields(movement_id: str, amount: str | None = None, date: dt.date | None = None,
+                              merchant: str | None = None, note: str | None = None) -> str:
+            changes: dict[str, object] = {}
+            if amount is not None:
+                minor = self._money.to_minor(amount, turn.facts.home_currency)
+                if not minor.is_success:
+                    return self._results.failure(minor.error_details)
+                changes["amount_minor"] = minor.value
+            if date is not None:
+                changes["date"] = date.isoformat()
+            for name, value in (("merchant", merchant), ("note", note)):
+                if value is not None:
+                    changes[name] = value
+            if not changes:
+                return self._results.failure(ErrorDetail("invalid_input", "Say which field changes."))
+            return self._results.operation(await self._operations.execute(
+                EditFieldsCommand(record_type="movement", record_id=movement_id, changes=changes),
+                turn.operation_context()))
+
+        async def soft_delete(movement_ids: list[str]) -> str:
+            return self._results.operation(await self._operations.execute(
+                SoftDeleteCommand(movement_ids=movement_ids), turn.operation_context()))
+
+        async def restore(movement_ids: list[str]) -> str:
+            return self._results.operation(await self._operations.execute(
+                RestoreCommand(movement_ids=movement_ids), turn.operation_context()))
+
+        async def undo_group(group_id: str) -> str:
+            return self._results.operation(await self._operations.execute(
+                UndoGroupCommand(group_id=group_id), turn.operation_context()))
+
+        return [
+            StructuredTool.from_function(
+                coroutine=register_movements, name="register_movements", args_schema=RegisterArgs,
+                description="Register expenses, income, transfers, refunds or reimbursements the user states. "
+                            "If an account the user names does not exist, this fails with account_missing: "
+                            "propose the account instead and do not register."),
+            StructuredTool.from_function(
+                coroutine=edit_fields, name="edit_fields", args_schema=EditArgs,
+                description="Correct a movement's amount, date, merchant or note."),
+            StructuredTool.from_function(
+                coroutine=soft_delete, name="soft_delete", args_schema=IdsArgs,
+                description="Delete movements (they can be restored or undone)."),
+            StructuredTool.from_function(
+                coroutine=restore, name="restore", args_schema=IdsArgs,
+                description="Restore deleted movements."),
+            StructuredTool.from_function(
+                coroutine=undo_group, name="undo_group", args_schema=UndoArgs,
+                description="Undo a whole earlier change by its group_id."),
+        ]
+
+    def _movement(self, arg: MovementArg, turn: TurnContext) -> Result[NewMovement, ErrorDetail]:
+        amount_minor: int | None = None
+        if arg.amount is not None:
+            parsed = self._money.to_minor(arg.amount, turn.facts.home_currency)
+            if not parsed.is_success:
+                return parsed
+            amount_minor = parsed.value
+        account_id, account_source = None, AccountSource.DEFAULT
+        if arg.account:
+            found = self._account(arg.account, turn)
+            if not found.is_success:
+                return found
+            account_id, account_source = found.value, AccountSource.USER_STATED
+        counter_id: str | None = None
+        if arg.type is MovementType.TRANSFER and arg.counter_account:
+            found = self._account(arg.counter_account, turn)
+            if not found.is_success:
+                return found
+            counter_id = found.value
+        return Result.ok(NewMovement(
+            type=arg.type, type_status=ValueStatus.CONFIRMED,
+            date=arg.date or turn.facts.today, date_status=ValueStatus.CONFIRMED,   # DL-46
+            amount_minor=amount_minor,
+            amount_status=ValueStatus.CONFIRMED if amount_minor is not None else ValueStatus.PENDING,   # FR-EXT-4
+            original_amount_text=arg.amount, account_id=account_id, account_source=account_source,
+            counter_account_id=counter_id, merchant=arg.merchant,
+            merchant_status=ValueStatus.CONFIRMED if arg.merchant else None, note=arg.note,
+            evidence=[NewEvidence(document_id=turn.document_id, kind=EvidenceKind.MESSAGE, field="*",
+                                  source_text=turn.text)]))
+
+    def _account(self, name: str, turn: TurnContext) -> Result[str, ErrorDetail]:
+        wanted = self._normalizer.normalize(name)
+        for account_name, account_id in turn.facts.accounts.items():
+            if self._normalizer.normalize(account_name) == wanted:
+                return Result.ok(account_id)
+        return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
+            "account_missing", f"There is no account called {name!r}. Propose it with propose_account; "
+                               "do not register until the owner approves it (DL-43).",
+            {"account": name, "existing": sorted(turn.facts.accounts)}))

@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import datetime as dt
+import zoneinfo
+from dataclasses import dataclass, field
+
+from app.application.conversation.conversation_store import ConversationStore
+from app.application.operations.commands.intake import RecordDocumentCommand
+from app.application.operations.context import Context
+from app.application.operations.operations_service import OperationsService
+from app.domain.models.conversation import ConversationMessage
+from app.domain.models.enums import Actor, Lifecycle, MessageRole, Mode, TriggerType
+from app.domain.models.filter import Filter
+from app.ports.persistence import IUnitOfWorkFactory
+from app.shared.clock import Clock
+from app.shared.id_generator import IdGenerator
+from app.shared.result import ErrorDetail, ErrorType, Result
+
+
+@dataclass(frozen=True)
+class AcceptedMessage:
+    """`POST /messages` → 202: the reply streams over SSE under `reply_id` (api.md §3)."""
+
+    message_id: str
+    reply_id: str
+    document_id: str
+    text: str             # masked, as stored
+
+
+@dataclass(frozen=True)
+class TurnFacts:
+    """What the assistant needs to know for one turn, read when the turn starts (agents.md §3)."""
+
+    mode: Mode
+    home_currency: str
+    today: dt.date                     # the owner's business date (DL-26, DL-46)
+    default_account_id: str | None
+    accounts: dict[str, str] = field(default_factory=dict)   # name → id, active accounts
+
+
+class MessageService:
+    """Receives a text message (FR-CAP-1): stores it masked (INV-10), records it as a document so it
+    can be evidence (DL-23, NFR-12), and gives the assistant its turn facts."""
+
+    MAX_LENGTH = 4000
+
+    def __init__(self, units: IUnitOfWorkFactory, operations: OperationsService, store: ConversationStore,
+                 clock: Clock, ids: IdGenerator) -> None:
+        self._units = units
+        self._operations = operations
+        self._store = store
+        self._clock = clock
+        self._ids = ids
+
+    async def accept_text(self, text: str) -> Result[AcceptedMessage, ErrorDetail]:
+        if not text.strip() or len(text) > self.MAX_LENGTH:
+            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
+                "invalid_input", f"A message needs 1 to {self.MAX_LENGTH} characters.", {"fields": ["text"]}))
+        message_id, reply_id = self._ids.new_id(), self._ids.new_id()
+        recorded = await self._operations.execute(RecordDocumentCommand(message_id=message_id, text=text),
+                                                  Context(Actor.SYSTEM, TriggerType.MESSAGE, message_id))
+        if not recorded.is_success:
+            return recorded
+        document_id = recorded.value.created_ids[0]
+        stored = await self._store.add(message_id, MessageRole.USER, text, document_ids=[document_id])
+        if not stored.is_success:
+            return stored
+        return Result.ok(AcceptedMessage(message_id, reply_id, document_id, stored.value.content))
+
+    async def history(self, before: dt.datetime | None, limit: int) -> Result[list[ConversationMessage], ErrorDetail]:
+        return await self._store.page(before, limit)
+
+    async def turn_facts(self) -> Result[TurnFacts, ErrorDetail]:
+        async with self._units.read() as uow:
+            settings = await uow.settings.get()
+            accounts = await uow.accounts.find(Filter.where(lifecycle=Lifecycle.ACTIVE), order_by=["name"])
+        if not settings.is_success:
+            return settings
+        if not accounts.is_success:
+            return accounts
+        s = settings.value
+        if s is None or not s.home_currency:
+            return Result.fail(ErrorType.CONFLICT, ErrorDetail("setup_required", "Finish setting up the app first."))
+        zone = zoneinfo.ZoneInfo(s.timezone) if s.timezone else dt.timezone.utc
+        return Result.ok(TurnFacts(mode=s.mode, home_currency=s.home_currency,
+                                   today=self._clock.now().astimezone(zone).date(),
+                                   default_account_id=s.default_account_id,
+                                   accounts={a.name: a.id for a in accounts.value}))

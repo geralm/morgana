@@ -62,7 +62,8 @@ class CreateAccountHandler:
             identifier = hc.masker.last4(command.identifier) or hc.mask(command.identifier.strip())
         now = hc.clock.now()
         account = Account(id=hc.ids.new_id(), name=hc.mask(name) or name, kind=command.kind, identifier=identifier,
-                          created_by=AccountCreatedBy.USER if hc.is_owner else AccountCreatedBy.APPROVED_PROPOSAL,
+                          created_by=AccountCreatedBy.USER if hc.is_owner and not hc.approved_proposal
+                          else AccountCreatedBy.APPROVED_PROPOSAL,
                           created_at=now, updated_at=now)
         added = await hc.writer.add("accounts", account)
         return added if not added.is_success else Result.ok(None)

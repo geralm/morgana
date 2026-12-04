@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.application.operations.audited_writer import AuditedWriter
-from app.application.operations.commands.bulk import BulkCommand
+from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.command_serializer import CommandSerializer
 from app.application.operations.context import Context, OperationResult, OperationStatus
 from app.application.operations.handler_context import HandlerContext
@@ -20,7 +20,7 @@ from app.ports.persistence import IUnitOfWork, IUnitOfWorkFactory
 from app.shared.clock import Clock
 from app.shared.dataclass_codec import DataclassCodec
 from app.shared.id_generator import IdGenerator
-from app.shared.result import ErrorDetail, ErrorType, Result
+from app.shared.result import ErrorDetail, Result
 
 
 class OperationsService:
@@ -33,12 +33,12 @@ class OperationsService:
     """
 
     def __init__(
-        self, units: IUnitOfWorkFactory, handlers: dict[type, Any], authorizer: ModeAuthorizer,
+        self, units: IUnitOfWorkFactory, dispatcher: CommandDispatcher, authorizer: ModeAuthorizer,
         review_items: ReviewItemFactory, serializer: CommandSerializer, events: IEventBus,
         validator: MovementValidator, masker: CardNumberMasker, codec: DataclassCodec, clock: Clock, ids: IdGenerator,
     ) -> None:
         self._units = units
-        self._handlers = handlers
+        self._dispatcher = dispatcher
         self._authorizer = authorizer
         self._review_items = review_items
         self._serializer = serializer
@@ -65,7 +65,7 @@ class OperationsService:
             hc = HandlerContext(uow=uow, writer=writer, settings=settings.value, actor=ctx.actor, mode=mode,
                                 clock=self._clock, ids=self._ids, codec=self._codec, validator=self._validator,
                                 masker=self._masker)
-            handled = await self._run(command, hc)
+            handled = await self._dispatcher.run(command, hc)
             if handled.is_success and getattr(command, "preview", False):
                 return Result.ok(self._preview(writer, hc, mode))   # FR-EDT-4: leave without committing
             if not handled.is_success:
@@ -83,19 +83,6 @@ class OperationsService:
         return await self._propose(command, ctx, mode, proposal_reason)
 
     # ---- execution -----------------------------------------------------------------
-
-    async def _run(self, command: Any, hc: HandlerContext) -> Result[None, ErrorDetail]:
-        commands = command.commands if isinstance(command, BulkCommand) else [command]
-        for single in commands:
-            if isinstance(single, BulkCommand):
-                return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("invalid_input", "Bulk cannot be nested."))
-            handler = self._handlers.get(type(single))
-            if handler is None:
-                return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("invalid_input", "Unknown command."))
-            done = await handler.handle(single, hc)
-            if not done.is_success:
-                return done
-        return Result.ok(None)
 
     async def _commit(self, uow: IUnitOfWork, writer: AuditedWriter, hc: HandlerContext, ctx: Context,
                       mode: Mode) -> Result[tuple[OperationResult, int | None], ErrorDetail]:
@@ -118,7 +105,8 @@ class OperationsService:
         added_group = await uow.operation_groups.add(group)
         if not added_group.is_success:
             return added_group
-        open_count = await self._open_review_count(uow) if review_ids else None
+        touched_reviews = review_ids or any(e.record_type == "review_item" for e in writer.entries)
+        open_count = await self._open_review_count(uow) if touched_reviews else None
         committed = await uow.commit()
         if not committed.is_success:
             return committed

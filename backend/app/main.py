@@ -26,7 +26,24 @@ from app.adapters.secrets.secret_key_file import SecretKeyFile
 from app.adapters.security.argon2_password_hasher import Argon2PasswordHasher
 from app.adapters.storage.encrypting.encrypting_storage_provider import EncryptingStorageProvider
 from app.adapters.storage.local.local_storage_provider import LocalStorageProvider
+from app.agents.assistant.assistant_graph import AssistantGraph
+from app.agents.assistant.chat_turn_runner import ChatTurnRunner
+from app.agents.assistant.conversation_memory import ConversationMemory
+from app.agents.assistant.prompt_builder import PromptBuilder
+from app.agents.binding import ToolBinder
+from app.agents.tools.plan_tools import PlanTools
+from app.agents.tools.propose_tools import ProposeTools
+from app.agents.tools.read_tools import ReadTools
+from app.agents.tools.tool_result import ToolResult
+from app.agents.tools.write_tools import WriteTools
 from app.api.controllers.auth_controller import AuthController
+from app.api.controllers.messages_controller import MessagesController
+from app.api.controllers.proposals_controller import ProposalsController
+from app.application.conversation.conversation_store import ConversationStore
+from app.application.conversation.message_service import MessageService
+from app.application.query.movement_queries import MovementQueries
+from app.application.review.proposal_queue import ProposalQueue
+from app.shared.money_parser import MoneyParser
 from app.api.controllers.events_controller import EventsController
 from app.api.controllers.health_controller import HealthController
 from app.api.controllers.settings_controller import SettingsController
@@ -69,6 +86,11 @@ from app.application.operations.commands.movements import (
     SoftDeleteCommand,
     UnlinkCommand,
 )
+from app.application.operations.command_dispatcher import CommandDispatcher
+from app.application.operations.commands.intake import RecordDocumentCommand, SubmitPlanCommand
+from app.application.operations.commands.intake_handlers import RecordDocumentHandler, SubmitPlanHandler
+from app.application.operations.commands.proposal_handlers import ApproveProposalHandler, RejectProposalHandler
+from app.application.operations.commands.proposals import ApproveProposalCommand, RejectProposalCommand
 from app.application.operations.commands.undo import RevertRecordCommand, UndoGroupCommand
 from app.application.operations.commands.undo_handlers import RevertRecordHandler, UndoGroupHandler
 from app.application.operations.instance_initializer import InstanceInitializer
@@ -133,26 +155,33 @@ class Container:
         self.agent_llm = AgentLLMResolver(self.unit_of_work_factory, self.secrets, self.usage_recorder,
                                           self.debug_tracer)
 
-        handlers: dict[type, object] = {
-            RegisterMovementsCommand: RegisterMovementsHandler(),
-            EditFieldsCommand: EditFieldsHandler(),
-            SetTypeCommand: SetTypeHandler(),
-            SoftDeleteCommand: SoftDeleteHandler(),
-            RestoreCommand: RestoreHandler(),
-            LinkCommand: LinkHandler(),
-            UnlinkCommand: UnlinkHandler(),
-            CreateAccountCommand: CreateAccountHandler(self.text_normalizer),
-            CreateCategoryCommand: CreateCategoryHandler(self.text_normalizer),
-            UpdateSettingsCommand: UpdateSettingsHandler(CurrencyCatalog(), TimezoneCatalog()),
-            InitializeInstanceCommand: InitializeInstanceHandler(),
-            UndoGroupCommand: UndoGroupHandler(UndoPlanner(self.codec)),
-            RevertRecordCommand: RevertRecordHandler(UndoPlanner(self.codec)),
-        }
         self.command_serializer = CommandSerializer(self.codec)
-        self.command_serializer.register(UndoGroupCommand)
-        self.command_serializer.register(RevertRecordCommand)
+        for command_type in (UndoGroupCommand, RevertRecordCommand, RecordDocumentCommand, SubmitPlanCommand,
+                             ApproveProposalCommand, RejectProposalCommand):
+            self.command_serializer.register(command_type)
+        self.dispatcher = CommandDispatcher()
+        for command_type, handler in (
+            (RegisterMovementsCommand, RegisterMovementsHandler()),
+            (EditFieldsCommand, EditFieldsHandler()),
+            (SetTypeCommand, SetTypeHandler()),
+            (SoftDeleteCommand, SoftDeleteHandler()),
+            (RestoreCommand, RestoreHandler()),
+            (LinkCommand, LinkHandler()),
+            (UnlinkCommand, UnlinkHandler()),
+            (CreateAccountCommand, CreateAccountHandler(self.text_normalizer)),
+            (CreateCategoryCommand, CreateCategoryHandler(self.text_normalizer)),
+            (UpdateSettingsCommand, UpdateSettingsHandler(CurrencyCatalog(), TimezoneCatalog())),
+            (InitializeInstanceCommand, InitializeInstanceHandler()),
+            (UndoGroupCommand, UndoGroupHandler(UndoPlanner(self.codec))),
+            (RevertRecordCommand, RevertRecordHandler(UndoPlanner(self.codec))),
+            (RecordDocumentCommand, RecordDocumentHandler(self.text_normalizer)),
+            (SubmitPlanCommand, SubmitPlanHandler()),
+            (ApproveProposalCommand, ApproveProposalHandler(self.dispatcher, self.command_serializer)),
+            (RejectProposalCommand, RejectProposalHandler()),
+        ):
+            self.dispatcher.register(command_type, handler)
         self.operations = OperationsService(
-            self.unit_of_work_factory, handlers, ModeAuthorizer(), ReviewItemFactory(self.clock, self.id_generator),
+            self.unit_of_work_factory, self.dispatcher, ModeAuthorizer(), ReviewItemFactory(self.clock, self.id_generator),
             self.command_serializer, self.event_bus, MovementValidator(), CardNumberMasker(), self.codec,
             self.clock, self.id_generator,
         )
@@ -176,6 +205,22 @@ class Container:
         self.settings = SettingsService(self.unit_of_work_factory, self.operations, self.capabilities, self.clock)
         self.settings_controller = SettingsController(self.settings, UsageReport(self.unit_of_work_factory),
                                                       self.clock, self.result_http_mapper)
+        self.money = MoneyParser(CurrencyCatalog())
+        self.conversation = ConversationStore(self.unit_of_work_factory, CardNumberMasker(), self.clock)
+        self.messages = MessageService(self.unit_of_work_factory, self.operations, self.conversation, self.clock,
+                                       self.id_generator)
+        tool_results = ToolResult()
+        self.tool_binder = ToolBinder(
+            ReadTools(MovementQueries(self.unit_of_work_factory), self.money, tool_results),
+            WriteTools(self.operations, self.money, self.text_normalizer, tool_results),
+            ProposeTools(self.operations, tool_results),
+            PlanTools(self.operations, tool_results))
+        self.assistant = AssistantGraph(self.agent_llm, self.tool_binder, PromptBuilder())
+        self.chat_turns = ChatTurnRunner(self.assistant, self.messages, self.conversation, ConversationMemory(),
+                                         self.event_bus)
+        self.messages_controller = MessagesController(self.messages, self.chat_turns, self.result_http_mapper)
+        self.proposals_controller = ProposalsController(ProposalQueue(self.unit_of_work_factory, self.operations),
+                                                        self.result_http_mapper)
         self.setup_gate = SetupGate(self.setup, self.result_http_mapper)
         self.session_guard = SessionGuard(self.auth, self.session_cookie, self.result_http_mapper)
         self.request_error_handler = RequestErrorHandler(self.result_http_mapper)
@@ -215,6 +260,7 @@ def create_app() -> FastAPI:
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await container.event_log.start()   # before any request can publish (api.md §3 replay)
         yield
+        await container.chat_turns.wait_idle()
         await container.event_log.stop()
 
     app = FastAPI(title="Finance Assistant", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -225,6 +271,8 @@ def create_app() -> FastAPI:
     app.include_router(container.auth_controller.router)
     app.include_router(container.settings_controller.router)
     app.include_router(container.events_controller.router)
+    app.include_router(container.messages_controller.router)
+    app.include_router(container.proposals_controller.router)
     # Starlette runs the last-added middleware first: the setup gate, then the session guard.
     app.middleware("http")(container.session_guard)
     app.middleware("http")(container.setup_gate)

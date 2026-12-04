@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import zoneinfo
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -36,6 +37,7 @@ class HandlerContext:
     masker: CardNumberMasker
     follow_ups: list[FollowUp] = field(default_factory=list)
     report: dict[str, Any] = field(default_factory=dict)   # extra facts for the result (e.g. undo conflicts)
+    approved_proposal: bool = False   # running an agent proposal the owner approved (DL-42)
 
     @property
     def is_owner(self) -> bool:
@@ -91,4 +93,7 @@ class HandlerContext:
         return found if not found.is_success else Result.ok({c.id: c for c in found.value})
 
     def today(self) -> dt.date:
-        return self.clock.today()   # UTC until the owner time zone arrives (DL-26)
+        """The owner's business date (DL-26): today in the settings time zone, UTC when none is set."""
+        if self.settings is None or not self.settings.timezone:
+            return self.clock.today()
+        return self.clock.now().astimezone(zoneinfo.ZoneInfo(self.settings.timezone)).date()

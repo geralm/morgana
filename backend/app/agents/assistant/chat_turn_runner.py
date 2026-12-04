@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+
+from app.agents.assistant.assistant_graph import AssistantGraph
+from app.agents.assistant.conversation_memory import ConversationMemory
+from app.agents.tools.turn_context import TurnContext
+from app.application.conversation.conversation_store import ConversationStore
+from app.application.conversation.message_service import AcceptedMessage, MessageService
+from app.domain.models.enums import MessageRole
+from app.domain.models.events import DomainEvent, EventType
+from app.ports.events import IEventBus
+
+_logger = logging.getLogger("app.assistant")
+
+
+class ChatTurnRunner:
+    """Runs one assistant turn per accepted message, in the background (AD-15).
+
+    Streams `token` events, stores the reply, then sends `message_done`. A failure (no provider,
+    provider down) becomes an assistant message explaining it plus an `error` event, so nothing is
+    lost silently (FR-ERR-3). Turns run one at a time. Logs carry ids and timings only (AD-21).
+    """
+
+    def __init__(self, graph: AssistantGraph, messages: MessageService, store: ConversationStore,
+                 memory: ConversationMemory, events: IEventBus) -> None:
+        self._graph = graph
+        self._messages = messages
+        self._store = store
+        self._memory = memory
+        self._events = events
+        self._lock = asyncio.Lock()
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    def start(self, accepted: AcceptedMessage) -> None:
+        task = asyncio.create_task(self._run(accepted))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def wait_idle(self) -> None:
+        """For shutdown and checks: waits for running turns."""
+        while self._tasks:
+            await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
+    async def _run(self, accepted: AcceptedMessage) -> None:
+        async with self._lock:
+            started = time.monotonic()
+            reply_id = accepted.reply_id
+
+            async def on_token(delta: str) -> None:
+                await self._events.publish(DomainEvent(EventType.TOKEN, {"message_id": reply_id, "delta": delta}))
+
+            outcome_code, tool_calls = "ok", 0
+            facts = await self._messages.turn_facts()
+            history = await self._store.recent(ConversationMemory.TURNS + 1)
+            if not facts.is_success or not history.is_success:
+                failed = facts if not facts.is_success else history
+                reply, outcome_code = failed.error_details.message, failed.error_details.code
+            else:
+                turn = TurnContext(accepted.message_id, accepted.document_id, accepted.text, facts.value)
+                result = await self._graph.run(turn, self._memory.messages(history.value, accepted.message_id),
+                                               on_token)
+                if result.is_success:
+                    reply, tool_calls = result.value.reply, result.value.tool_calls
+                else:
+                    reply, outcome_code = result.error_details.message, result.error_details.code
+            if outcome_code != "ok":
+                await on_token(reply)
+                await self._events.publish(DomainEvent(EventType.ERROR, {"code": outcome_code, "message": reply}))
+            stored = await self._store.add(reply_id, MessageRole.ASSISTANT, reply or "…")
+            await self._events.publish(DomainEvent(EventType.MESSAGE_DONE, {"message_id": reply_id}))
+            _logger.info("turn_finished", extra={"fields": {
+                "message_id": accepted.message_id, "reply_id": reply_id, "outcome": outcome_code,
+                "tool_calls": tool_calls, "duration_ms": int((time.monotonic() - started) * 1000),
+                "reply_stored": stored.is_success}})
