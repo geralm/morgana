@@ -14,6 +14,10 @@ from app.adapters.persistence.row_codec import RowCodec
 from app.adapters.persistence.single_process_guard import SingleProcessGuard
 from app.adapters.persistence.sqlite.sqlite_table_store import SqliteTableStore
 from app.adapters.persistence.table_unit_of_work import TableStore, TableUnitOfWorkFactory
+from app.adapters.secrets.file_secret_store import FileSecretStore
+from app.adapters.secrets.secret_key_file import SecretKeyFile
+from app.adapters.security.argon2_password_hasher import Argon2PasswordHasher
+from app.adapters.storage.encrypting.encrypting_storage_provider import EncryptingStorageProvider
 from app.adapters.storage.local.local_storage_provider import LocalStorageProvider
 from app.api.controllers.health_controller import HealthController
 from app.application.operations.commands.catalog import (
@@ -55,6 +59,7 @@ from app.application.operations.operations_service import OperationsService
 from app.application.review.review_item_factory import ReviewItemFactory
 from app.api.result_http_mapper import ResultHttpMapper
 from app.config.bootstrap_config import BootstrapConfig
+from app.config.json_logging import LoggingSetup
 from app.domain.models.enums import PersistenceKind
 from app.domain.rules.card_number_masker import CardNumberMasker
 from app.domain.rules.movement_validator import MovementValidator
@@ -94,7 +99,11 @@ class Container:
         else:
             store = SqliteTableStore(config.data_dir / "finance.db", RowCodec())
         self.unit_of_work_factory = TableUnitOfWorkFactory(lambda: store, self.codec)
-        self.storage = LocalStorageProvider(config.files_dir)
+        self.secret_key = SecretKeyFile(config.data_dir / "secret.key")
+        self.secrets = FileSecretStore(config.data_dir / "secrets.enc", self.secret_key)
+        self.password_hasher = Argon2PasswordHasher()
+        # NFR-6, DL-14: documents and audio are encrypted at rest with the instance key.
+        self.storage = EncryptingStorageProvider(LocalStorageProvider(config.files_dir), self.secret_key)
         self.event_bus = InProcessEventBus()
 
         handlers: dict[type, object] = {
@@ -126,15 +135,20 @@ class Container:
         self.health_controller = HealthController(self.result_http_mapper)
 
     def start(self) -> Result[None, ErrorDetail]:
-        """Checks that must pass before serving: one worker only, in every mode (AD-13, DL-34)."""
-        return self.single_process_guard.acquire()
+        """Checks that must pass before serving: one worker only, in every mode (AD-13, DL-34);
+        the instance key exists or is created (architecture.md §4)."""
+        guarded = self.single_process_guard.acquire()
+        if not guarded.is_success:
+            return guarded
+        key = self.secret_key.fernet()
+        return key if not key.is_success else Result.ok(None)
 
 
 def create_app() -> FastAPI:
     config = BootstrapConfig.from_env(os.environ)
     if not config.is_success:
         raise RuntimeError(f"Invalid configuration: {config.error_details.message}")  # refuse to start
-    logging.basicConfig(level=config.value.log_level)
+    LoggingSetup().configure(config.value.log_level)   # JSON lines, no content (AD-21)
     container = Container(config.value)
     started = container.start()
     if not started.is_success:
