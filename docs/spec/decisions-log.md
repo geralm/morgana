@@ -22,6 +22,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-04 | DL-16 | MinIO credentials come from an optional, gitignored `minio.env` file (`env_file: {path: minio.env, required: false}`), documented in the root README. | Phase 1, AD-5 |
 | 2026-12-04 | DL-17 | `GET /api/health` has no service class: `HealthController` builds `Result.ok` itself. A readiness check (store reachable) may add a `HealthService` from Epic 1 on. | Phase 1 |
 | 2026-12-04 | DL-18 | nginx keeps its default 1 MB request body limit until Epic 4 raises it for uploads. | Phase 1, Epic 4 |
+| 2026-12-04 | DL-19 | The `minio` Compose profile is dropped from the MVP until the owner chooses an image: official MinIO images are no longer publicly pullable. Local storage is the only storage adapter until then. | Phase 1, AD-5 |
 
 ## Proposed values awaiting the owner's confirmation
 
