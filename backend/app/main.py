@@ -11,6 +11,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
 
 from app.adapters.events.in_process.in_process_event_bus import InProcessEventBus
+from app.adapters.llm.agent_llm_resolver import AgentLLMResolver
+from app.adapters.llm.debug_tracer import DebugTracer
+from app.adapters.llm.langchain_environment import LangChainEnvironment
+from app.adapters.llm.usage_recorder import UsageRecorder
 from app.adapters.persistence.csv.csv_table_store import CsvTableStore
 from app.adapters.persistence.instance_store_manager import InstanceStoreManager
 from app.adapters.persistence.row_codec import RowCodec
@@ -123,6 +127,11 @@ class Container:
         # NFR-6, DL-14: documents and audio are encrypted at rest with the instance key.
         self.storage = EncryptingStorageProvider(LocalStorageProvider(config.files_dir), self.secret_key)
         self.event_bus = InProcessEventBus()
+        LangChainEnvironment().lock_down()   # no LangSmith tracing, ever (AD-21)
+        self.usage_recorder = UsageRecorder(self.unit_of_work_factory, self.clock, self.id_generator)
+        self.debug_tracer = DebugTracer(config.data_dir / "traces", self.clock, self.id_generator)
+        self.agent_llm = AgentLLMResolver(self.unit_of_work_factory, self.secrets, self.usage_recorder,
+                                          self.debug_tracer)
 
         handlers: dict[type, object] = {
             RegisterMovementsCommand: RegisterMovementsHandler(),

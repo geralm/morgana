@@ -43,7 +43,8 @@ class LoggingSetup:
     # Loggers that would otherwise use their own text format.
     _SERVER_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
     # Chatty client libraries: warnings only (their INFO lines add nothing useful).
-    _QUIET_LOGGERS = ("httpx", "httpcore", "openai", "anthropic")
+    _QUIET_LOGGERS = ("httpx", "httpcore", "httpx2", "httpcore2", "openai", "anthropic", "langchain",
+                      "langchain_core", "langgraph", "langsmith")
 
     def configure(self, level: str) -> None:
         handler = logging.StreamHandler(sys.stdout)

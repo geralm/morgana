@@ -31,3 +31,10 @@ class IAgentLLM(Protocol):
 
     async def structured(self, system: str, content: list[ContentPart],
                          schema: type[BaseModel]) -> Result[BaseModel, ErrorDetail]: ...
+
+
+class IAgentLLMResolver(Protocol):
+    """Builds the `agent` capability from current settings and secrets, once per turn, so a provider
+    change applies to the next message. Unconfigured → a disabled capability (A22)."""
+
+    async def resolve(self) -> Result[IAgentLLM, ErrorDetail]: ...
