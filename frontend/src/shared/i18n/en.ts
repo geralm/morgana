@@ -1,0 +1,63 @@
+/** English strings. Every other language provides the same keys (frontend.md §2). */
+export const en = {
+  "app.title": "Finance Assistant",
+  "app.loading": "Loading…",
+  "app.unreachable": "The server cannot be reached. Retrying…",
+  "error.generic": "Something went wrong. Please try again.",
+
+  "setup.title": "Set up your assistant",
+  "setup.intro": "This runs on your own server. Only you can log in.",
+  "setup.password": "Password",
+  "setup.passwordHint": "At least 8 characters.",
+  "setup.passwordRepeat": "Repeat password",
+  "setup.passwordMismatch": "The passwords do not match.",
+  "setup.storage": "Where records are kept",
+  "setup.storage.csv": "CSV files (easy to read and copy)",
+  "setup.storage.sqlite": "SQLite (faster with many records)",
+  "setup.storageHint": "This cannot be changed later.",
+  "setup.currency": "Home currency",
+  "setup.currencyHint": "Three letters, e.g. EUR or USD. Every amount is kept in this currency.",
+  "setup.timezone": "Time zone",
+  "setup.create": "Create",
+
+  "provider.title": "AI provider for the assistant",
+  "provider.intro": "The assistant needs an AI model to understand your messages. You can change this later in Settings.",
+  "provider.kind": "Provider",
+  "provider.kind.openai": "OpenAI",
+  "provider.kind.anthropic": "Anthropic",
+  "provider.kind.local": "Local (OpenAI-compatible endpoint)",
+  "provider.model": "Model",
+  "provider.apiKey": "API key",
+  "provider.apiKeyKeep": "Leave empty to keep the saved key ({masked}).",
+  "provider.endpoint": "Endpoint URL",
+  "provider.endpointHint": "For example http://192.168.1.20:11434/v1",
+  "provider.priceIn": "Price per million input tokens (optional)",
+  "provider.priceOut": "Price per million output tokens (optional)",
+  "provider.priceHint": "In your home currency. Leave empty to see token counts only.",
+  "provider.save": "Save",
+  "provider.skip": "Later",
+
+  "login.title": "Log in",
+  "login.submit": "Log in",
+  "login.wrong": "Wrong password.",
+  "login.tooMany": "Too many attempts. Wait a minute and try again.",
+
+  "chat.placeholder": "Type a message…",
+  "chat.send": "Send",
+  "chat.empty": "Tell me what you spent or received, for example “Lunch 12 euros”.",
+  "chat.thinking": "…",
+  "chat.reviews": "{count} waiting for approval",
+  "chat.settings": "Settings",
+  "chat.logout": "Log out",
+
+  "mode.label": "Mode",
+  "mode.planning": "Planning",
+  "mode.pilot": "Pilot",
+  "mode.automatic": "Automatic",
+  "mode.planning.hint": "The assistant only proposes plans; nothing changes.",
+  "mode.pilot.hint": "You approve every change the assistant proposes.",
+  "mode.automatic.hint": "The assistant saves changes directly; you can undo them.",
+} as const;
+
+export type MessageKey = keyof typeof en;
+export type Messages = Record<MessageKey, string>;
