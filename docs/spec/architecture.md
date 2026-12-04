@@ -1,0 +1,123 @@
+# Architecture
+
+Implements AD-1 to AD-21 (`requirements.md` §12). This file says where things live and how they connect.
+
+## 1. Repository layout
+
+```
+finance-assistant/
+├── AGENTS.md
+├── docker-compose.yml
+├── docs/spec/
+├── backend/
+│   ├── Dockerfile
+│   ├── pyproject.toml
+│   ├── libs/docingest/            # owner's library, vendored or as a git submodule; pip install -e
+│   └── app/
+│       ├── main.py                # FastAPI app factory, wiring (composition root)
+│       ├── config/                # settings model, instance setup state
+│       ├── domain/                # entities, value objects, enums, validation rules, invariants
+│       ├── application/
+│       │   ├── operations/        # THE write path: commands, unit of work use, audit, undo, purge
+│       │   ├── query/             # query engine: fixed analysis operations
+│       │   ├── matching/          # duplicate and match rules
+│       │   ├── classification/    # hint lookup, suggestion building
+│       │   ├── review/            # review items, card versions, resolution
+│       │   ├── plans/             # plan model, re-validation, executor
+│       │   ├── ingestion/         # pipeline steps that do not need an LLM (masking, checks)
+│       │   └── events.py          # domain events published to the SSE bus
+│       ├── agents/
+│       │   ├── ingestion_graph.py
+│       │   ├── assistant_graph.py
+│       │   ├── tools/             # thin wrappers over application services, grouped by tool group
+│       │   ├── binding.py         # tool set per mode
+│       │   └── prompts/
+│       ├── ports/                 # Protocol classes only (see ports.md)
+│       ├── adapters/
+│       │   ├── persistence/csv/
+│       │   ├── persistence/sqlite/
+│       │   ├── storage/local/
+│       │   ├── storage/minio/
+│       │   ├── llm/openai/  llm/anthropic/  llm/local/   # local = OpenAI-compatible endpoint
+│       │   ├── parser/docingest/
+│       │   ├── sandbox/subprocess/
+│       │   └── secrets/
+│       └── api/
+│           ├── routers/           # one module per REST group (api.md)
+│           ├── sse.py
+│           ├── auth.py
+│           └── deps.py
+└── frontend/
+    ├── Dockerfile
+    ├── package.json  pnpm-lock.yaml
+    └── src/   (see frontend.md)
+```
+
+Dependency direction (enforced by review, and later by an import-lint check if the owner approves):
+
+```
+api ──► application ──► domain
+agents ─► application      application ──► ports ◄── adapters
+main.py wires adapters into ports. Nothing imports main.py.
+```
+
+## 2. Containers
+
+`docker-compose.yml` defines:
+
+| Service | Image | Ports | Volumes | Notes |
+| --- | --- | --- | --- | --- |
+| `backend` | `backend/Dockerfile` | 8000 (internal) | `data:/app/data`, `files:/app/files` | Single worker when persistence = CSV (AD-13). docingest models are provisioned at build time (`python -m docingest.infrastructure.provisioning /opt/models --lang spa,eng`). |
+| `frontend` | `frontend/Dockerfile` | 8080 → host | none | Serves the static build and proxies `/api` to `backend:8000`, so the browser talks to one origin. |
+| `minio` | optional profile `minio` | 9000 internal | `minio:/data` | Started only with `docker compose --profile minio up`. |
+
+The host exposes only the frontend port. HTTPS is the owner's responsibility (AD-18); document it in the root README.
+
+### Backend image
+
+- Base: `python:3.11-slim` plus Tesseract and the system libraries docling needs.
+- Two OS users: `app` (runs the server, owns `/app/data` and `/app/files`, mode 0700) and `sandbox` (no home, no access to `/app/data`, `/app/files` or the code's config).
+- The server runs as `app`. Launching the sandbox subprocess as `sandbox` needs the `SETUID` and `SETGID` capabilities only: add them with `cap_add` in Compose and drop all others (`cap_drop: [ALL]`). Never run the server as root.
+
+## 3. Persistence
+
+- `IUnitOfWork` + repositories (ports.md). The active adapter is chosen in settings at instance setup: `csv` (default) or `sqlite` (recommended).
+- **CSV adapter:** one file per table in `/app/data/csv/`. One process-wide `asyncio.Lock` guards every unit of work. On commit, each changed table is written to `<file>.tmp` and replaced with `os.replace`. Accepted risk: a crash between two files can leave them inconsistent (AD-13). The app refuses to start with more than one worker in CSV mode.
+- **SQLite adapter:** one file `/app/data/finance.db`, WAL mode, one transaction per unit of work.
+- Switching adapters after data exists is out of MVP scope; the settings screen says so.
+
+## 4. Configuration and setup
+
+- **Bootstrap config** (environment, set in Compose, not secret): data paths, port, log level. Nothing else.
+- **Instance settings** (stored through the repository, editable in the app): persistence adapter, storage adapter and MinIO endpoint, provider per capability, model names, OCR languages, home currency, default account, mode, debug tracing expiry.
+- **Secrets** (API keys, MinIO credentials) go through `ISecretStore`. Implementation: a 32-byte key generated at first start in `/app/data/secret.key` (mode 0600, owner `app`); secrets encrypted with it (AES-GCM or Fernet) in `/app/data/secrets.enc`. The API returns secrets only masked (`sk-…a1b2`).
+- **First launch:** while no owner exists, every route except `/api/setup/*` returns `409 setup_required`. Setup creates the owner password (argon2 or bcrypt hash), then capability providers. A capability may be left empty; its input type is then disabled with a clear message (A22).
+
+## 5. Authentication
+
+- One owner. Login with password → server-side session, sent as an `HttpOnly`, `SameSite=Strict` cookie (`Secure` when served over HTTPS).
+- Sessions persist (default 90 days, sliding) and are listed and revocable in Settings.
+- Every REST route and the SSE stream require a session. Rate-limit failed logins (e.g. 5 per minute).
+
+## 6. Sandbox (AD-14, A21)
+
+`ISandbox.run(code, tables, limits)`:
+
+1. Reject the code unless every import is in the allowlist: `pandas, numpy, math, statistics, datetime, decimal, collections, itertools, json`.
+2. Write the input tables as one JSON file in a fresh temp directory readable only by `sandbox`.
+3. Start `python -I` as user `sandbox` with an empty environment, cwd = that directory, `RLIMIT_CPU` 10 s, `RLIMIT_AS` 512 MB, wall timeout 20 s.
+4. The code reads `input.json` and prints one JSON result to stdout. Anything else is an error.
+5. Delete the temp directory. Return result, stdout (truncated), error.
+
+Limits are settings with these defaults.
+
+## 7. Observability (AD-21)
+
+- Structured JSON logs: event name, ids, timings, error codes, capability, provider, model, input and output tokens, estimated cost. **No content.**
+- A `usage` table records tokens and cost per call; Settings shows totals per capability and month.
+- **Debug tracing** (Settings switch with an expiry, default 7 days): stores prompts and responses locally in `/app/data/traces/`, deleted automatically at expiry and included in permanent deletion.
+
+## 8. Localization
+
+- The assistant answers in the user's language (NFR-13). UI strings live in one file per language; start with English and Spanish.
+- docingest OCR languages come from settings (default `spa,eng`).
