@@ -50,6 +50,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-04 | DL-44 | The owner password needs at least 8 characters (setup now; password changes later). Files the app creates are readable by the `app` user only (umask 077). | Epic 2, AD-17, architecture.md §4 |
 | 2026-12-04 | DL-45 | Saving a capability's provider replaces its whole configuration (provider, model, endpoint, prices); only the API key is kept when left out. | Epic 2, AD-10, DL-39 |
 | 2026-12-04 | DL-46 | A movement registered from a chat message that names no date gets the day the message was sent, in the owner's time zone, status `confirmed`, with the message as evidence. Relative words ("yesterday") are resolved against the same day. | Epic 2, FR-CAP-1, FR-EXT-4, DL-26 |
+| 2026-12-04 | DL-47 | Tests approved for Epic 2: tool binding by mode, secret masking, auth gate, login rate limit. HTTP tests run the real app from `create_app` through FastAPI's TestClient in temporary folders (`ApiHarness` in `backend/tests/conftest.py`), with no Docker or network. | Epic 2, DL-36, AGENTS.md Tests |
 
 ## Proposed values awaiting the owner's confirmation
 

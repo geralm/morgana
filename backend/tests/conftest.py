@@ -71,3 +71,41 @@ class Harness:
 @pytest.fixture(params=["csv", "sqlite"])
 def harness(request: pytest.FixtureRequest, tmp_path: Path) -> Harness:
     return Harness(tmp_path, request.param)
+
+
+class ApiHarness:
+    """The real app from `create_app` over HTTP (FastAPI TestClient), in a temporary data folder (DL-36)."""
+
+    PASSWORD = "correct horse 42"
+
+    def __init__(self, directory: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        from fastapi.testclient import TestClient
+
+        from app.main import create_app
+
+        self.data_dir = directory / "data"
+        self.data_dir.mkdir()
+        monkeypatch.setenv("APP_DATA_DIR", str(self.data_dir))
+        monkeypatch.setenv("APP_FILES_DIR", str(directory / "files"))
+        monkeypatch.setenv("APP_LOG_LEVEL", "INFO")
+        self.app = create_app()
+        self._client_type = TestClient
+        self.client = self.new_client()
+
+    def new_client(self) -> Any:
+        """A separate browser: its own cookie jar."""
+        return self._client_type(self.app, base_url="http://testserver")
+
+    def setup_owner(self, persistence: str) -> None:
+        response = self.client.post("/api/setup/owner", json={
+            "password": self.PASSWORD, "persistence": persistence, "home_currency": "EUR",
+            "timezone": "Europe/Madrid"})
+        assert response.status_code == 201, response.text
+
+    def login(self, client: Any, password: str | None = None) -> Any:
+        return client.post("/api/auth/login", json={"password": password or self.PASSWORD})
+
+
+@pytest.fixture
+def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ApiHarness:
+    return ApiHarness(tmp_path, monkeypatch)
