@@ -1,0 +1,30 @@
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+
+from fastapi import Request, Response
+
+from app.api.result_http_mapper import ResultHttpMapper
+from app.api.session_cookie import SessionCookie
+from app.application.auth.auth_service import AuthService
+
+
+class SessionGuard:
+    """Every route and the SSE stream need a session (AD-17), except login, the setup steps that
+    run before an owner exists, and health. The session is put on `request.state.session`."""
+
+    OPEN_PATHS = frozenset({"/api/health", "/api/setup/status", "/api/setup/owner", "/api/auth/login"})
+
+    def __init__(self, auth: AuthService, cookie: SessionCookie, mapper: ResultHttpMapper) -> None:
+        self._auth = auth
+        self._cookie = cookie
+        self._mapper = mapper
+
+    async def __call__(self, request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        if request.url.path in self.OPEN_PATHS:
+            return await call_next(request)
+        session = await self._auth.authenticate(self._cookie.read(request))
+        if not session.is_success:
+            return self._mapper.to_response(session)
+        request.state.session = session.value
+        return await call_next(request)

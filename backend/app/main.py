@@ -5,6 +5,7 @@ import os
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
 
 from app.adapters.events.in_process.in_process_event_bus import InProcessEventBus
@@ -19,9 +20,15 @@ from app.adapters.secrets.secret_key_file import SecretKeyFile
 from app.adapters.security.argon2_password_hasher import Argon2PasswordHasher
 from app.adapters.storage.encrypting.encrypting_storage_provider import EncryptingStorageProvider
 from app.adapters.storage.local.local_storage_provider import LocalStorageProvider
+from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.health_controller import HealthController
 from app.api.controllers.setup_controller import SetupController
 from app.api.request_error_handler import RequestErrorHandler
+from app.api.route_error_handler import RouteErrorHandler
+from app.api.session_cookie import SessionCookie
+from app.api.session_guard import SessionGuard
+from app.application.auth.auth_service import AuthService
+from app.application.auth.login_rate_limiter import LoginRateLimiter
 from app.api.setup_gate import SetupGate
 from app.application.operations.commands.catalog import (
     CreateAccountCommand,
@@ -60,6 +67,7 @@ from app.application.operations.mode_authorizer import ModeAuthorizer
 from app.application.operations.undo_planner import UndoPlanner
 from app.application.operations.operations_service import OperationsService
 from app.application.review.review_item_factory import ReviewItemFactory
+from app.application.settings.capabilities_service import CapabilitiesService
 from app.application.setup.setup_service import SetupService
 from app.api.result_http_mapper import ResultHttpMapper
 from app.config.bootstrap_config import BootstrapConfig
@@ -140,9 +148,17 @@ class Container:
 
         self.result_http_mapper = ResultHttpMapper()
         self.health_controller = HealthController(self.result_http_mapper)
-        self.setup_controller = SetupController(self.setup, self.result_http_mapper)
+        self.auth = AuthService(self.unit_of_work_factory, self.password_hasher, LoginRateLimiter(self.clock),
+                                self.clock, self.id_generator)
+        self.capabilities = CapabilitiesService(self.unit_of_work_factory, self.operations, self.secrets)
+        self.session_cookie = SessionCookie()
+        self.setup_controller = SetupController(self.setup, self.auth, self.capabilities, self.session_cookie,
+                                                self.result_http_mapper)
+        self.auth_controller = AuthController(self.auth, self.session_cookie, self.result_http_mapper)
         self.setup_gate = SetupGate(self.setup, self.result_http_mapper)
+        self.session_guard = SessionGuard(self.auth, self.session_cookie, self.result_http_mapper)
         self.request_error_handler = RequestErrorHandler(self.result_http_mapper)
+        self.route_error_handler = RouteErrorHandler(self.result_http_mapper)
 
     def _table_store(self, kind: PersistenceKind) -> TableStore:
         if kind is PersistenceKind.CSV:
@@ -166,6 +182,7 @@ def create_app() -> FastAPI:
     config = BootstrapConfig.from_env(os.environ)
     if not config.is_success:
         raise RuntimeError(f"Invalid configuration: {config.error_details.message}")  # refuse to start
+    os.umask(0o077)   # every file the app creates is readable by `app` only (finance.db, csv, traces)
     LoggingSetup().configure(config.value.log_level)   # JSON lines, no content (AD-21)
     container = Container(config.value)
     started = container.start()
@@ -178,8 +195,12 @@ def create_app() -> FastAPI:
     app.state.container = container
     app.include_router(container.health_controller.router)
     app.include_router(container.setup_controller.router)
+    app.include_router(container.auth_controller.router)
+    # Starlette runs the last-added middleware first: the setup gate, then the session guard.
+    app.middleware("http")(container.session_guard)
     app.middleware("http")(container.setup_gate)
     app.add_exception_handler(RequestValidationError, container.request_error_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(StarletteHTTPException, container.route_error_handler)  # type: ignore[arg-type]
 
     async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
         # Programmer errors only (conventions.md §2 rule 2). Log the type, never content (AD-21).

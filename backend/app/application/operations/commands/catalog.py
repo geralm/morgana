@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from app.domain.models.enums import AccountKind, CategoryKind, Mode, PersistenceKind
 
@@ -36,6 +36,7 @@ class UpdateSettingsCommand:
     default_account_id: str | None = None
     home_currency: str | None = None
     timezone: str | None = None        # IANA name (DL-26)
+    capabilities: dict[str, Any] | None = None   # full replacement of capabilities_json; never keys (DL-41)
 
 
 @dataclass(frozen=True, kw_only=True)

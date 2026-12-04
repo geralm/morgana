@@ -1,12 +1,17 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
+from decimal import Decimal
+
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.session_cookie import SessionCookie
+from app.application.auth.auth_service import AuthService
+from app.application.settings.capabilities_service import CapabilitiesService, CapabilityInput
 from app.application.setup.setup_service import OwnerSetup, SetupService
-from app.domain.models.enums import PersistenceKind
+from app.domain.models.enums import Capability, PersistenceKind, ProviderKind
 
 
 class OwnerSetupBody(BaseModel):
@@ -18,24 +23,68 @@ class OwnerSetupBody(BaseModel):
     timezone: str | None = Field(default=None, max_length=64)
 
 
-class SetupController:
-    """`/api/setup/*` (api.md): open without a session; the only routes allowed before setup (architecture.md §4).
+class CapabilityBody(BaseModel):
+    provider: ProviderKind
+    model: str = Field(min_length=1, max_length=100)
+    endpoint: str | None = Field(default=None, max_length=500)
+    api_key: str | None = Field(default=None, max_length=500)
+    price_in_per_million: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=6)
+    price_out_per_million: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=6)
 
-    `PUT /setup/capabilities` arrives with sessions in step 5: after the owner exists it needs one.
+
+class CapabilitiesBody(BaseModel):
+    """Only the capabilities present are changed; `null` removes one (it becomes disabled, A22)."""
+
+    agent: CapabilityBody | None = None
+    vision: CapabilityBody | None = None
+    transcription: CapabilityBody | None = None
+    embeddings: CapabilityBody | None = None
+
+
+class SetupController:
+    """`/api/setup/*` (api.md, architecture.md §4).
+
+    `status` and `owner` are open until the owner exists; creating the owner also logs them in, so
+    the setup screen can continue with `PUT /capabilities`, which needs that session (AD-17).
     """
 
-    def __init__(self, setup: SetupService, mapper: ResultHttpMapper) -> None:
+    def __init__(self, setup: SetupService, auth: AuthService, capabilities: CapabilitiesService,
+                 cookie: SessionCookie, mapper: ResultHttpMapper) -> None:
         self._setup = setup
+        self._auth = auth
+        self._capabilities = capabilities
+        self._cookie = cookie
         self._mapper = mapper
         self.router = APIRouter(prefix="/api/setup", tags=["setup"])
         self.router.add_api_route("/status", self.status, methods=["GET"])
         self.router.add_api_route("/owner", self.create_owner, methods=["POST"])
+        self.router.add_api_route("/capabilities", self.capabilities, methods=["GET"])
+        self.router.add_api_route("/capabilities", self.configure, methods=["PUT"])
 
     async def status(self) -> JSONResponse:
         return self._mapper.to_response(await self._setup.status())
 
-    async def create_owner(self, body: OwnerSetupBody) -> JSONResponse:
-        result = await self._setup.create_owner(OwnerSetup(
+    async def create_owner(self, body: OwnerSetupBody, request: Request) -> JSONResponse:
+        created = await self._setup.create_owner(OwnerSetup(
             password=body.password, persistence=body.persistence,
             home_currency=body.home_currency, timezone=body.timezone))
-        return self._mapper.to_response(result, success_status=201)
+        if not created.is_success:
+            return self._mapper.to_response(created)
+        issued = await self._auth.issue(request.headers.get("user-agent"))
+        if not issued.is_success:
+            return self._mapper.to_response(issued)
+        response = self._mapper.to_response(created, success_status=201)
+        self._cookie.set(response, request, issued.value)
+        return response
+
+    async def capabilities(self) -> JSONResponse:
+        return self._mapper.to_response(await self._capabilities.view())
+
+    async def configure(self, body: CapabilitiesBody) -> JSONResponse:
+        updates: dict[Capability, CapabilityInput | None] = {}
+        for name in body.model_fields_set:
+            value: CapabilityBody | None = getattr(body, name)
+            updates[Capability(name)] = None if value is None else CapabilityInput(
+                provider=value.provider, model=value.model, endpoint=value.endpoint, api_key=value.api_key,
+                price_in_per_million=value.price_in_per_million, price_out_per_million=value.price_out_per_million)
+        return self._mapper.to_response(await self._capabilities.configure(updates))

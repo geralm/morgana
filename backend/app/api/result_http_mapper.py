@@ -31,6 +31,8 @@ class ResultHttpMapper:
         "mode_forbidden": 403,
         "capability_unavailable": 424,
         "provider_failure": 502,
+        "too_many_attempts": 429,     # DL-40
+        "method_not_allowed": 405,
     }
 
     def to_response(self, result: Result[Any, ErrorDetail], success_status: int = 200) -> JSONResponse:

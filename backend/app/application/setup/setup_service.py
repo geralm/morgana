@@ -46,6 +46,8 @@ class SetupService:
     currency and time zone, then creates the owner last, so a failure part-way can be retried.
     """
 
+    MIN_PASSWORD_LENGTH = 8   # DL-44
+
     def __init__(self, instance: IInstanceStore, units: IUnitOfWorkFactory, initializer: InstanceInitializer,
                  operations: OperationsService, hasher: IPasswordHasher, currencies: CurrencyCatalog,
                  timezones: TimezoneCatalog, clock: Clock, ids: IdGenerator) -> None:
@@ -118,8 +120,8 @@ class SetupService:
 
     def _validate(self, request: OwnerSetup) -> Result[SetupStatus, ErrorDetail] | None:
         problems: dict[str, str] = {}
-        if not request.password.strip():
-            problems["password"] = "required"
+        if len(request.password) < self.MIN_PASSWORD_LENGTH or not request.password.strip():
+            problems["password"] = f"at least {self.MIN_PASSWORD_LENGTH} characters"
         if not self._currencies.is_known(request.home_currency):
             problems["home_currency"] = "unknown currency"
         if request.timezone is not None and not self._timezones.is_known(request.timezone):

@@ -125,6 +125,8 @@ class UpdateSettingsHandler:
             if not self._timezones.is_known(command.timezone):
                 return _Names.invalid("Unknown time zone.")
             changes["timezone"] = command.timezone
+        if command.capabilities is not None:
+            changes["capabilities_json"] = command.capabilities
         if not changes:
             return Result.ok(None)
         saved = await hc.writer.save_settings(before, dataclasses.replace(before, **changes))
