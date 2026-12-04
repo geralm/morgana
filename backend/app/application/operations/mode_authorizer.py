@@ -11,7 +11,11 @@ from app.application.operations.commands.catalog import (
 )
 from app.application.operations.commands.intake import RecordDocumentCommand, SubmitPlanCommand
 from app.application.operations.commands.movements import LinkCommand
-from app.application.operations.commands.proposals import ApproveProposalCommand, RejectProposalCommand
+from app.application.operations.commands.review import (
+    DismissReviewCommand,
+    ResolveBatchCommand,
+    ResolveReviewCommand,
+)
 from app.application.operations.commands.undo import UndoGroupCommand
 from app.application.operations.context import Context
 from app.domain.models.enums import Actor, Mode, ReviewKind
@@ -30,7 +34,7 @@ class ModeAuthorizer:
     """
 
     _SYSTEM_ONLY = (InitializeInstanceCommand, RecordDocumentCommand)
-    _OWNER_ONLY = (ApproveProposalCommand, RejectProposalCommand)
+    _OWNER_ONLY = (DismissReviewCommand, ResolveBatchCommand)
 
     def before(self, command: Any, ctx: Context, mode: Mode) -> Result[Decision, ErrorDetail]:
         """Checked before anything runs. Agent writes are validated first, then proposed (DL-9)."""
@@ -39,7 +43,7 @@ class ModeAuthorizer:
         if ctx.actor is Actor.SYSTEM and not isinstance(command, self._SYSTEM_ONLY):
             return self._forbidden("The system actor only performs bookkeeping.")
         if isinstance(command, self._OWNER_ONLY) and ctx.actor not in (Actor.USER_CHAT, Actor.USER_DASHBOARD):
-            return self._forbidden("Only the owner decides on proposals.")
+            return self._forbidden("Only the owner sets cards aside or confirms them together.")
         if isinstance(command, SubmitPlanCommand):
             # Plans are Planning Mode output (agents.md §3); they change no financial data.
             if ctx.actor is Actor.AGENT and mode is not Mode.PLANNING:
@@ -52,6 +56,8 @@ class ModeAuthorizer:
             return Result.ok(Decision.EXECUTE)
         if mode is Mode.PLANNING:
             return self._forbidden("Planning Mode does not allow changes.")
+        if self._contains(command, ResolveReviewCommand):
+            return Result.ok(Decision.PROPOSE)          # DL-51: words never resolve a card on their own
         if self._creates_structure(command) or mode is Mode.PILOT:
             return Result.ok(Decision.PROPOSE)          # FR-MOV-7, FR-CLS-2; Pilot: every agent write
         return Result.ok(Decision.EXECUTE)              # Automatic

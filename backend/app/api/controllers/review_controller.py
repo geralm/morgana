@@ -4,22 +4,57 @@ from typing import Literal
 
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from app.api.result_http_mapper import ResultHttpMapper
+from app.application.operations.commands.review import BatchChoice
+from app.application.review.review_decisions import ReviewDecisions
 from app.application.review.review_queries import ReviewQueries
 from app.domain.models.enums import ReviewStatus
 from app.shared.result import Result
 
+Source = Literal["chat", "dashboard"]
+
+
+class ResolveBody(BaseModel):
+    card_version: int = Field(ge=1)
+    option_id: str = Field(min_length=1, max_length=64)
+
+
+class BatchEntry(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    card_version: int = Field(ge=1)
+    option_id: str = Field(min_length=1, max_length=64)
+
 
 class ReviewController:
-    """`/api/review-items` (api.md §2): the one queue for chat and dashboard (FR-REV-1)."""
+    """`/api/review-items` (api.md §2): one queue for chat and dashboard (FR-REV-1).
 
-    def __init__(self, queries: ReviewQueries, mapper: ResultHttpMapper) -> None:
+    `?source=chat|dashboard` says where the owner tapped; it becomes the audit actor.
+    """
+
+    def __init__(self, queries: ReviewQueries, decisions: ReviewDecisions, mapper: ResultHttpMapper) -> None:
         self._queries = queries
+        self._decisions = decisions
         self._mapper = mapper
         self.router = APIRouter(prefix="/api/review-items", tags=["review"])
         self.router.add_api_route("", self.list, methods=["GET"])
+        self.router.add_api_route("/resolve-batch", self.resolve_batch, methods=["POST"])
+        self.router.add_api_route("/{review_item_id}/resolve", self.resolve, methods=["POST"])
+        self.router.add_api_route("/{review_item_id}/dismiss", self.dismiss, methods=["POST"])
 
     async def list(self, status: Literal["open", "resolved", "dismissed", "all"] = Query(default="open")) -> JSONResponse:
         found = await self._queries.list(None if status == "all" else ReviewStatus(status))
         return self._mapper.to_response(found if not found.is_success else Result.ok({"cards": found.value}))
+
+    async def resolve(self, review_item_id: str, body: ResolveBody,
+                      source: Source = Query(default="dashboard")) -> JSONResponse:
+        return self._mapper.to_response(await self._decisions.resolve(
+            review_item_id, body.card_version, body.option_id, source == "chat"))
+
+    async def dismiss(self, review_item_id: str, source: Source = Query(default="dashboard")) -> JSONResponse:
+        return self._mapper.to_response(await self._decisions.dismiss(review_item_id, source == "chat"))
+
+    async def resolve_batch(self, body: list[BatchEntry], source: Source = Query(default="dashboard")) -> JSONResponse:
+        choices = [BatchChoice(review_item_id=e.id, card_version=e.card_version, option_id=e.option_id) for e in body]
+        return self._mapper.to_response(await self._decisions.resolve_batch(choices, source == "chat"))

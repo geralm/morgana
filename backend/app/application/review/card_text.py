@@ -16,7 +16,7 @@ class CardText:
         "en": {
             "option.approve": "Approve", "option.reject": "Reject", "option.confirm": "Keep as is",
             "proposed.title": "Approve this change?", "proposed.body.unknown": "A change proposed by the assistant.",
-            "resolution.title": "Confirm your answer?", "resolution.body": "{card}: {option}",
+            "resolution.title": "Confirm your answer?", "resolution.body": "{option}: {card}",
             "account.title": "Create the account “{name}”?", "account.body": "Kind: {kind}.",
             "category.title": "Create the category “{name}”?", "category.body": "",
             "date_check.title": "Check this date",
@@ -40,7 +40,7 @@ class CardText:
         "es": {
             "option.approve": "Aprobar", "option.reject": "Rechazar", "option.confirm": "Dejar como está",
             "proposed.title": "¿Apruebas este cambio?", "proposed.body.unknown": "Un cambio propuesto por el asistente.",
-            "resolution.title": "¿Confirmas tu respuesta?", "resolution.body": "{card}: {option}",
+            "resolution.title": "¿Confirmas tu respuesta?", "resolution.body": "{option}: {card}",
             "account.title": "¿Crear la cuenta «{name}»?", "account.body": "Tipo: {kind}.",
             "category.title": "¿Crear la categoría «{name}»?", "category.body": "",
             "date_check.title": "Revisa esta fecha",

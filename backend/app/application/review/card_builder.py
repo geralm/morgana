@@ -73,10 +73,11 @@ class CardBuilder:
             if op.get("command") == "resolve_review":
                 target = ctx.review_items.get(str(op.get("review_item_id")))
                 if target is not None:
-                    target_title, _ = self._wording(target, ctx)
+                    target_title, target_body = self._wording(target, ctx)
                     option = next((o["label"] for o in self._options(target, t) if o["id"] == op.get("option_id")),
                                   str(op.get("option_id")))
-                    return t.t("resolution.title"), t.t("resolution.body", card=target_title, option=option)
+                    what = target_body if target.kind is ReviewKind.PROPOSED_CHANGE else target_title
+                    return t.t("resolution.title"), t.t("resolution.body", card=what or target_title, option=option)
             lines = self._describe(op, ctx)
             return t.t("proposed.title"), "\n".join(lines) or t.t("proposed.body.unknown")
         movement = self._movement_text(ctx.movements.get(str(subject.get("movement_id"))), ctx)

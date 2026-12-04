@@ -45,6 +45,7 @@ from app.application.conversation.message_service import MessageService
 from app.application.query.movement_queries import MovementQueries
 from app.application.review.card_builder import CardBuilder
 from app.application.review.proposal_queue import ProposalQueue
+from app.application.review.review_decisions import ReviewDecisions
 from app.application.review.review_queries import ReviewQueries
 from app.shared.money_parser import MoneyParser
 from app.api.controllers.events_controller import EventsController
@@ -92,8 +93,12 @@ from app.application.operations.commands.movements import (
 from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.intake import RecordDocumentCommand, SubmitPlanCommand
 from app.application.operations.commands.intake_handlers import RecordDocumentHandler, SubmitPlanHandler
-from app.application.operations.commands.proposal_handlers import ApproveProposalHandler, RejectProposalHandler
-from app.application.operations.commands.proposals import ApproveProposalCommand, RejectProposalCommand
+from app.application.operations.commands.review import DismissReviewCommand, ResolveBatchCommand, ResolveReviewCommand
+from app.application.operations.commands.review_handlers import (
+    DismissReviewHandler,
+    ResolveBatchHandler,
+    ResolveReviewHandler,
+)
 from app.application.operations.commands.undo import RevertRecordCommand, UndoGroupCommand
 from app.application.operations.commands.undo_handlers import RevertRecordHandler, UndoGroupHandler
 from app.application.operations.instance_initializer import InstanceInitializer
@@ -160,9 +165,11 @@ class Container:
 
         self.command_serializer = CommandSerializer(self.codec)
         for command_type in (UndoGroupCommand, RevertRecordCommand, RecordDocumentCommand, SubmitPlanCommand,
-                             ApproveProposalCommand, RejectProposalCommand):
+                             ResolveReviewCommand, DismissReviewCommand, ResolveBatchCommand):
             self.command_serializer.register(command_type)
         self.dispatcher = CommandDispatcher()
+        resolve_review = ResolveReviewHandler(self.dispatcher, self.command_serializer)
+        self.review_queries = ReviewQueries(self.unit_of_work_factory, CardBuilder(), CurrencyCatalog())
         for command_type, handler in (
             (RegisterMovementsCommand, RegisterMovementsHandler()),
             (EditFieldsCommand, EditFieldsHandler()),
@@ -179,14 +186,15 @@ class Container:
             (RevertRecordCommand, RevertRecordHandler(UndoPlanner(self.codec))),
             (RecordDocumentCommand, RecordDocumentHandler(self.text_normalizer)),
             (SubmitPlanCommand, SubmitPlanHandler()),
-            (ApproveProposalCommand, ApproveProposalHandler(self.dispatcher, self.command_serializer)),
-            (RejectProposalCommand, RejectProposalHandler()),
+            (ResolveReviewCommand, resolve_review),
+            (DismissReviewCommand, DismissReviewHandler()),
+            (ResolveBatchCommand, ResolveBatchHandler(resolve_review)),
         ):
             self.dispatcher.register(command_type, handler)
         self.operations = OperationsService(
             self.unit_of_work_factory, self.dispatcher, ModeAuthorizer(), ReviewItemFactory(self.clock, self.id_generator),
             self.command_serializer, self.event_bus, MovementValidator(), CardNumberMasker(), self.codec,
-            self.clock, self.id_generator,
+            self.clock, self.id_generator, self.review_queries,
         )
         self.instance_initializer = InstanceInitializer(self.operations)
 
@@ -224,8 +232,9 @@ class Container:
         self.messages_controller = MessagesController(self.messages, self.chat_turns, self.result_http_mapper)
         self.proposals_controller = ProposalsController(ProposalQueue(self.unit_of_work_factory, self.operations),
                                                         self.result_http_mapper)
-        self.review_queries = ReviewQueries(self.unit_of_work_factory, CardBuilder(), CurrencyCatalog())
-        self.review_controller = ReviewController(self.review_queries, self.result_http_mapper)
+        self.review_controller = ReviewController(self.review_queries,
+                                                  ReviewDecisions(self.operations, self.review_queries),
+                                                  self.result_http_mapper)
         self.setup_gate = SetupGate(self.setup, self.result_http_mapper)
         self.session_guard = SessionGuard(self.auth, self.session_cookie, self.result_http_mapper)
         self.request_error_handler = RequestErrorHandler(self.result_http_mapper)

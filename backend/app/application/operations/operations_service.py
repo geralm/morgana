@@ -9,8 +9,9 @@ from app.application.operations.context import Context, OperationResult, Operati
 from app.application.operations.handler_context import HandlerContext
 from app.application.operations.mode_authorizer import Decision, ModeAuthorizer
 from app.application.review.review_item_factory import ReviewItemFactory
+from app.application.review.review_queries import ReviewQueries
 from app.domain.models.audit import OperationGroup
-from app.domain.models.enums import Actor, Mode, ReviewStatus
+from app.domain.models.enums import Actor, AuditAction, Mode, ReviewStatus
 from app.domain.models.events import DomainEvent, EventType
 from app.domain.models.filter import Filter
 from app.domain.rules.card_number_masker import CardNumberMasker
@@ -36,6 +37,7 @@ class OperationsService:
         self, units: IUnitOfWorkFactory, dispatcher: CommandDispatcher, authorizer: ModeAuthorizer,
         review_items: ReviewItemFactory, serializer: CommandSerializer, events: IEventBus,
         validator: MovementValidator, masker: CardNumberMasker, codec: DataclassCodec, clock: Clock, ids: IdGenerator,
+        cards: ReviewQueries,
     ) -> None:
         self._units = units
         self._dispatcher = dispatcher
@@ -48,6 +50,7 @@ class OperationsService:
         self._codec = codec
         self._clock = clock
         self._ids = ids
+        self._cards = cards
 
     async def execute(self, command: Any, ctx: Context) -> Result[OperationResult, ErrorDetail]:
         proposal_reason: str | None = None
@@ -170,8 +173,11 @@ class OperationsService:
         return len(found.value) if found.is_success else None
 
     async def _publish(self, writer: AuditedWriter, data_version: int, open_reviews: int | None) -> None:
-        """NFR-11: `record_changed` per record, `review_count_changed` when review items were opened (DL-24)."""
+        """NFR-11: `record_changed` per record; `card_created` / `card_updated` with the card as it is now
+        for each review item written; `review_count_changed` when review items changed (DL-24)."""
         seen: set[tuple[str, str]] = set()
+        created: list[str] = []
+        updated: list[str] = []
         for entry in writer.entries:
             key = (entry.record_type, entry.record_id)
             if key in seen:
@@ -179,5 +185,11 @@ class OperationsService:
             seen.add(key)
             await self._events.publish(DomainEvent(EventType.RECORD_CHANGED, {
                 "record_type": entry.record_type, "record_id": entry.record_id, "data_version": data_version}))
+            if entry.record_type == "review_item":
+                (created if entry.action is AuditAction.CREATE else updated).append(entry.record_id)
+        cards = await self._cards.cards(created + updated)
+        for card in cards.value if cards.is_success else []:
+            kind = EventType.CARD_CREATED if card["id"] in created else EventType.CARD_UPDATED
+            await self._events.publish(DomainEvent(kind, {"card": card}))
         if open_reviews is not None:
             await self._events.publish(DomainEvent(EventType.REVIEW_COUNT_CHANGED, {"open": open_reviews}))
