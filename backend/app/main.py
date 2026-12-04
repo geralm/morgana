@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -46,6 +48,7 @@ from app.application.operations.commands.movements import (
 )
 from app.application.operations.commands.undo import RevertRecordCommand, UndoGroupCommand
 from app.application.operations.commands.undo_handlers import RevertRecordHandler, UndoGroupHandler
+from app.application.operations.instance_initializer import InstanceInitializer
 from app.application.operations.mode_authorizer import ModeAuthorizer
 from app.application.operations.undo_planner import UndoPlanner
 from app.application.operations.operations_service import OperationsService
@@ -117,6 +120,7 @@ class Container:
             self.command_serializer, self.event_bus, MovementValidator(), CardNumberMasker(), self.codec,
             self.clock, self.id_generator,
         )
+        self.instance_initializer = InstanceInitializer(self.operations)
 
         self.result_http_mapper = ResultHttpMapper()
         self.health_controller = HealthController(self.result_http_mapper)
@@ -137,7 +141,16 @@ def create_app() -> FastAPI:
         _logger.error("startup_refused code=%s", started.error_details.code)
         raise RuntimeError(started.error_details.message)  # refuse to start (AD-13, DL-34)
 
-    app = FastAPI(title="Finance Assistant", docs_url=None, redoc_url=None, openapi_url=None)
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        seeded = await container.instance_initializer.ensure_initialized()
+        if not seeded.is_success:
+            _logger.error("startup_refused code=%s", seeded.error_details.code)
+            raise RuntimeError(seeded.error_details.message)  # refuse to start without a usable store
+        _logger.info("instance_ready seeded=%s persistence=%s", seeded.value, container.config.persistence.value)
+        yield
+
+    app = FastAPI(title="Finance Assistant", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.container = container
     app.include_router(container.health_controller.router)
 
