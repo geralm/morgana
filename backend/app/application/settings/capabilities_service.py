@@ -147,7 +147,8 @@ class CapabilitiesService:
         return None if price is None else int(price * self.MICROS)
 
     def _price(self, micros: int | None) -> str | None:
-        return None if micros is None else str((Decimal(micros) / self.MICROS).normalize())
+        # Plain notation: normalize() alone turns 10 into "1E+1".
+        return None if micros is None else format((Decimal(micros) / self.MICROS).normalize(), "f")
 
     @staticmethod
     def _secret_name(capability: Capability) -> str:
