@@ -9,6 +9,7 @@ from app.application.operations.context import Context, OperationResult, Operati
 from app.application.operations.handler_context import HandlerContext
 from app.application.operations.mode_authorizer import Decision, ModeAuthorizer
 from app.application.review.review_item_factory import ReviewItemFactory
+from app.application.review.card_invalidator import CardInvalidator
 from app.application.review.review_queries import ReviewQueries
 from app.domain.models.audit import OperationGroup
 from app.domain.models.enums import Actor, AuditAction, Mode, ReviewStatus
@@ -37,7 +38,7 @@ class OperationsService:
         self, units: IUnitOfWorkFactory, dispatcher: CommandDispatcher, authorizer: ModeAuthorizer,
         review_items: ReviewItemFactory, serializer: CommandSerializer, events: IEventBus,
         validator: MovementValidator, masker: CardNumberMasker, codec: DataclassCodec, clock: Clock, ids: IdGenerator,
-        cards: ReviewQueries,
+        cards: ReviewQueries, invalidator: CardInvalidator,
     ) -> None:
         self._units = units
         self._dispatcher = dispatcher
@@ -51,10 +52,11 @@ class OperationsService:
         self._clock = clock
         self._ids = ids
         self._cards = cards
+        self._invalidator = invalidator
 
     async def execute(self, command: Any, ctx: Context) -> Result[OperationResult, ErrorDetail]:
         proposal_reason: str | None = None
-        committed: Result[tuple[OperationResult, int | None], ErrorDetail] | None = None
+        committed: Result[tuple[OperationResult, int | None, list[tuple[str, int]]], ErrorDetail] | None = None
         async with self._units.begin() as uow:
             settings = await uow.settings.get()
             if not settings.is_success:
@@ -81,17 +83,22 @@ class OperationsService:
         if committed is not None:
             # Events go out after the unit of work is closed and its lock released.
             if committed.is_success and committed.value[0].status is OperationStatus.COMMITTED:
-                await self._publish(writer, committed.value[0].data_version or 0, committed.value[1])
+                await self._publish(writer, committed.value[0].data_version or 0, committed.value[1],
+                                    committed.value[2])
             return committed if not committed.is_success else Result.ok(committed.value[0])
         return await self._propose(command, ctx, mode, proposal_reason)
 
     # ---- execution -----------------------------------------------------------------
 
     async def _commit(self, uow: IUnitOfWork, writer: AuditedWriter, hc: HandlerContext, ctx: Context,
-                      mode: Mode) -> Result[tuple[OperationResult, int | None], ErrorDetail]:
-        """Returns the result and, when review items were opened, the new open count (for events)."""
+                      mode: Mode) -> Result[tuple[OperationResult, int | None, list[tuple[str, int]]], ErrorDetail]:
+        """Returns the result, the new open count when review items changed, and the cards made outdated
+        (for events)."""
         if not writer.entries:
-            return Result.ok((OperationResult(status=OperationStatus.NO_CHANGE, mode=mode), None))
+            return Result.ok((OperationResult(status=OperationStatus.NO_CHANGE, mode=mode), None, []))
+        outdated = await self._invalidator.bump(uow, writer)   # DL-52, before follow-ups are opened
+        if not outdated.is_success:
+            return outdated
         meta = await uow.meta.get()
         if not meta.is_success:
             return meta
@@ -116,7 +123,8 @@ class OperationsService:
         return Result.ok((OperationResult(
             status=OperationStatus.COMMITTED, mode=mode, group_id=group.id, data_version=committed.value,
             created_ids=writer.created_ids(), updated_ids=writer.updated_ids(),
-            review_item_ids=tuple(review_ids), summary=summary, details=dict(hc.report)), open_count))
+            review_item_ids=tuple(review_ids), summary=summary, details=dict(hc.report)), open_count,
+            outdated.value))
 
     async def _propose(self, command: Any, ctx: Context, mode: Mode,
                        reason: str | None) -> Result[OperationResult, ErrorDetail]:
@@ -172,7 +180,8 @@ class OperationsService:
         found = await uow.review_items.find(Filter.where(status=ReviewStatus.OPEN))
         return len(found.value) if found.is_success else None
 
-    async def _publish(self, writer: AuditedWriter, data_version: int, open_reviews: int | None) -> None:
+    async def _publish(self, writer: AuditedWriter, data_version: int, open_reviews: int | None,
+                       outdated: list[tuple[str, int]] | None = None) -> None:
         """NFR-11: `record_changed` per record; `card_created` / `card_updated` with the card as it is now
         for each review item written; `review_count_changed` when review items changed (DL-24)."""
         seen: set[tuple[str, str]] = set()
@@ -187,6 +196,9 @@ class OperationsService:
                 "record_type": entry.record_type, "record_id": entry.record_id, "data_version": data_version}))
             if entry.record_type == "review_item":
                 (created if entry.action is AuditAction.CREATE else updated).append(entry.record_id)
+        for card_id, version in outdated or []:
+            await self._events.publish(DomainEvent(EventType.CARD_OUTDATED,
+                                                   {"card_id": card_id, "current_version": version}))
         cards = await self._cards.cards(created + updated)
         for card in cards.value if cards.is_success else []:
             kind = EventType.CARD_CREATED if card["id"] in created else EventType.CARD_UPDATED

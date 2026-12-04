@@ -44,6 +44,7 @@ from app.application.conversation.conversation_store import ConversationStore
 from app.application.conversation.message_service import MessageService
 from app.application.query.movement_queries import MovementQueries
 from app.application.review.card_builder import CardBuilder
+from app.application.review.card_invalidator import CardInvalidator
 from app.application.review.proposal_queue import ProposalQueue
 from app.application.review.review_decisions import ReviewDecisions
 from app.application.review.review_queries import ReviewQueries
@@ -194,7 +195,7 @@ class Container:
         self.operations = OperationsService(
             self.unit_of_work_factory, self.dispatcher, ModeAuthorizer(), ReviewItemFactory(self.clock, self.id_generator),
             self.command_serializer, self.event_bus, MovementValidator(), CardNumberMasker(), self.codec,
-            self.clock, self.id_generator, self.review_queries,
+            self.clock, self.id_generator, self.review_queries, CardInvalidator(),
         )
         self.instance_initializer = InstanceInitializer(self.operations)
 

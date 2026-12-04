@@ -58,7 +58,7 @@ class AuditedWriter:
         return await self._audit(RECORD_TYPES[repository], entity.id, action, None, entity, actor)
 
     async def update(self, repository: str, before: Any, after: Any,
-                     action: AuditAction = AuditAction.UPDATE) -> Result[Any, ErrorDetail]:
+                     action: AuditAction = AuditAction.UPDATE, actor: Actor | None = None) -> Result[Any, ErrorDetail]:
         changes: dict[str, Any] = {}
         if hasattr(after, "version"):
             changes["version"] = before.version + 1
@@ -68,7 +68,7 @@ class AuditedWriter:
         saved = await getattr(self._uow, repository).update(after)
         if not saved.is_success:
             return saved
-        return await self._audit(RECORD_TYPES[repository], after.id, action, before, after, None)
+        return await self._audit(RECORD_TYPES[repository], after.id, action, before, after, actor)
 
     async def set_lifecycle(self, repository: str, entity: Any, lifecycle: Lifecycle,
                             action: AuditAction) -> Result[Any, ErrorDetail]:

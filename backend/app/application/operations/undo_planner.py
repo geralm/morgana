@@ -12,7 +12,7 @@ from app.ports.persistence import IUnitOfWork
 from app.shared.dataclass_codec import DataclassCodec
 from app.shared.result import ErrorDetail, ErrorType, Result
 
-_BOOKKEEPING = frozenset({"version", "updated_at"})
+_BOOKKEEPING = frozenset({"version", "updated_at", "card_version"})   # card_version only rises (DL-52, OPS-4)
 
 
 @dataclass(frozen=True)
@@ -76,6 +76,8 @@ class UndoPlanner:
                     plan.restores.append(restore)
                 continue
             changed = {k for k in first_before if k not in _BOOKKEEPING and first_before.get(k) != (last_after or {}).get(k)}
+            if not changed:   # only bookkeeping changed (e.g. a card made outdated): nothing to undo
+                continue
             conflict = getattr(current.value, "version", None) != (last_after or {}).get("version")
             target = await self._with_fields(current.value, first_before, changed)
             if not target.is_success:
