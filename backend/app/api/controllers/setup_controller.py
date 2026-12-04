@@ -21,6 +21,7 @@ class OwnerSetupBody(BaseModel):
     persistence: PersistenceKind = PersistenceKind.CSV
     home_currency: str = Field(min_length=3, max_length=3)
     timezone: str | None = Field(default=None, max_length=64)
+    language: str | None = Field(default=None, max_length=35)   # browser language tag (DL-48)
 
 
 class CapabilityBody(BaseModel):
@@ -76,7 +77,8 @@ class SetupController:
     async def create_owner(self, body: OwnerSetupBody, request: Request) -> JSONResponse:
         created = await self._setup.create_owner(OwnerSetup(
             password=body.password, persistence=body.persistence,
-            home_currency=body.home_currency, timezone=body.timezone))
+            home_currency=body.home_currency, timezone=body.timezone,
+            language=body.language or "en"))
         if not created.is_success:
             return self._mapper.to_response(created)
         issued = await self._auth.issue(request.headers.get("user-agent"))

@@ -26,6 +26,7 @@ from app.domain.models.settings import Settings
 from app.shared.currency_catalog import CurrencyCatalog
 from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.text_normalizer import TextNormalizer
+from app.shared.language_catalog import LanguageCatalog
 from app.shared.timezone_catalog import TimezoneCatalog
 
 
@@ -132,6 +133,10 @@ class UpdateSettingsHandler:
             if not self._timezones.is_known(command.timezone):
                 return _Names.invalid("Unknown time zone.")
             changes["timezone"] = command.timezone
+        if command.language is not None:
+            if not LanguageCatalog().is_known(command.language):
+                return _Names.invalid("Unknown language.")
+            changes["language"] = command.language
         if command.capabilities is not None:
             changes["capabilities_json"] = command.capabilities
         if command.ocr_languages is not None:

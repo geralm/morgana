@@ -17,6 +17,7 @@ from app.shared.clock import Clock
 from app.shared.currency_catalog import CurrencyCatalog
 from app.shared.id_generator import IdGenerator
 from app.shared.result import ErrorDetail, ErrorType, Result
+from app.shared.language_catalog import LanguageCatalog
 from app.shared.timezone_catalog import TimezoneCatalog
 
 
@@ -37,6 +38,7 @@ class OwnerSetup:
     persistence: PersistenceKind
     home_currency: str
     timezone: str | None = None
+    language: str = "en"   # from the browser (DL-48)
 
 
 class SetupService:
@@ -102,7 +104,8 @@ class SetupService:
             if not seeded.is_success:
                 return seeded
             settings = await self._operations.execute(
-                UpdateSettingsCommand(home_currency=request.home_currency, timezone=request.timezone),
+                UpdateSettingsCommand(home_currency=request.home_currency, timezone=request.timezone,
+                                      language=LanguageCatalog().from_browser(request.language)),
                 Context(Actor.USER_DASHBOARD, TriggerType.DASHBOARD))
             if not settings.is_success:
                 return settings

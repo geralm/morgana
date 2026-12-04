@@ -18,6 +18,7 @@ class SettingsPatchBody(BaseModel):
     home_currency: str | None = Field(default=None, min_length=3, max_length=3)
     confirm_currency_change: bool = False
     timezone: str | None = Field(default=None, max_length=64)
+    language: str | None = Field(default=None, max_length=8)
     ocr_languages: str | None = Field(default=None, max_length=80)
     debug_tracing: bool | None = None
     capabilities: CapabilitiesBody | None = None
@@ -43,7 +44,7 @@ class SettingsController:
         capabilities = body.capabilities.to_inputs() if body.capabilities is not None else None
         change = SettingsChange(
             mode=body.mode, default_account_id=body.default_account_id, home_currency=body.home_currency,
-            confirm_currency_change=body.confirm_currency_change, timezone=body.timezone,
+            confirm_currency_change=body.confirm_currency_change, timezone=body.timezone, language=body.language,
             ocr_languages=body.ocr_languages, debug_tracing=body.debug_tracing, capabilities=capabilities)
         return self._mapper.to_response(await self._settings.update(change))
 

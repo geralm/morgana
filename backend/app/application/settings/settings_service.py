@@ -30,6 +30,7 @@ class SettingsView:
     accounts: list[AccountOption]
     home_currency: str | None
     timezone: str | None
+    language: str
     ocr_languages: str
     persistence: PersistenceKind
     storage: StorageKind
@@ -47,6 +48,7 @@ class SettingsChange:
     home_currency: str | None = None
     confirm_currency_change: bool = False
     timezone: str | None = None
+    language: str | None = None
     ocr_languages: str | None = None
     debug_tracing: bool | None = None
     capabilities: dict[Capability, CapabilityInput | None] | None = None
@@ -84,7 +86,8 @@ class SettingsService:
         return Result.ok(SettingsView(
             mode=s.mode, default_account_id=s.default_account_id,
             accounts=[AccountOption(a.id, a.name, a.kind.value) for a in accounts.value],
-            home_currency=s.home_currency, timezone=s.timezone, ocr_languages=s.ocr_languages,
+            home_currency=s.home_currency, timezone=s.timezone, language=s.language,
+            ocr_languages=s.ocr_languages,
             persistence=s.persistence, storage=s.storage, debug_tracing_until=tracing,
             records_exist=bool(movements.value), capabilities=capabilities.value))
 
@@ -104,7 +107,7 @@ class SettingsService:
             if not configured.is_success:
                 return configured
         command = UpdateSettingsCommand(mode=change.mode, default_account_id=change.default_account_id,
-                                        home_currency=currency, timezone=change.timezone,
+                                        home_currency=currency, timezone=change.timezone, language=change.language,
                                         ocr_languages=change.ocr_languages, debug_tracing=change.debug_tracing)
         saved = await self._operations.execute(command, Context(Actor.USER_DASHBOARD, TriggerType.DASHBOARD))
         if not saved.is_success:

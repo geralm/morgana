@@ -36,6 +36,7 @@ class UpdateSettingsCommand:
     default_account_id: str | None = None
     home_currency: str | None = None
     timezone: str | None = None        # IANA name (DL-26)
+    language: str | None = None        # `en` or `es` (DL-48)
     capabilities: dict[str, Any] | None = None   # full replacement of capabilities_json; never keys (DL-41)
     ocr_languages: str | None = None   # e.g. "spa,eng" (architecture.md §8)
     debug_tracing: bool | None = None  # True: on for 7 days from now (DL-40); False: off (AD-21)

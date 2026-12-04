@@ -1,0 +1,30 @@
+from __future__ import annotations
+
+from typing import Any
+
+
+class ReviewSubjects:
+    """The existing records a review item is about (DL-52): a change to any of them outdates the card.
+
+    For a proposal, the records its stored command would change; for a follow-up, its movement.
+    New records a command would create are not subjects: approval validates them again (DL-9).
+    """
+
+    _SINGLE = ("record_id", "movement_id", "from_movement_id", "to_movement_id", "link_id", "review_item_id")
+    _LISTS = ("movement_ids",)
+
+    def of_command(self, command_json: dict[str, Any]) -> list[str]:
+        ids: list[str] = []
+        for sub in command_json.get("commands", []):           # bulk
+            ids.extend(self.of_command(sub))
+        for key in self._SINGLE:
+            value = command_json.get(key)
+            if isinstance(value, str):
+                ids.append(value)
+        for key in self._LISTS:
+            ids.extend(v for v in command_json.get(key) or [] if isinstance(v, str))
+        return list(dict.fromkeys(ids))
+
+    def of_follow_up(self, subject: dict[str, Any]) -> list[str]:
+        movement_id = subject.get("movement_id")
+        return [movement_id] if isinstance(movement_id, str) else []

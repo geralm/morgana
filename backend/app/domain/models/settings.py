@@ -21,3 +21,4 @@ class Settings:
     debug_tracing_until: datetime | None = None
     last_review_reminder_at: datetime | None = None
     timezone: str | None = None                 # IANA name from the browser at setup; None = UTC (DL-26, DL-38)
+    language: str = "en"                        # card text language, `en` or `es` (DL-48)
