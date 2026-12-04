@@ -53,4 +53,4 @@ class TestModeAuthorization:
     def test_only_the_system_initializes(self, harness):
         assert harness.execute(InitializeInstanceCommand(), harness.OWNER).error_details.code == "mode_forbidden"
         system = Context(Actor.SYSTEM, TriggerType.SYSTEM)
-        assert harness.execute(InitializeInstanceCommand(), system).value.status.value == "no_change"
+        assert harness.execute(InitializeInstanceCommand(), system).value.status.value == "no_change"   # idempotent

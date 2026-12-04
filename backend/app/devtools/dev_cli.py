@@ -55,9 +55,8 @@ class DevCli:
         if not started.is_success:
             self._print({"error": started.error_details.code, "message": started.error_details.message})
             return 2
-        seeded = await container.instance_initializer.ensure_initialized()
-        if not seeded.is_success:
-            self._print({"error": seeded.error_details.code})
+        if not container.instance_store.is_open():   # the store is chosen at setup (DL-37)
+            self._print({"error": "setup_required", "message": "Finish setup in the app first."})
             return 2
         if args.action == "run":
             return await self._run(container, args.command_json, Actor(args.actor))

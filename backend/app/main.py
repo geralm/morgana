@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.adapters.events.in_process.in_process_event_bus import InProcessEventBus
 from app.adapters.persistence.csv.csv_table_store import CsvTableStore
+from app.adapters.persistence.instance_store_manager import InstanceStoreManager
 from app.adapters.persistence.row_codec import RowCodec
 from app.adapters.persistence.single_process_guard import SingleProcessGuard
 from app.adapters.persistence.sqlite.sqlite_table_store import SqliteTableStore
@@ -20,6 +20,9 @@ from app.adapters.security.argon2_password_hasher import Argon2PasswordHasher
 from app.adapters.storage.encrypting.encrypting_storage_provider import EncryptingStorageProvider
 from app.adapters.storage.local.local_storage_provider import LocalStorageProvider
 from app.api.controllers.health_controller import HealthController
+from app.api.controllers.setup_controller import SetupController
+from app.api.request_error_handler import RequestErrorHandler
+from app.api.setup_gate import SetupGate
 from app.application.operations.commands.catalog import (
     CreateAccountCommand,
     CreateCategoryCommand,
@@ -57,6 +60,7 @@ from app.application.operations.mode_authorizer import ModeAuthorizer
 from app.application.operations.undo_planner import UndoPlanner
 from app.application.operations.operations_service import OperationsService
 from app.application.review.review_item_factory import ReviewItemFactory
+from app.application.setup.setup_service import SetupService
 from app.api.result_http_mapper import ResultHttpMapper
 from app.config.bootstrap_config import BootstrapConfig
 from app.config.json_logging import LoggingSetup
@@ -69,6 +73,7 @@ from app.shared.dataclass_codec import DataclassCodec
 from app.shared.id_generator import IdGenerator, UuidIdGenerator
 from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.text_normalizer import TextNormalizer
+from app.shared.timezone_catalog import TimezoneCatalog
 
 _logger = logging.getLogger("app")
 
@@ -93,12 +98,10 @@ class Container:
         self.codec = DataclassCodec()
 
         self.single_process_guard = SingleProcessGuard(config.data_dir)
-        store: TableStore
-        if config.persistence is PersistenceKind.CSV:
-            store = CsvTableStore(config.data_dir / "csv", RowCodec())
-        else:
-            store = SqliteTableStore(config.data_dir / "finance.db", RowCodec())
-        self.unit_of_work_factory = TableUnitOfWorkFactory(lambda: store, self.codec)
+        # No store until the owner chooses one at setup (DL-37); instance.json records the choice.
+        self.unit_of_work_factory = TableUnitOfWorkFactory(self.codec)
+        self.instance_store = InstanceStoreManager(config.data_dir / "instance.json", self.unit_of_work_factory,
+                                                   self._table_store)
         self.secret_key = SecretKeyFile(config.data_dir / "secret.key")
         self.secrets = FileSecretStore(config.data_dir / "secrets.enc", self.secret_key)
         self.password_hasher = Argon2PasswordHasher()
@@ -116,8 +119,8 @@ class Container:
             UnlinkCommand: UnlinkHandler(),
             CreateAccountCommand: CreateAccountHandler(self.text_normalizer),
             CreateCategoryCommand: CreateCategoryHandler(self.text_normalizer),
-            UpdateSettingsCommand: UpdateSettingsHandler(CurrencyCatalog()),
-            InitializeInstanceCommand: InitializeInstanceHandler(config.persistence),
+            UpdateSettingsCommand: UpdateSettingsHandler(CurrencyCatalog(), TimezoneCatalog()),
+            InitializeInstanceCommand: InitializeInstanceHandler(),
             UndoGroupCommand: UndoGroupHandler(UndoPlanner(self.codec)),
             RevertRecordCommand: RevertRecordHandler(UndoPlanner(self.codec)),
         }
@@ -131,8 +134,20 @@ class Container:
         )
         self.instance_initializer = InstanceInitializer(self.operations)
 
+        self.setup = SetupService(self.instance_store, self.unit_of_work_factory, self.instance_initializer,
+                                  self.operations, self.password_hasher, CurrencyCatalog(), TimezoneCatalog(),
+                                  self.clock, self.id_generator)
+
         self.result_http_mapper = ResultHttpMapper()
         self.health_controller = HealthController(self.result_http_mapper)
+        self.setup_controller = SetupController(self.setup, self.result_http_mapper)
+        self.setup_gate = SetupGate(self.setup, self.result_http_mapper)
+        self.request_error_handler = RequestErrorHandler(self.result_http_mapper)
+
+    def _table_store(self, kind: PersistenceKind) -> TableStore:
+        if kind is PersistenceKind.CSV:
+            return CsvTableStore(self.config.data_dir / "csv", RowCodec())
+        return SqliteTableStore(self.config.data_dir / "finance.db", RowCodec())
 
     def start(self) -> Result[None, ErrorDetail]:
         """Checks that must pass before serving: one worker only, in every mode (AD-13, DL-34);
@@ -141,7 +156,10 @@ class Container:
         if not guarded.is_success:
             return guarded
         key = self.secret_key.fernet()
-        return key if not key.is_success else Result.ok(None)
+        if not key.is_success:
+            return key
+        opened = self.instance_store.open_chosen()   # nothing to open before setup (DL-37)
+        return opened if not opened.is_success else Result.ok(None)
 
 
 def create_app() -> FastAPI:
@@ -152,25 +170,20 @@ def create_app() -> FastAPI:
     container = Container(config.value)
     started = container.start()
     if not started.is_success:
-        _logger.error("startup_refused code=%s", started.error_details.code)
+        _logger.error("startup_refused", extra={"fields": {"code": started.error_details.code}})
         raise RuntimeError(started.error_details.message)  # refuse to start (AD-13, DL-34)
 
-    @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        seeded = await container.instance_initializer.ensure_initialized()
-        if not seeded.is_success:
-            _logger.error("startup_refused code=%s", seeded.error_details.code)
-            raise RuntimeError(seeded.error_details.message)  # refuse to start without a usable store
-        _logger.info("instance_ready seeded=%s persistence=%s", seeded.value, container.config.persistence.value)
-        yield
-
-    app = FastAPI(title="Finance Assistant", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app = FastAPI(title="Finance Assistant", docs_url=None, redoc_url=None, openapi_url=None)
+    _logger.info("instance_ready", extra={"fields": {"store_open": container.instance_store.is_open()}})
     app.state.container = container
     app.include_router(container.health_controller.router)
+    app.include_router(container.setup_controller.router)
+    app.middleware("http")(container.setup_gate)
+    app.add_exception_handler(RequestValidationError, container.request_error_handler)  # type: ignore[arg-type]
 
     async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
         # Programmer errors only (conventions.md §2 rule 2). Log the type, never content (AD-21).
-        _logger.error("unexpected_error type=%s path=%s", type(exc).__name__, request.url.path)
+        _logger.error("unexpected_error", extra={"fields": {"type": type(exc).__name__, "path": request.url.path}})
         result: Result[None, ErrorDetail] = Result.fail(
             ErrorType.INTERNAL_ERROR, ErrorDetail(code="unexpected", message="Unexpected error.")
         )

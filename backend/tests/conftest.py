@@ -12,7 +12,7 @@ from app.application.operations.commands.catalog import UpdateSettingsCommand
 from app.application.operations.commands.movements import NewMovement, RegisterMovementsCommand
 from app.application.operations.context import Context
 from app.config.bootstrap_config import BootstrapConfig
-from app.domain.models.enums import Actor, Mode, MovementType, TriggerType, ValueStatus
+from app.domain.models.enums import Actor, Mode, MovementType, PersistenceKind, TriggerType, ValueStatus
 from app.domain.models.filter import Filter
 from app.main import Container
 from app.shared.clock import FixedClock
@@ -29,10 +29,11 @@ class Harness:
 
     def __init__(self, directory: Path, persistence: str) -> None:
         (directory / "data").mkdir()
-        config = BootstrapConfig.from_env({"APP_PERSISTENCE": persistence, "APP_DATA_DIR": str(directory / "data"),
+        config = BootstrapConfig.from_env({"APP_DATA_DIR": str(directory / "data"),
                                            "APP_FILES_DIR": str(directory / "files")})
         self.container = Container(config.value, clock=FixedClock(datetime(2026, 12, 4, 10, tzinfo=timezone.utc)))
-        assert self.sync(self.container.instance_initializer.ensure_initialized()).is_success
+        kind = self.container.instance_store.choose_and_open(PersistenceKind(persistence)).value
+        assert self.sync(self.container.instance_initializer.ensure_initialized(kind)).is_success
 
     def sync(self, awaitable: Any) -> Any:
         return asyncio.run(awaitable)

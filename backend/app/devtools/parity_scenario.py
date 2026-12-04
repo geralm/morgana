@@ -34,6 +34,7 @@ from app.domain.models.enums import (
     LinkKind,
     Mode,
     MovementType,
+    PersistenceKind,
     TriggerType,
     ValueStatus,
 )
@@ -72,10 +73,12 @@ class ParityScenario:
     def _container(self, persistence: str) -> Container:
         directory = Path(tempfile.mkdtemp(prefix=f"parity-{persistence}-"))
         (directory / "data").mkdir()   # as /app/data in the image
-        config = BootstrapConfig.from_env({"APP_PERSISTENCE": persistence, "APP_DATA_DIR": str(directory / "data"),
+        config = BootstrapConfig.from_env({"APP_DATA_DIR": str(directory / "data"),
                                            "APP_FILES_DIR": str(directory / "files")})
-        return Container(config.value, clock=FixedClock(datetime(2026, 12, 4, 10, 0, tzinfo=timezone.utc)),
-                         id_generator=SequentialIdGenerator())
+        container = Container(config.value, clock=FixedClock(datetime(2026, 12, 4, 10, 0, tzinfo=timezone.utc)),
+                              id_generator=SequentialIdGenerator())
+        container.instance_store.choose_and_open(PersistenceKind(persistence))
+        return container
 
     async def _play(self, c: Container) -> list[str]:
         log: list[str] = []
@@ -91,7 +94,8 @@ class ParityScenario:
                                amount_minor=amount,
                                amount_status=ValueStatus.CONFIRMED if amount else ValueStatus.PENDING, **extra)
 
-        await do("init", InitializeInstanceCommand(), Context(Actor.SYSTEM, TriggerType.SYSTEM))
+        persistence = c.instance_store.chosen().value or PersistenceKind.CSV
+        await do("init", InitializeInstanceCommand(persistence=persistence), Context(Actor.SYSTEM, TriggerType.SYSTEM))
         await do("pilot agent proposal", RegisterMovementsCommand(movements=[expense(1200, date(2026, 12, 3))]), _AGENT)
         await do("settings", UpdateSettingsCommand(mode=Mode.AUTOMATIC, home_currency="EUR"), _USER)
         cash = await do("account Cash", CreateAccountCommand(account_name="Cash", kind=AccountKind.CASH), _USER)

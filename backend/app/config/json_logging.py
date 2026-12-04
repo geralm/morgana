@@ -29,6 +29,14 @@ class JsonLogFormatter(logging.Formatter):
         return json.dumps(entry, ensure_ascii=False, default=str)
 
 
+class _HealthCheckFilter(logging.Filter):
+    """Drops access-log lines for `/api/health`: Compose calls it every few seconds."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args if isinstance(record.args, tuple) else ()
+        return not any(isinstance(a, str) and a.startswith("/api/health") for a in args)
+
+
 class LoggingSetup:
     """Routes the app's and uvicorn's loggers to one JSON handler on stdout."""
 
@@ -47,5 +55,6 @@ class LoggingSetup:
             server_logger = logging.getLogger(name)
             server_logger.handlers = []
             server_logger.propagate = True
+        logging.getLogger("uvicorn.access").addFilter(_HealthCheckFilter())
         for name in self._QUIET_LOGGERS:
             logging.getLogger(name).setLevel(logging.WARNING)

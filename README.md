@@ -17,13 +17,15 @@ Open <http://localhost:8080>. Only the frontend port (8080) is published. The fr
 
 Stop it with `docker compose down`. Your data stays in the volumes.
 
-The backend runs exactly one worker process. Do not add `--workers`: a second worker is refused and only logs `startup_refused code=single_worker`.
+On first visit the app shows the setup screen: owner password, where records are kept (CSV, the default, or SQLite, recommended), home currency and time zone. The storage choice is fixed after setup.
+
+The backend runs exactly one worker process. Do not add `--workers`: a second worker is refused and only logs `startup_refused` with `"code": "single_worker"`.
 
 ## Where your data lives
 
 | Volume | Mounted at (backend) | Holds |
 | --- | --- | --- |
-| `data` | `/app/data` | Records (CSV or SQLite), settings, the encrypted secrets and their key |
+| `data` | `/app/data` | Records (CSV or SQLite), settings, `instance.json` (the storage choice), the encrypted secrets (`secrets.enc`) and the instance key (`secret.key`) |
 | `files` | `/app/files` | Original documents, audio and exports (local storage) |
 
 Both folders belong to the backend's `app` user, mode `0700`. Back them up with the stack stopped, for example:
@@ -32,6 +34,8 @@ Both folders belong to the backend's `app` user, mode `0700`. Back them up with 
 docker compose down
 docker run --rm -v <project>_data:/v -v "$PWD":/backup alpine tar czf /backup/data.tgz -C /v .
 ```
+
+Keep `secret.key` with the rest of `data`: without it, the stored API keys and documents cannot be decrypted.
 
 `<project>` is the Compose project name (by default, this folder's name). `docker volume ls` shows the exact volume names.
 

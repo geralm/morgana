@@ -19,12 +19,12 @@ from app.domain.models.enums import (
     CategoryOrigin,
     Lifecycle,
     Mode,
-    PersistenceKind,
 )
 from app.domain.models.settings import Settings
 from app.shared.currency_catalog import CurrencyCatalog
 from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.text_normalizer import TextNormalizer
+from app.shared.timezone_catalog import TimezoneCatalog
 
 
 class _Names:
@@ -98,8 +98,9 @@ class CreateCategoryHandler:
 class UpdateSettingsHandler:
     """Mode, default account and home currency (FR-SET-2). Existing amounts are never converted (FR-SET-3)."""
 
-    def __init__(self, currencies: CurrencyCatalog) -> None:
+    def __init__(self, currencies: CurrencyCatalog, timezones: TimezoneCatalog) -> None:
         self._currencies = currencies
+        self._timezones = timezones
 
     async def handle(self, command: UpdateSettingsCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         before = hc.settings
@@ -120,6 +121,10 @@ class UpdateSettingsHandler:
             if not self._currencies.is_known(command.home_currency):
                 return _Names.invalid("Unknown currency code.")
             changes["home_currency"] = command.home_currency.strip().upper()
+        if command.timezone is not None:
+            if not self._timezones.is_known(command.timezone):
+                return _Names.invalid("Unknown time zone.")
+            changes["timezone"] = command.timezone
         if not changes:
             return Result.ok(None)
         saved = await hc.writer.save_settings(before, dataclasses.replace(before, **changes))
@@ -127,10 +132,7 @@ class UpdateSettingsHandler:
 
 
 class InitializeInstanceHandler:
-    """First start: settings (Pilot, no currency yet), account "Main" as default (FR-SET-1, DL-12)."""
-
-    def __init__(self, persistence: PersistenceKind) -> None:
-        self._persistence = persistence
+    """Setup: settings (Pilot), account "Main" as default (FR-SET-1, DL-12, DL-37)."""
 
     async def handle(self, command: InitializeInstanceCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         if hc.settings is not None:
@@ -141,6 +143,6 @@ class InitializeInstanceHandler:
         added = await hc.writer.add("accounts", main)
         if not added.is_success:
             return added
-        settings = Settings(default_account_id=main.id, mode=Mode.PILOT, persistence=self._persistence)
+        settings = Settings(default_account_id=main.id, mode=Mode.PILOT, persistence=command.persistence)
         saved = await hc.writer.save_settings(None, settings)
         return saved if not saved.is_success else Result.ok(None)

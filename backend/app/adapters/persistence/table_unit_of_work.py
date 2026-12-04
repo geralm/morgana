@@ -348,15 +348,30 @@ class TableUnitOfWork:
 
 
 class TableUnitOfWorkFactory:
-    """`IUnitOfWorkFactory` (DL-25): one lock for every unit of work of this process."""
+    """`IUnitOfWorkFactory` (DL-25): one lock for every unit of work of this process.
 
-    def __init__(self, store_factory: Callable[[], TableStore], codec: DataclassCodec) -> None:
-        self._store_factory = store_factory
+    Starts without a store; `open` gives it one once the instance's choice is known (DL-37).
+    Asking for a unit of work before that is a programmer error: the setup gate prevents it.
+    """
+
+    def __init__(self, codec: DataclassCodec) -> None:
         self._codec = codec
         self._lock = asyncio.Lock()
+        self._store: TableStore | None = None
+
+    def open(self, store: TableStore) -> None:
+        self._store = store
+
+    def is_open(self) -> bool:
+        return self._store is not None
 
     def begin(self) -> TableUnitOfWork:
-        return TableUnitOfWork(self._store_factory(), self._lock, self._codec, writable=True)
+        return TableUnitOfWork(self._require_store(), self._lock, self._codec, writable=True)
 
     def read(self) -> TableUnitOfWork:
-        return TableUnitOfWork(self._store_factory(), self._lock, self._codec, writable=False)
+        return TableUnitOfWork(self._require_store(), self._lock, self._codec, writable=False)
+
+    def _require_store(self) -> TableStore:
+        if self._store is None:
+            raise RuntimeError("No store is open: the instance is not set up (DL-37).")
+        return self._store
