@@ -21,7 +21,10 @@ class EventType(Enum):
 
 @dataclass(frozen=True)
 class DomainEvent:
-    """An event published to the event bus and streamed over SSE (DL-25). Never holds content."""
+    """An event published to the event bus and streamed over SSE to the owner (DL-25).
+
+    Only `token` carries content (the reply being streamed). Events are never logged (AD-21).
+    """
 
     type: EventType
     data: dict[str, Any] = field(default_factory=dict)

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -21,6 +23,7 @@ from app.adapters.security.argon2_password_hasher import Argon2PasswordHasher
 from app.adapters.storage.encrypting.encrypting_storage_provider import EncryptingStorageProvider
 from app.adapters.storage.local.local_storage_provider import LocalStorageProvider
 from app.api.controllers.auth_controller import AuthController
+from app.api.controllers.events_controller import EventsController
 from app.api.controllers.health_controller import HealthController
 from app.api.controllers.settings_controller import SettingsController
 from app.api.controllers.setup_controller import SetupController
@@ -30,6 +33,7 @@ from app.api.session_cookie import SessionCookie
 from app.api.session_guard import SessionGuard
 from app.application.auth.auth_service import AuthService
 from app.application.auth.login_rate_limiter import LoginRateLimiter
+from app.application.events.event_log import EventLog
 from app.api.setup_gate import SetupGate
 from app.application.operations.commands.catalog import (
     CreateAccountCommand,
@@ -158,6 +162,8 @@ class Container:
         self.setup_controller = SetupController(self.setup, self.auth, self.capabilities, self.session_cookie,
                                                 self.result_http_mapper)
         self.auth_controller = AuthController(self.auth, self.session_cookie, self.result_http_mapper)
+        self.event_log = EventLog(self.event_bus)
+        self.events_controller = EventsController(self.event_log, self.auth, self.session_cookie)
         self.settings = SettingsService(self.unit_of_work_factory, self.operations, self.capabilities, self.clock)
         self.settings_controller = SettingsController(self.settings, UsageReport(self.unit_of_work_factory),
                                                       self.clock, self.result_http_mapper)
@@ -196,13 +202,20 @@ def create_app() -> FastAPI:
         _logger.error("startup_refused", extra={"fields": {"code": started.error_details.code}})
         raise RuntimeError(started.error_details.message)  # refuse to start (AD-13, DL-34)
 
-    app = FastAPI(title="Finance Assistant", docs_url=None, redoc_url=None, openapi_url=None)
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        await container.event_log.start()   # before any request can publish (api.md §3 replay)
+        yield
+        await container.event_log.stop()
+
+    app = FastAPI(title="Finance Assistant", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     _logger.info("instance_ready", extra={"fields": {"store_open": container.instance_store.is_open()}})
     app.state.container = container
     app.include_router(container.health_controller.router)
     app.include_router(container.setup_controller.router)
     app.include_router(container.auth_controller.router)
     app.include_router(container.settings_controller.router)
+    app.include_router(container.events_controller.router)
     # Starlette runs the last-added middleware first: the setup gate, then the session guard.
     app.middleware("http")(container.session_guard)
     app.middleware("http")(container.setup_gate)
