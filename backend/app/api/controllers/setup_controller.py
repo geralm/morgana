@@ -40,6 +40,15 @@ class CapabilitiesBody(BaseModel):
     transcription: CapabilityBody | None = None
     embeddings: CapabilityBody | None = None
 
+    def to_inputs(self) -> dict[Capability, CapabilityInput | None]:
+        inputs: dict[Capability, CapabilityInput | None] = {}
+        for name in self.model_fields_set:
+            value: CapabilityBody | None = getattr(self, name)
+            inputs[Capability(name)] = None if value is None else CapabilityInput(
+                provider=value.provider, model=value.model, endpoint=value.endpoint, api_key=value.api_key,
+                price_in_per_million=value.price_in_per_million, price_out_per_million=value.price_out_per_million)
+        return inputs
+
 
 class SetupController:
     """`/api/setup/*` (api.md, architecture.md §4).
@@ -81,10 +90,4 @@ class SetupController:
         return self._mapper.to_response(await self._capabilities.view())
 
     async def configure(self, body: CapabilitiesBody) -> JSONResponse:
-        updates: dict[Capability, CapabilityInput | None] = {}
-        for name in body.model_fields_set:
-            value: CapabilityBody | None = getattr(body, name)
-            updates[Capability(name)] = None if value is None else CapabilityInput(
-                provider=value.provider, model=value.model, endpoint=value.endpoint, api_key=value.api_key,
-                price_in_per_million=value.price_in_per_million, price_out_per_million=value.price_out_per_million)
-        return self._mapper.to_response(await self._capabilities.configure(updates))
+        return self._mapper.to_response(await self._capabilities.configure(body.to_inputs()))

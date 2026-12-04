@@ -48,6 +48,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-04 | DL-42 | Until Epic 3, a Pilot proposal is approved from Settings → Debug: the stored command runs through the operations layer as `user_dashboard`, marked as an approved proposal (accounts get `created_by=approved_proposal`; movements keep `decided_by=agent`), and is validated again at approval time. Reject dismisses the item. `card_outdated` arrives in Epic 3. | Epic 2, Epic 3, AD-16 |
 | 2026-12-04 | DL-43 | When a transfer needs an account that does not exist ("Took 100 from the ATM" with no Cash), the agent proposes the account in every mode, does not register the transfer, and tells the owner it will register it once the account is approved. | Epic 2, AC-5, FR-MOV-7 |
 | 2026-12-04 | DL-44 | The owner password needs at least 8 characters (setup now; password changes later). Files the app creates are readable by the `app` user only (umask 077). | Epic 2, AD-17, architecture.md §4 |
+| 2026-12-04 | DL-45 | Saving a capability's provider replaces its whole configuration (provider, model, endpoint, prices); only the API key is kept when left out. | Epic 2, AD-10, DL-39 |
 
 ## Proposed values awaiting the owner's confirmation
 

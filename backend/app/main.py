@@ -22,6 +22,7 @@ from app.adapters.storage.encrypting.encrypting_storage_provider import Encrypti
 from app.adapters.storage.local.local_storage_provider import LocalStorageProvider
 from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.health_controller import HealthController
+from app.api.controllers.settings_controller import SettingsController
 from app.api.controllers.setup_controller import SetupController
 from app.api.request_error_handler import RequestErrorHandler
 from app.api.route_error_handler import RouteErrorHandler
@@ -68,6 +69,8 @@ from app.application.operations.undo_planner import UndoPlanner
 from app.application.operations.operations_service import OperationsService
 from app.application.review.review_item_factory import ReviewItemFactory
 from app.application.settings.capabilities_service import CapabilitiesService
+from app.application.settings.settings_service import SettingsService
+from app.application.settings.usage_report import UsageReport
 from app.application.setup.setup_service import SetupService
 from app.api.result_http_mapper import ResultHttpMapper
 from app.config.bootstrap_config import BootstrapConfig
@@ -155,6 +158,9 @@ class Container:
         self.setup_controller = SetupController(self.setup, self.auth, self.capabilities, self.session_cookie,
                                                 self.result_http_mapper)
         self.auth_controller = AuthController(self.auth, self.session_cookie, self.result_http_mapper)
+        self.settings = SettingsService(self.unit_of_work_factory, self.operations, self.capabilities, self.clock)
+        self.settings_controller = SettingsController(self.settings, UsageReport(self.unit_of_work_factory),
+                                                      self.clock, self.result_http_mapper)
         self.setup_gate = SetupGate(self.setup, self.result_http_mapper)
         self.session_guard = SessionGuard(self.auth, self.session_cookie, self.result_http_mapper)
         self.request_error_handler = RequestErrorHandler(self.result_http_mapper)
@@ -196,6 +202,7 @@ def create_app() -> FastAPI:
     app.include_router(container.health_controller.router)
     app.include_router(container.setup_controller.router)
     app.include_router(container.auth_controller.router)
+    app.include_router(container.settings_controller.router)
     # Starlette runs the last-added middleware first: the setup gate, then the session guard.
     app.middleware("http")(container.session_guard)
     app.middleware("http")(container.setup_gate)

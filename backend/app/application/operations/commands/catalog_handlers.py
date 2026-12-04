@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import dataclasses
+import re
+from datetime import timedelta
 
 from app.application.operations.commands.catalog import (
     CreateAccountCommand,
@@ -96,7 +98,11 @@ class CreateCategoryHandler:
 
 
 class UpdateSettingsHandler:
-    """Mode, default account and home currency (FR-SET-2). Existing amounts are never converted (FR-SET-3)."""
+    """Mode, default account, home currency, time zone, providers, OCR languages and debug tracing
+    (FR-SET-2, AD-21). Existing amounts are never converted (FR-SET-3)."""
+
+    OCR_LANGUAGES = re.compile(r"[a-z_]{3,10}(,[a-z_]{3,10}){0,5}")
+    TRACING_LIFETIME = timedelta(days=7)   # DL-40
 
     def __init__(self, currencies: CurrencyCatalog, timezones: TimezoneCatalog) -> None:
         self._currencies = currencies
@@ -127,6 +133,13 @@ class UpdateSettingsHandler:
             changes["timezone"] = command.timezone
         if command.capabilities is not None:
             changes["capabilities_json"] = command.capabilities
+        if command.ocr_languages is not None:
+            languages = command.ocr_languages.replace(" ", "").lower()
+            if not self.OCR_LANGUAGES.fullmatch(languages):
+                return _Names.invalid("OCR languages are codes like spa,eng.")
+            changes["ocr_languages"] = languages
+        if command.debug_tracing is not None:
+            changes["debug_tracing_until"] = hc.clock.now() + self.TRACING_LIFETIME if command.debug_tracing else None
         if not changes:
             return Result.ok(None)
         saved = await hc.writer.save_settings(before, dataclasses.replace(before, **changes))
