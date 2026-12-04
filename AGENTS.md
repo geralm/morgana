@@ -64,6 +64,10 @@ docker compose run --rm backend python -m <module> # backend one-off commands (r
 docker compose run --rm backend python -m app.devtools --help   # dev CLI: run, list, history, parity (stop the server first)
 docker compose run --rm backend python -m app.devtools parity   # CSV vs SQLite parity on temporary stores
 
+# Tests (pytest is dev-only, DL-36): a throwaway container on a copy of backend/, nothing installed on the host
+docker run --rm -v "$PWD/backend":/src:ro ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
+  sh -c 'cp -r /src /w && cd /w && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q && /tmp/venv/bin/python -m pytest -q -p no:cacheprovider'
+
 # Lock files: generated in throwaway containers, nothing installed on the host
 docker run --rm -v "$PWD/backend":/work -w /work ghcr.io/astral-sh/uv:python3.11-bookworm-slim uv lock
 docker run --rm -v "$PWD/frontend":/work -w /work node:22-alpine \

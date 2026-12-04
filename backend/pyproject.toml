@@ -9,6 +9,14 @@ dependencies = [
     "pydantic>=2.7",
 ]
 
+[dependency-groups]
+# Dev only (DL-36): the image installs with --no-dev.
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
 [tool.uv]
 # The app is run from source (`app` package under /app); it is not built or installed.
 package = false

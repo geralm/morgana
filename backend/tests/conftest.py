@@ -1,0 +1,72 @@
+"""Shared test harness (DL-36): a fresh store in a temporary folder, fixed clock, real wiring."""
+from __future__ import annotations
+
+import asyncio
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.application.operations.commands.catalog import UpdateSettingsCommand
+from app.application.operations.commands.movements import NewMovement, RegisterMovementsCommand
+from app.application.operations.context import Context
+from app.config.bootstrap_config import BootstrapConfig
+from app.domain.models.enums import Actor, Mode, MovementType, TriggerType, ValueStatus
+from app.domain.models.filter import Filter
+from app.main import Container
+from app.shared.clock import FixedClock
+
+TODAY = date(2026, 12, 4)
+
+
+class Harness:
+    """Runs commands through the real OperationsService and reads the store back."""
+
+    OWNER = Context(Actor.USER_CHAT, TriggerType.MESSAGE, "owner-message")
+    AGENT = Context(Actor.AGENT, TriggerType.MESSAGE, "agent-message")
+    TABLES = ("movements", "items", "links", "accounts", "categories", "review_items", "audit", "operation_groups")
+
+    def __init__(self, directory: Path, persistence: str) -> None:
+        (directory / "data").mkdir()
+        config = BootstrapConfig.from_env({"APP_PERSISTENCE": persistence, "APP_DATA_DIR": str(directory / "data"),
+                                           "APP_FILES_DIR": str(directory / "files")})
+        self.container = Container(config.value, clock=FixedClock(datetime(2026, 12, 4, 10, tzinfo=timezone.utc)))
+        assert self.sync(self.container.instance_initializer.ensure_initialized()).is_success
+
+    def sync(self, awaitable: Any) -> Any:
+        return asyncio.run(awaitable)
+
+    def execute(self, command: Any, ctx: Context) -> Any:
+        return self.sync(self.container.operations.execute(command, ctx))
+
+    def set_mode(self, mode: Mode) -> None:
+        assert self.execute(UpdateSettingsCommand(mode=mode), self.OWNER).is_success
+
+    def register(self, ctx: Context, amount: int | None = 1000, day: date = TODAY,
+                 type: MovementType = MovementType.EXPENSE, **extra: Any) -> Any:
+        movement = NewMovement(type=type, date=day, date_status=ValueStatus.CONFIRMED, amount_minor=amount,
+                               amount_status=ValueStatus.PENDING if amount is None else ValueStatus.CONFIRMED, **extra)
+        return self.execute(RegisterMovementsCommand(movements=[movement]), ctx)
+
+    def get(self, repository: str, id: str) -> Any:
+        async def read() -> Any:
+            async with self.container.unit_of_work_factory.read() as uow:
+                return (await getattr(uow, repository).get(id)).value
+        return self.sync(read())
+
+    def rows(self, repository: str) -> list[Any]:
+        async def read() -> list[Any]:
+            async with self.container.unit_of_work_factory.read() as uow:
+                return (await getattr(uow, repository).find(Filter.all())).value
+        return self.sync(read())
+
+    def snapshot(self, ignore: frozenset[str] = frozenset()) -> dict[str, list[dict[str, Any]]]:
+        codec = self.container.codec
+        return {t: [{k: v for k, v in codec.to_dict(r).items() if k not in ignore} for r in self.rows(t)]
+                for t in self.TABLES}
+
+
+@pytest.fixture(params=["csv", "sqlite"])
+def harness(request: pytest.FixtureRequest, tmp_path: Path) -> Harness:
+    return Harness(tmp_path, request.param)

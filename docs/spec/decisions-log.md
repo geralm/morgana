@@ -38,6 +38,8 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-04 | DL-32 | The project stays a simple tool: choose the smallest design that meets the spec. | all |
 | 2026-12-04 | DL-33 | Simpler Epic 1 design: one table engine (`TableUnitOfWork`, `TableRepository`, rows in memory per unit of work) over two file formats, `CsvTableStore` and `SqliteTableStore`, so CSV and SQLite behave identically by construction. SQL fast paths, if ever needed, go behind `IAnalyticsReader` (ports.md). Operations layer: `OperationsService` (also publishes events), `ModeAuthorizer`, `AuditedWriter` (also builds the FR-EDT-5/6 impact report), `ReviewItemFactory`, `UndoPlanner` (also rebuilds record history), and one handler per command. | Epic 1, architecture.md §3 |
 | 2026-12-04 | DL-34 | One worker in every mode (CSV and SQLite): a `SingleProcessGuard` holds an exclusive lock on `<data dir>/.lock`. A misconfigured second worker is refused (uvicorn restarts and refuses it again) while the first keeps serving; `--workers 1` is fixed in the Dockerfile and README. | Epic 1, AD-13, DL-33 |
+| 2026-12-04 | DL-35 | `create_app()` in `backend/app/main.py` is the one allowed module-level function: it is the server entry point uvicorn imports with `--factory`. Everything it builds lives in `Container`. | conventions.md §1, rule 13 |
+| 2026-12-04 | DL-36 | Tests approved for Epic 1: mode authorization, undo round trip, validation rules, CSV/SQLite parity, card masking. They live in `backend/tests/`, run with pytest (a dev-only dependency group, not in the image) against temporary folders, with no Docker or network. | Epic 1, AGENTS.md Tests |
 
 ## Proposed values awaiting the owner's confirmation
 
