@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useI18n } from "../shared/i18n/I18n";
+import { Field } from "./Field";
 import { useServices } from "./AppServices";
 import { ErrorText } from "./ErrorText";
 
@@ -33,11 +34,10 @@ export function LoginScreen({ onDone }: { onDone: () => void }) {
     <main className="screen narrow">
       <h1>{i18n.t("app.title")}</h1>
       <form onSubmit={submit} className="form">
-        <label>
-          {i18n.t("setup.password")}
+        <Field label={i18n.t("setup.password")}>
           <input type="password" autoComplete="current-password" required autoFocus value={password}
             onChange={(e) => setPassword(e.target.value)} />
-        </label>
+        </Field>
         <ErrorText error={error} />
         <button type="submit" className="primary" disabled={busy}>
           {i18n.t("login.submit")}

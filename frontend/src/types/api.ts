@@ -94,3 +94,36 @@ export interface StreamErrorEvent {
   code: string;
   message: string;
 }
+
+export interface SettingsChange {
+  mode?: Mode;
+  default_account_id?: string;
+  home_currency?: string;
+  confirm_currency_change?: boolean;
+  timezone?: string;
+  debug_tracing?: boolean;
+}
+
+export interface SessionView {
+  id: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  user_agent: string | null;
+  current: boolean;
+}
+
+export interface CapabilityUsage {
+  capability: Capability;
+  calls: number;
+  tokens_in: number;
+  tokens_out: number;
+  cost_estimate_micros: number | null;
+  calls_without_price: number;
+}
+
+export interface UsageSummary {
+  month: string;
+  currency: string | null;
+  capabilities: CapabilityUsage[];
+}

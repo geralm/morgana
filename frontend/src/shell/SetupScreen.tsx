@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { LocaleDefaults } from "../shared/LocaleDefaults";
 import { useI18n } from "../shared/i18n/I18n";
 import type { ApiError, Persistence } from "../types/api";
+import { Field } from "./Field";
 import { useServices } from "./AppServices";
 import { ErrorText } from "./ErrorText";
 
@@ -47,17 +48,14 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
       <h1>{i18n.t("setup.title")}</h1>
       <p className="muted">{i18n.t("setup.intro")}</p>
       <form onSubmit={submit} className="form">
-        <label>
-          {i18n.t("setup.password")}
+        <Field label={i18n.t("setup.password")} hint={i18n.t("setup.passwordHint")}>
           <input type="password" autoComplete="new-password" required minLength={MIN_PASSWORD} value={password}
             onChange={(e) => setPassword(e.target.value)} />
-          <small className="muted">{i18n.t("setup.passwordHint")}</small>
-        </label>
-        <label>
-          {i18n.t("setup.passwordRepeat")}
+        </Field>
+        <Field label={i18n.t("setup.passwordRepeat")}>
           <input type="password" autoComplete="new-password" required value={repeat}
             onChange={(e) => setRepeat(e.target.value)} />
-        </label>
+        </Field>
         <fieldset>
           <legend>{i18n.t("setup.storage")}</legend>
           {(["csv", "sqlite"] as const).map((kind) => (
@@ -69,16 +67,13 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           ))}
           <small className="muted">{i18n.t("setup.storageHint")}</small>
         </fieldset>
-        <label>
-          {i18n.t("setup.currency")}
+        <Field label={i18n.t("setup.currency")} hint={i18n.t("setup.currencyHint")}>
           <input required maxLength={3} minLength={3} autoCapitalize="characters" value={currency}
             onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
-          <small className="muted">{i18n.t("setup.currencyHint")}</small>
-        </label>
-        <label>
-          {i18n.t("setup.timezone")}
+        </Field>
+        <Field label={i18n.t("setup.timezone")}>
           <input value={timezone} onChange={(e) => setTimezone(e.target.value)} />
-        </label>
+        </Field>
         <ErrorText error={error} />
         <button type="submit" className="primary" disabled={busy}>
           {i18n.t("setup.create")}

@@ -6,6 +6,7 @@ import { useServices } from "./AppServices";
 import { LoginScreen } from "./LoginScreen";
 import { ProviderSetupScreen } from "./ProviderSetupScreen";
 import { SetupScreen } from "./SetupScreen";
+import { SettingsScreen } from "./settings/SettingsScreen";
 
 type Screen =
   | { kind: "loading" }
@@ -13,7 +14,8 @@ type Screen =
   | { kind: "setup" }
   | { kind: "provider" }
   | { kind: "login" }
-  | { kind: "chat"; mode: Mode };
+  | { kind: "chat"; mode: Mode }
+  | { kind: "settings" };
 
 const RETRY_MS = 3000;
 
@@ -59,7 +61,7 @@ export function AppShell() {
     return undefined;
   }, [screen, resolve]);
 
-  const loggedIn = screen.kind === "chat";
+  const loggedIn = screen.kind === "chat" || screen.kind === "settings";
   useEffect(() => {
     if (!loggedIn) {
       return undefined;
@@ -80,6 +82,11 @@ export function AppShell() {
     case "login":
       return <LoginScreen onDone={() => void resolve()} />;
     case "chat":
-      return <ChatScreen initialMode={screen.mode} onLogout={() => setScreen({ kind: "login" })} />;
+      return (
+        <ChatScreen initialMode={screen.mode} onLogout={() => setScreen({ kind: "login" })}
+          onSettings={() => setScreen({ kind: "settings" })} />
+      );
+    case "settings":
+      return <SettingsScreen onBack={() => void resolve()} onLoggedOut={() => setScreen({ kind: "login" })} />;
   }
 }

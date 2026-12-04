@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useI18n } from "../shared/i18n/I18n";
 import type { ApiError, Capability, CapabilityView, ProviderKind } from "../types/api";
+import { Field } from "./Field";
 import { useServices } from "./AppServices";
 import { ErrorText } from "./ErrorText";
 
@@ -51,8 +52,7 @@ export function ProviderForm({ capability, current, onSaved, onSkip }: {
 
   return (
     <form onSubmit={submit} className="form">
-      <label>
-        {i18n.t("provider.kind")}
+      <Field label={i18n.t("provider.kind")}>
         <select value={provider} onChange={(e) => setProvider(e.target.value as ProviderKind)}>
           {PROVIDERS.map((kind) => (
             <option key={kind} value={kind}>
@@ -60,35 +60,26 @@ export function ProviderForm({ capability, current, onSaved, onSkip }: {
             </option>
           ))}
         </select>
-      </label>
-      <label>
-        {i18n.t("provider.model")}
+      </Field>
+      <Field label={i18n.t("provider.model")}>
         <input required value={model} onChange={(e) => setModel(e.target.value)} autoComplete="off" />
-      </label>
+      </Field>
       {isLocal && (
-        <label>
-          {i18n.t("provider.endpoint")}
+        <Field label={i18n.t("provider.endpoint")} hint={i18n.t("provider.endpointHint")}>
           <input type="url" required value={endpoint} onChange={(e) => setEndpoint(e.target.value)} />
-          <small className="muted">{i18n.t("provider.endpointHint")}</small>
-        </label>
+        </Field>
       )}
-      <label>
-        {i18n.t("provider.apiKey")}
+      <Field label={i18n.t("provider.apiKey")}
+        hint={current?.api_key_masked ? i18n.t("provider.apiKeyKeep", { masked: current.api_key_masked }) : undefined}>
         <input type="password" autoComplete="off" required={!isLocal && !current?.api_key_masked} value={apiKey}
           onChange={(e) => setApiKey(e.target.value)} />
-        {current?.api_key_masked && (
-          <small className="muted">{i18n.t("provider.apiKeyKeep", { masked: current.api_key_masked })}</small>
-        )}
-      </label>
-      <label>
-        {i18n.t("provider.priceIn")}
+      </Field>
+      <Field label={i18n.t("provider.priceIn")}>
         <input inputMode="decimal" value={priceIn} onChange={(e) => setPriceIn(e.target.value)} />
-      </label>
-      <label>
-        {i18n.t("provider.priceOut")}
+      </Field>
+      <Field label={i18n.t("provider.priceOut")} hint={i18n.t("provider.priceHint")}>
         <input inputMode="decimal" value={priceOut} onChange={(e) => setPriceOut(e.target.value)} />
-        <small className="muted">{i18n.t("provider.priceHint")}</small>
-      </label>
+      </Field>
       <ErrorText error={error} />
       <div className="row">
         <button type="submit" className="primary" disabled={busy}>

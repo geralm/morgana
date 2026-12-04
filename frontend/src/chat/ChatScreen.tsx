@@ -14,7 +14,11 @@ const PAGE = 50;
  * A sent message shows at once; the reply streams from `token` events. On `message_done` the
  * history is reloaded, so what is shown is what was stored (masked, INV-10).
  */
-export function ChatScreen({ initialMode, onLogout }: { initialMode: Mode; onLogout: () => void }) {
+export function ChatScreen({ initialMode, onLogout, onSettings }: {
+  initialMode: Mode;
+  onLogout: () => void;
+  onSettings: () => void;
+}) {
   const i18n = useI18n();
   const services = useServices();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -97,7 +101,14 @@ export function ChatScreen({ initialMode, onLogout }: { initialMode: Mode; onLog
         <h1>{i18n.t("app.title")}</h1>
         <ModeSwitcher mode={mode} disabled={modeBusy} onChange={(next) => void changeMode(next)} />
         <div className="row end">
-          {reviews > 0 && <span className="badge">{i18n.t("chat.reviews", { count: reviews })}</span>}
+          {reviews > 0 && (
+            <button type="button" className="badge" onClick={onSettings}>
+              {i18n.t("chat.reviews", { count: reviews })}
+            </button>
+          )}
+          <button type="button" className="link" onClick={onSettings}>
+            {i18n.t("chat.settings")}
+          </button>
           <button type="button" className="link" onClick={() => void logout()}>
             {i18n.t("chat.logout")}
           </button>
