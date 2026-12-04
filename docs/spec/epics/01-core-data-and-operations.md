@@ -8,8 +8,8 @@
 
 ## Build
 
-1. Repository skeleton (architecture.md §1), `docker-compose.yml` with `backend` only, backend Dockerfile (Python 3.11, users `app` and `sandbox`, no docingest yet), `GET /api/health`.
-2. Domain: all entities and enums from data-schema.md; validation rules VAL-1 to VAL-7; `norm()`; card-number masking function.
+1. Start from the environment built in Phase 1 of `docs/agent-kickoff-prompt.md` (Compose, Dockerfiles, package tree, `shared/result.py`, health check). Add `TextNormalizer`, `Clock` and `IdGenerator` to `shared/`. Every service, handler and adapter method in this epic returns `Result[T, ErrorDetail]` (conventions.md §2).
+2. Domain: all entities and enums from data-schema.md; validation rules VAL-1 to VAL-7 as `MovementValidator` in `domain/rules/`; `CardNumberMasker` in `domain/rules/`.
 3. Ports: `IUnitOfWork`, `IRepository`, `IAppendOnlyRepository`, `IReadOnlyUnitOfWork`, `IStorageProvider`, `IEventBus`.
 4. Adapters: CSV (lock, temp file + `os.replace`, refuse >1 worker) and SQLite (WAL, transaction per unit of work); local storage; in-process event bus. Adapter chosen by a bootstrap setting for now (moves to instance settings in Epic 2).
 5. Operations layer: command envelope and `Context`, authorization table (operations.md §2) including Pilot conversion to `proposed_change` review items and Planning rejection, commands `register_movements` (without matching yet), `link`/`unlink`, `edit_fields`, `set_type`, `soft_delete`/`restore`, `bulk`, `undo_group`, `revert_record` (with preview), `create_account`, `create_category`, `update_settings`; audit entries and operation groups with impact summaries; `data_version`.

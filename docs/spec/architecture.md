@@ -14,9 +14,12 @@ finance-assistant/
 │   ├── pyproject.toml
 │   ├── libs/docingest/            # owner's library, vendored or as a git submodule; pip install -e
 │   └── app/
-│       ├── main.py                # FastAPI app factory, wiring (composition root)
+│       ├── main.py                # create_app() + Container class (composition root)
+│       ├── shared/                # Result, ErrorType, ErrorDetail, TextNormalizer, Clock, IdGenerator (conventions.md)
 │       ├── config/                # settings model, instance setup state
-│       ├── domain/                # entities, value objects, enums, validation rules, invariants
+│       ├── domain/
+│       │   ├── models/            # entities, value objects, enums
+│       │   └── rules/             # validators and policies (VAL-*, INV-*), CardNumberMasker
 │       ├── application/
 │       │   ├── operations/        # THE write path: commands, unit of work use, audit, undo, purge
 │       │   ├── query/             # query engine: fixed analysis operations
@@ -27,10 +30,10 @@ finance-assistant/
 │       │   ├── ingestion/         # pipeline steps that do not need an LLM (masking, checks)
 │       │   └── events.py          # domain events published to the SSE bus
 │       ├── agents/
-│       │   ├── ingestion_graph.py
-│       │   ├── assistant_graph.py
-│       │   ├── tools/             # thin wrappers over application services, grouped by tool group
-│       │   ├── binding.py         # tool set per mode
+│       │   ├── ingestion/         # IngestionGraph class + nodes/ (one callable class per node)
+│       │   ├── assistant/         # AssistantGraph class
+│       │   ├── tools/             # one class per tool group (ReadTools, WriteTools, ...)
+│       │   ├── binding.py         # ToolBinder: tool set per mode
 │       │   └── prompts/
 │       ├── ports/                 # Protocol classes only (see ports.md)
 │       ├── adapters/
@@ -43,10 +46,10 @@ finance-assistant/
 │       │   ├── sandbox/subprocess/
 │       │   └── secrets/
 │       └── api/
-│           ├── routers/           # one module per REST group (api.md)
-│           ├── sse.py
-│           ├── auth.py
-│           └── deps.py
+│           ├── controllers/       # one controller class per REST group (api.md)
+│           ├── result_http_mapper.py  # ResultHttpMapper: Result → HTTP response
+│           ├── sse.py             # SseStream class
+│           └── auth.py            # SessionAuthenticator class
 └── frontend/
     ├── Dockerfile
     ├── package.json  pnpm-lock.yaml
@@ -58,6 +61,7 @@ Dependency direction (enforced by review, and later by an import-lint check if t
 ```
 api ──► application ──► domain
 agents ─► application      application ──► ports ◄── adapters
+every layer may import shared/; shared/ imports nothing from the app.
 main.py wires adapters into ports. Nothing imports main.py.
 ```
 

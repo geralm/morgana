@@ -5,6 +5,20 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | Date | ID | Decision | Affects |
 | --- | --- | --- | --- |
 | 2026-12-04 | DL-1 | Handoff package created from the requirements doc (sections 1–12) and the architecture decisions AD-1 to AD-21. | all |
+| 2026-12-04 | DL-2 | `docs/spec/requirements.md` is the unedited Markdown export of the Claude Doc "AI Finance Assistant: Product Requirements", rev 204. | all |
+| 2026-12-04 | DL-3 | Backend dependencies are managed with **uv**: `pyproject.toml` + `uv.lock`. Initial runtime dependencies: `fastapi`, `uvicorn[standard]`, `pydantic`. LangGraph is added in Epic 2. | Phase 1, all |
+| 2026-12-04 | DL-4 | The frontend image is a multi-stage build: pnpm/Vite build, then unprivileged nginx (alpine) on 8080 serving the static files and proxying `/api` to `backend:8000` with response buffering off (SSE). Local development uses the Vite dev-server proxy. | Phase 1, AD-1, AD-15 |
+| 2026-12-04 | DL-5 | `GET /api/health` is exempt from the session check and from `setup_required`. It returns only `{"status": "ok"}`: no content, no version. | Phase 1, AD-17 |
+| 2026-12-04 | DL-6 | VAL-3 thresholds confirmed: a future date, or a date more than 365 days ago. Applies to agent writes only; a date entered by the owner counts as confirmed. The movement is registered with its date, and a `date_check` review item is opened. | Epic 1, VAL-3 |
+| 2026-12-04 | DL-7 | VAL-1 applies only when an amount is present. An empty amount with status `pending` is valid (FR-EXT-4). | Epic 1, VAL-1 |
+| 2026-12-04 | DL-8 | VAL-2 confirmation: commands carry a `confirmed_over_limit` flag that only user actors can set. Without it, a refund or reimbursement above its expense is rejected with `VAL-2`. An agent write over the limit becomes a `proposed_change` review item in every mode. | Epic 1, Epic 5, VAL-2 |
+| 2026-12-04 | DL-9 | Agent writes are validated (VAL-1–7) **before** Pilot converts them into a `proposed_change`, and validated again when the owner approves. Invalid agent writes are rejected immediately with the rule ID. | Epic 1, operations.md §1–2 |
+| 2026-12-04 | DL-10 | System records (documents, review items, unprocessed items) are audited with `actor=system`. Every commit increments `meta.data_version`. | Epic 1, FR-EDT-3, NFR-5 |
+| 2026-12-04 | DL-11 | `undo_group` without conflicts follows the normal mode rules. If it would overwrite later changes: an agent's undo becomes a `proposed_change` in every mode; an owner's undo requires a preview first (`undo_group` gains `preview`, like `revert_record`). | Epic 1, FR-EDT-4, operations.md §6 |
+| 2026-12-04 | DL-12 | Minor units follow each currency's ISO 4217 exponent, from a `CurrencyCatalog` class in `shared/` (no dependency). `settings.home_currency` is seeded empty in Epic 1 and set at setup in Epic 2. The Epic 1 bootstrap persistence default is `csv`. | Epic 1, Epic 2, FR-SET-1 |
+| 2026-12-04 | DL-13 | Items and movements can both carry tags. The unit of work exposes two repositories, `item_tags` and `movement_tags`, matching the `item_tag` and `movement_tag` tables (replaces the single `tags` repository in ports.md). | Epic 1, data-schema.md, ports.md |
+| 2026-12-04 | DL-14 | NFR-6 (documents and audio encrypted at rest) is met by an `EncryptingStorageProvider` decorator added in Epic 2, using the same key material as `ISecretStore`. Local storage in Epic 1 is unencrypted and holds only developer test files. | Epic 1, Epic 2, NFR-6 |
+| 2026-12-04 | DL-15 | The developer CLI lives in `backend/app/devtools/` (`__main__.py` + `DevCli` class), gets its services from `Container`, and is imported by nothing. | Epic 1 |
 
 ## Proposed values awaiting the owner's confirmation
 

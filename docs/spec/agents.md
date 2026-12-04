@@ -11,7 +11,7 @@ Implements AD-3, AD-16, AD-19, AD-20 and `requirements.md` §8. Two LangGraph gr
 | Text message | **Assistant graph** directly (it registers, edits, answers or plans through tools) |
 | Several inputs in one message | Files go through ingestion first; then the assistant handles the text with the ingestion results in context |
 
-## 2. Ingestion graph (`agents/ingestion_graph.py`)
+## 2. Ingestion graph (`agents/ingestion/`, class `IngestionGraph`)
 
 Mostly deterministic nodes; the LLM is used only in `extract` (and, in Automatic Mode, in `decide`).
 
@@ -67,7 +67,7 @@ Extraction prompt rules (in `prompts/extraction.md`):
 - Never return more than the last 4 digits of a card number.
 - One `ExtractionResult` per receipt/invoice; a PDF may contain several.
 
-## 3. Assistant graph (`agents/assistant_graph.py`)
+## 3. Assistant graph (`agents/assistant/`, class `AssistantGraph`)
 
 A standard tool-calling loop (`agent → tools → agent … → respond`). The tool list is chosen by `binding.tools_for(mode)` **when the graph is compiled for a request**; the mode is read from settings at the start of each turn.
 

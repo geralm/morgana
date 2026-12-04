@@ -6,6 +6,7 @@ This folder is the complete specification for the coding agent. Product behavior
 | --- | --- |
 | `requirements.md` | Product vision, functional and non-functional requirements, flows, validation rules, backlog, acceptance criteria, architecture decisions. **The source of truth for behavior.** |
 | `architecture.md` | Repository layout, containers, layers, configuration, auth, sandbox, observability |
+| `conventions.md` | Class-based organization, the `shared/` directory, the `Result` pattern and error codes |
 | `data-schema.md` | Every entity, field, type and enum; CSV and SQLite layout |
 | `ports.md` | Interface of every port, with method signatures |
 | `operations.md` | Operations layer commands, mode enforcement, matching, hints, undo, query engine |

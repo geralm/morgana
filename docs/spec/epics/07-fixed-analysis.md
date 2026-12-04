@@ -8,9 +8,9 @@
 
 ## Build
 
-1. Query engine functions: `spending`, `movements`, `compare_periods`, `rank`, `price_history` (all bases), `export` (xlsx, openpyxl), each returning `basis`, `excluded_pending`, `excluded_missing_data`, `data_version`.
+1. `QueryEngine` methods: `spending`, `movements`, `compare_periods`, `rank`, `price_history` (all bases), `export` (xlsx, openpyxl), each returning `basis`, `excluded_pending`, `excluded_missing_data`, `data_version`.
 2. Agent tools wrapping them; chart data returned as series; the chat renders simple charts (pick the charting library with the owner's approval).
-3. `/api/analysis/*` and `/api/exports` endpoints calling the same functions.
+3. `/api/analysis/*` and `/api/exports` endpoints calling the same `QueryEngine` methods.
 
 ## Done when
 

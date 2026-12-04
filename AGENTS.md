@@ -10,6 +10,7 @@ The full product specification is in `docs/spec/`. Start with `docs/spec/README.
 
 ## How to work
 
+0. **Follow the gated protocol in `docs/agent-kickoff-prompt.md`.** No code is written until the owner approves a plan, and every epic stops at the checkpoints defined there.
 1. **Work one epic at a time**, in the order of `docs/spec/epics/`. Do not start an epic until the ones it depends on are done.
 2. **Read the epic brief and every spec file it references** before writing code.
 3. **Never invent product behavior.** If the spec does not say what should happen, stop and ask the owner. When the owner answers, add the decision to `docs/spec/decisions-log.md` in the same change.
@@ -34,6 +35,8 @@ These hold in every epic. If a task seems to require breaking one, stop and ask.
 | 10 | **Logs never contain document content, prompts or financial values** unless debug tracing is switched on by the owner. | AD-21 |
 | 11 | **Secrets never reach the browser** and are never written in plain text. | AD-10 |
 | 12 | **Generated Python runs only through `ISandbox`.** | AD-14 |
+| 13 | **Everything lives in a class with one responsibility,** grouped in the layer that owns it. No free helper functions, no `utils.py` / `helpers.py`. | conventions.md §1 |
+| 14 | **Expected failures return `Result[T, ErrorDetail]`** from `backend/app/shared/result.py`; exceptions only for programmer errors; adapters never let infrastructure exceptions cross a port. | conventions.md §2 |
 
 ## Tests
 

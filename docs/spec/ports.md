@@ -1,6 +1,8 @@
 # Ports
 
-Every port is a `typing.Protocol` in `backend/app/ports/`. Ports use only standard-library types and domain types. Adapters live in `backend/app/adapters/` and are wired in `main.py`. Signatures below are the contract; names of private helpers are free.
+Every port is a `typing.Protocol` in `backend/app/ports/`. Ports use only standard-library types, domain types and `shared/` types. Adapters live in `backend/app/adapters/` and are wired by the `Container` in `main.py`.
+
+**Return types:** every port method that can fail returns `Result[T, ErrorDetail]` (conventions.md §2). For readability, the signatures below show only the success type `T`: read `-> Account | None` as `-> Result[Account | None, ErrorDetail]`, and `-> None` as `-> Result[None, ErrorDetail]`. `IEventBus.subscribe` and `IAgentLLM.chat_model` are the exceptions and return their types directly.
 
 ## Persistence
 

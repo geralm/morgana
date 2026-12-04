@@ -15,7 +15,7 @@ Implements `requirements.md` §4 (entities, provenance, invariants). Field names
 | Versioning | `version` integer, +1 on every update; used for undo and outdated-card checks. |
 | JSON columns | Stored as JSON text in CSV and SQLite. Suffix `_json`. |
 | Empty values | Empty string in CSV, `NULL` in SQLite. A pending field is empty **and** has status `pending`. |
-| Text normalization | `norm(text)` = trim, collapse inner whitespace to one space, Unicode NFC, casefold. Used for hint keys and merchant comparison only; originals are stored untouched. |
+| Text normalization | `norm(text)` (= `TextNormalizer.normalize`, conventions.md) = trim, collapse inner whitespace to one space, Unicode NFC, casefold. Used for hint keys and merchant comparison only; originals are stored untouched. |
 
 ## 2. Enums
 

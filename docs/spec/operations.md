@@ -99,7 +99,7 @@ Flow: agent tool or dashboard → `prepare_purge(target, scope)` creates a pendi
 
 ## 8. Query engine (FR-ANA-1, FR-ANA-4 to FR-ANA-9)
 
-Read-only service used by agent tools, the dashboard API and the sandbox input builder. **Chat and dashboard call the same functions** (FR-ANA-9).
+Read-only service used by agent tools, the dashboard API and the sandbox input builder. **Chat and dashboard call the same `QueryEngine` methods** (FR-ANA-9).
 
 ```python
 spending(period, filters, group_by=None, net=True) -> Result
