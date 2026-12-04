@@ -19,6 +19,9 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-04 | DL-13 | Items and movements can both carry tags. The unit of work exposes two repositories, `item_tags` and `movement_tags`, matching the `item_tag` and `movement_tag` tables (replaces the single `tags` repository in ports.md). | Epic 1, data-schema.md, ports.md |
 | 2026-12-04 | DL-14 | NFR-6 (documents and audio encrypted at rest) is met by an `EncryptingStorageProvider` decorator added in Epic 2, using the same key material as `ISecretStore`. Local storage in Epic 1 is unencrypted and holds only developer test files. | Epic 1, Epic 2, NFR-6 |
 | 2026-12-04 | DL-15 | The developer CLI lives in `backend/app/devtools/` (`__main__.py` + `DevCli` class), gets its services from `Container`, and is imported by nothing. | Epic 1 |
+| 2026-12-04 | DL-16 | MinIO credentials come from an optional, gitignored `minio.env` file (`env_file: {path: minio.env, required: false}`), documented in the root README. | Phase 1, AD-5 |
+| 2026-12-04 | DL-17 | `GET /api/health` has no service class: `HealthController` builds `Result.ok` itself. A readiness check (store reachable) may add a `HealthService` from Epic 1 on. | Phase 1 |
+| 2026-12-04 | DL-18 | nginx keeps its default 1 MB request body limit until Epic 4 raises it for uploads. | Phase 1, Epic 4 |
 
 ## Proposed values awaiting the owner's confirmation
 
