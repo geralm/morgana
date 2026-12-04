@@ -23,6 +23,12 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-04 | DL-17 | `GET /api/health` has no service class: `HealthController` builds `Result.ok` itself. A readiness check (store reachable) may add a `HealthService` from Epic 1 on. | Phase 1 |
 | 2026-12-04 | DL-18 | nginx keeps its default 1 MB request body limit until Epic 4 raises it for uploads. | Phase 1, Epic 4 |
 | 2026-12-04 | DL-19 | The `minio` Compose profile is dropped from the MVP until the owner chooses an image: official MinIO images are no longer publicly pullable. Local storage is the only storage adapter until then. | Phase 1, AD-5 |
+| 2026-12-04 | DL-20 | FR-EDT-6 summary: *total amount* = sum of `amount_minor` of affected movements whose amount status is `confirmed` or `user_provided` (pending amounts counted separately); *user-reviewed* = affected movements with `decided_by=user` or a type or amount status of `user_provided`. | Epic 1, FR-EDT-6 |
+| 2026-12-04 | DL-21 | Agent edits relay what the owner said: values written by an agent edit get status `user_provided` and source `user_stated`. | Epic 1, FR-EDT-1, FR-EXT-4 |
+| 2026-12-04 | DL-22 | A plain `restore` brings back only the record. Undoing the soft-delete group restores its links too (AC-6, FR-EDT-5). | Epic 1, FR-EDT-5 |
+| 2026-12-04 | DL-23 | Evidence is optional on a movement (dashboard entries have none). A system `record_document` command arrives in Epic 2; in Epic 1, evidence can only reference documents created by the dev CLI. | Epic 1, Epic 2, NFR-12 |
+| 2026-12-04 | DL-24 | In Epic 1 the operations layer publishes `record_changed` and `review_count_changed` only; `card_outdated` detection arrives with cards in Epic 3. | Epic 1, Epic 3 |
+| 2026-12-04 | DL-25 | Epic 1 design: `IUnitOfWorkFactory` (`begin()`, `read()`) in `ports/persistence.py`; `DomainEvent` in `domain/models/events.py`, built by `application/events.py`, adapter in `adapters/events/in_process/`; SQLite via stdlib `sqlite3` on one dedicated thread; CSV single-worker guard via `flock` on `/app/data/csv/.lock`; audit entries store full before/after snapshots; first-start seeding through `OperationsService` (actor `system`, `InitializeInstanceCommand`); CSV/SQLite parity checked by `python -m app.devtools parity` with `FixedClock` and `SequentialIdGenerator`. | Epic 1, ports.md, architecture.md |
 
 ## Proposed values awaiting the owner's confirmation
 
