@@ -8,8 +8,8 @@ from fastapi.responses import JSONResponse
 
 from app.adapters.events.in_process.in_process_event_bus import InProcessEventBus
 from app.adapters.persistence.csv.csv_table_store import CsvTableStore
-from app.adapters.persistence.csv.csv_worker_guard import CsvWorkerGuard
 from app.adapters.persistence.row_codec import RowCodec
+from app.adapters.persistence.single_process_guard import SingleProcessGuard
 from app.adapters.persistence.sqlite.sqlite_table_store import SqliteTableStore
 from app.adapters.persistence.table_unit_of_work import TableStore, TableUnitOfWorkFactory
 from app.adapters.storage.local.local_storage_provider import LocalStorageProvider
@@ -45,14 +45,11 @@ class Container:
         self.text_normalizer = TextNormalizer()
         self.codec = DataclassCodec()
 
-        self.csv_worker_guard: CsvWorkerGuard | None = None
+        self.single_process_guard = SingleProcessGuard(config.data_dir)
         store: TableStore
         if config.persistence is PersistenceKind.CSV:
-            csv_dir = config.data_dir / "csv"
-            self.csv_worker_guard = CsvWorkerGuard(csv_dir)
-            store = CsvTableStore(csv_dir, RowCodec())
+            store = CsvTableStore(config.data_dir / "csv", RowCodec())
         else:
-            config.data_dir.mkdir(parents=True, exist_ok=True)
             store = SqliteTableStore(config.data_dir / "finance.db", RowCodec())
         self.unit_of_work_factory = TableUnitOfWorkFactory(lambda: store, self.codec)
         self.storage = LocalStorageProvider(config.files_dir)
@@ -62,10 +59,8 @@ class Container:
         self.health_controller = HealthController(self.result_http_mapper)
 
     def start(self) -> Result[None, ErrorDetail]:
-        """Checks that must pass before serving: CSV mode allows one worker only (AD-13)."""
-        if self.csv_worker_guard is not None:
-            return self.csv_worker_guard.acquire()
-        return Result.ok(None)
+        """Checks that must pass before serving: one worker only, in every mode (AD-13, DL-34)."""
+        return self.single_process_guard.acquire()
 
 
 def create_app() -> FastAPI:
@@ -77,7 +72,7 @@ def create_app() -> FastAPI:
     started = container.start()
     if not started.is_success:
         _logger.error("startup_refused code=%s", started.error_details.code)
-        raise RuntimeError(started.error_details.message)  # refuse to start (AD-13)
+        raise RuntimeError(started.error_details.message)  # refuse to start (AD-13, DL-34)
 
     app = FastAPI(title="Finance Assistant", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.container = container

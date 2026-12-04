@@ -37,6 +37,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-04 | DL-31 | Masking skips an unbroken 13-digit run (EAN-13 product barcode). Grouped 13-digit numbers and 14–19 digit runs are still masked (INV-10). | Epic 1, Epic 4, INV-10 |
 | 2026-12-04 | DL-32 | The project stays a simple tool: choose the smallest design that meets the spec. | all |
 | 2026-12-04 | DL-33 | Simpler Epic 1 design: one table engine (`TableUnitOfWork`, `TableRepository`, rows in memory per unit of work) over two file formats, `CsvTableStore` and `SqliteTableStore`, so CSV and SQLite behave identically by construction. SQL fast paths, if ever needed, go behind `IAnalyticsReader` (ports.md). Operations layer: `OperationsService` (also publishes events), `ModeAuthorizer`, `AuditedWriter` (also builds the FR-EDT-5/6 impact report), `ReviewItemFactory`, `UndoPlanner` (also rebuilds record history), and one handler per command. | Epic 1, architecture.md §3 |
+| 2026-12-04 | DL-34 | One worker in every mode (CSV and SQLite): a `SingleProcessGuard` holds an exclusive lock on `<data dir>/.lock`. A misconfigured second worker is refused (uvicorn restarts and refuses it again) while the first keeps serving; `--workers 1` is fixed in the Dockerfile and README. | Epic 1, AD-13, DL-33 |
 
 ## Proposed values awaiting the owner's confirmation
 

@@ -8,11 +8,12 @@ from typing import IO
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 
-class CsvWorkerGuard:
-    """Ensures one process uses the CSV store (AD-13, DL-25).
+class SingleProcessGuard:
+    """Ensures one process uses the data store, CSV or SQLite (AD-13, DL-25, DL-34).
 
-    Holds an exclusive `flock` on `<csv dir>/.lock` for the life of the process.
-    A second worker (or a second process) cannot take it and must refuse to start.
+    Holds an exclusive `flock` on `<data dir>/.lock` for the life of the process.
+    A second worker (or a second process) cannot take it and must not start; under
+    uvicorn a refused worker is restarted and refused again while the first serves.
     """
 
     def __init__(self, directory: Path) -> None:
@@ -32,8 +33,8 @@ class CsvWorkerGuard:
             return Result.fail(
                 ErrorType.CONFLICT,
                 ErrorDetail(
-                    "csv_single_worker",
-                    "CSV storage allows a single worker; another process is already using it.",
+                    "single_worker",
+                    "The data store allows a single worker; another process is already using it.",
                 ),
             )
         handle.write(str(os.getpid()))

@@ -17,6 +17,8 @@ Open <http://localhost:8080>. Only the frontend port (8080) is published. The fr
 
 Stop it with `docker compose down`. Your data stays in the volumes.
 
+The backend runs exactly one worker process. Do not add `--workers`: a second worker is refused and only logs `startup_refused code=single_worker`.
+
 ## Where your data lives
 
 | Volume | Mounted at (backend) | Holds |
