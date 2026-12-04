@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.domain.models.access import Owner, Session
 from app.domain.models.account import Account
 from app.domain.models.audit import AuditEntry, OperationGroup
 from app.domain.models.category import Category
@@ -14,6 +15,7 @@ from app.domain.models.movement import Item, ItemTag, Link, Movement, MovementTa
 from app.domain.models.plan import Plan
 from app.domain.models.review import ReviewItem
 from app.domain.models.settings import Settings
+from app.domain.models.usage import UsageRecord
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,7 @@ class TableSpec:
     name: str
     entity: type
     single_row: bool = False   # settings and meta have no id
+    versioned: bool = True     # a change bumps meta.data_version; False for non-financial tables (DL-41)
 
 
 # Unit-of-work attribute → table. Order is the order tables are written on commit (meta last).
@@ -43,7 +46,10 @@ TABLES: dict[str, TableSpec] = {
     "plans": TableSpec("plan", Plan),
     "audit": TableSpec("audit_entry", AuditEntry),
     "operation_groups": TableSpec("operation_group", OperationGroup),
-    "messages": TableSpec("conversation_message", ConversationMessage),
+    "messages": TableSpec("conversation_message", ConversationMessage, versioned=False),
+    "owner": TableSpec("owner", Owner, versioned=False),
+    "sessions": TableSpec("session", Session, versioned=False),
+    "usage": TableSpec("usage", UsageRecord, versioned=False),
     "settings": TableSpec("settings", Settings, single_row=True),
     "meta": TableSpec("meta", Meta, single_row=True),
 }

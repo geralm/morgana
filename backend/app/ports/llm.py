@@ -1,0 +1,33 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from pydantic import BaseModel
+
+from app.shared.result import ErrorDetail, Result
+
+
+@dataclass(frozen=True)
+class ContentPart:
+    """One part of a model input: text, or an image (bytes + MIME type)."""
+
+    text: str | None = None
+    image: bytes | None = None
+    mime_type: str | None = None
+
+
+class IAgentLLM(Protocol):
+    """The `agent` capability (ports.md "LLM capabilities", AD-6).
+
+    An unconfigured capability returns `capability_unavailable` (A22) instead of raising, so callers
+    can tell the owner (conventions.md §2). Adapters record a `usage` row per call and never log
+    content unless debug tracing is on (AD-21).
+    """
+
+    def chat_model(self) -> Result[Any, ErrorDetail]:
+        """A LangChain chat model for LangGraph. The only LangChain type that crosses a port; used by agents/ only."""
+        ...
+
+    async def structured(self, system: str, content: list[ContentPart],
+                         schema: type[BaseModel]) -> Result[BaseModel, ErrorDetail]: ...

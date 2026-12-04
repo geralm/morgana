@@ -217,3 +217,20 @@ class StorageKind(Enum):
 class MessageRole(Enum):
     USER = "user"
     ASSISTANT = "assistant"
+
+
+class Capability(Enum):
+    """LLM capabilities, one provider each (AD-6, data-schema.md `settings.capabilities_json`)."""
+
+    AGENT = "agent"
+    VISION = "vision"
+    TRANSCRIPTION = "transcription"
+    EMBEDDINGS = "embeddings"
+
+
+class ProviderKind(Enum):
+    """Adapters per capability (ports.md "LLM capabilities"). `local` = any OpenAI-compatible endpoint."""
+
+    OPENAI = "openai"
+    ANTHROPIC = "anthropic"
+    LOCAL = "local"

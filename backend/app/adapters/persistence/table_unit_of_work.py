@@ -323,7 +323,7 @@ class TableUnitOfWork:
         self._lock.release()
 
     async def commit(self) -> Result[int, ErrorDetail]:
-        """Writes changed tables and increments `meta.data_version` (ports.md). One commit per unit of work."""
+        """Writes changed tables; increments `meta.data_version` when a financial table changed (ports.md, DL-41)."""
         if not self._writable:
             return _Failure.read_only()
         if self._committed:
@@ -331,10 +331,13 @@ class TableUnitOfWork:
         meta = await self.meta.get()
         if not meta.is_success:
             return meta
-        new_version = meta.value.data_version + 1
-        saved = await self.meta.save(dataclasses.replace(meta.value, data_version=new_version))
-        if not saved.is_success:
-            return saved
+        new_version = meta.value.data_version
+        # Only financial tables advance the data version (DL-41): logins, usage and chat do not.
+        if any(s.versioned and s.name in self._tables.dirty for s in TABLES.values() if s.name != "meta"):
+            new_version += 1
+            saved = await self.meta.save(dataclasses.replace(meta.value, data_version=new_version))
+            if not saved.is_success:
+                return saved
         changes = [self._tables.loaded[s.name] for s in TABLES.values() if s.name in self._tables.dirty]
         try:
             await asyncio.to_thread(self._store.save, changes)

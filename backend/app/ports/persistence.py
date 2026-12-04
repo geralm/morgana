@@ -4,6 +4,7 @@ from __future__ import annotations
 from types import TracebackType
 from typing import Protocol, TypeVar
 
+from app.domain.models.access import Owner, Session
 from app.domain.models.account import Account
 from app.domain.models.audit import AuditEntry, OperationGroup
 from app.domain.models.category import Category
@@ -16,6 +17,7 @@ from app.domain.models.movement import Item, ItemTag, Link, Movement, MovementTa
 from app.domain.models.plan import Plan
 from app.domain.models.review import ReviewItem
 from app.domain.models.settings import Settings
+from app.domain.models.usage import UsageRecord
 from app.shared.result import ErrorDetail, Result
 
 T = TypeVar("T")
@@ -87,6 +89,9 @@ class IReadOnlyUnitOfWork(Protocol):
     audit: IAppendOnlyRepository[AuditEntry]
     operation_groups: IReadRepository[OperationGroup]
     messages: IReadRepository[ConversationMessage]
+    owner: IReadRepository[Owner]          # DL-41: written without audit
+    sessions: IReadRepository[Session]
+    usage: IReadRepository[UsageRecord]
     settings: ISettingsRepository
     meta: IMetaRepository
 
@@ -119,6 +124,9 @@ class IUnitOfWork(Protocol):
     audit: IAppendOnlyRepository[AuditEntry]
     operation_groups: IRepository[OperationGroup]
     messages: IRepository[ConversationMessage]
+    owner: IRepository[Owner]          # DL-41: written without audit
+    sessions: IRepository[Session]
+    usage: IRepository[UsageRecord]
     settings: ISettingsRepository
     meta: IMetaRepository
 
@@ -131,7 +139,7 @@ class IUnitOfWork(Protocol):
         ...
 
     async def commit(self) -> Result[int, ErrorDetail]:
-        """Writes everything and increments `meta.data_version`; returns the new data version."""
+        """Writes everything; increments `meta.data_version` when financial data changed (DL-41). Returns it."""
         ...
 
 

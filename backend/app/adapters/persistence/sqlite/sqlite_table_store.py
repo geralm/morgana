@@ -88,6 +88,12 @@ class SqliteTableStore:
                     definition += " PRIMARY KEY"
                 definitions.append(definition)
             connection.execute(f"CREATE TABLE IF NOT EXISTS {self._quote(spec.name)} ({', '.join(definitions)})")
+            # Additive schema changes: a field added in a later epic becomes a new empty column.
+            existing = {row[1] for row in connection.execute(f"PRAGMA table_info({self._quote(spec.name)})")}
+            for column in self._codec.columns(spec.entity):
+                if column not in existing:
+                    connection.execute(f"ALTER TABLE {self._quote(spec.name)} ADD COLUMN "
+                                       f"{self._quote(column)} {self._codec.sql_type(spec.entity, column)}")
 
     @staticmethod
     def _quote(identifier: str) -> str:
