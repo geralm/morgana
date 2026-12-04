@@ -1,0 +1,14 @@
+[project]
+name = "finance-assistant-backend"
+version = "0.1.0"
+description = "Finance Assistant backend: FastAPI app, operations layer and agents."
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+]
+
+[tool.uv]
+# The app is run from source (`app` package under /app); it is not built or installed.
+package = false
