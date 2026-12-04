@@ -29,6 +29,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-04 | DL-23 | Evidence is optional on a movement (dashboard entries have none). A system `record_document` command arrives in Epic 2; in Epic 1, evidence can only reference documents created by the dev CLI. | Epic 1, Epic 2, NFR-12 |
 | 2026-12-04 | DL-24 | In Epic 1 the operations layer publishes `record_changed` and `review_count_changed` only; `card_outdated` detection arrives with cards in Epic 3. | Epic 1, Epic 3 |
 | 2026-12-04 | DL-25 | Epic 1 design: `IUnitOfWorkFactory` (`begin()`, `read()`) in `ports/persistence.py`; `DomainEvent` in `domain/models/events.py`, built by `application/events.py`, adapter in `adapters/events/in_process/`; SQLite via stdlib `sqlite3` on one dedicated thread; CSV single-worker guard via `flock` on `/app/data/csv/.lock`; audit entries store full before/after snapshots; first-start seeding through `OperationsService` (actor `system`, `InitializeInstanceCommand`); CSV/SQLite parity checked by `python -m app.devtools parity` with `FixedClock` and `SequentialIdGenerator`. | Epic 1, ports.md, architecture.md |
+| 2026-12-04 | DL-26 | Settings gain a `timezone` (IANA name), taken from the browser at setup like the home currency and editable later; `Clock.today()` and business-date rules (VAL-3, "yesterday") use it. Added in Epic 2; until then VAL-3 uses the UTC date. | Epic 2, VAL-3, FR-SET-1 |
 
 ## Proposed values awaiting the owner's confirmation
 
