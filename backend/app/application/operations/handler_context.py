@@ -35,6 +35,7 @@ class HandlerContext:
     validator: MovementValidator
     masker: CardNumberMasker
     follow_ups: list[FollowUp] = field(default_factory=list)
+    report: dict[str, Any] = field(default_factory=dict)   # extra facts for the result (e.g. undo conflicts)
 
     @property
     def is_owner(self) -> bool:

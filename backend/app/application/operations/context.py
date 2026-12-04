@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Any
 
 from app.domain.models.enums import Actor, Mode, TriggerType
 
@@ -35,6 +36,7 @@ class ImpactSummary:
 class OperationStatus(Enum):
     COMMITTED = "committed"
     PROPOSED = "proposed"     # turned into a review item (Pilot, or a proposal in every mode)
+    PREVIEW = "preview"       # computed and discarded: nothing was written (FR-EDT-4)
     NO_CHANGE = "no_change"
 
 
@@ -50,3 +52,5 @@ class OperationResult:
     updated_ids: tuple[str, ...] = ()
     review_item_ids: tuple[str, ...] = ()
     summary: ImpactSummary = field(default_factory=ImpactSummary)
+    changes: tuple[dict[str, Any], ...] = ()      # preview only: record type, id, before and after
+    details: dict[str, Any] = field(default_factory=dict)

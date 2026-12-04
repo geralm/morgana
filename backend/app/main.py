@@ -44,7 +44,10 @@ from app.application.operations.commands.movements import (
     SoftDeleteCommand,
     UnlinkCommand,
 )
+from app.application.operations.commands.undo import RevertRecordCommand, UndoGroupCommand
+from app.application.operations.commands.undo_handlers import RevertRecordHandler, UndoGroupHandler
 from app.application.operations.mode_authorizer import ModeAuthorizer
+from app.application.operations.undo_planner import UndoPlanner
 from app.application.operations.operations_service import OperationsService
 from app.application.review.review_item_factory import ReviewItemFactory
 from app.api.result_http_mapper import ResultHttpMapper
@@ -103,8 +106,12 @@ class Container:
             CreateCategoryCommand: CreateCategoryHandler(self.text_normalizer),
             UpdateSettingsCommand: UpdateSettingsHandler(CurrencyCatalog()),
             InitializeInstanceCommand: InitializeInstanceHandler(config.persistence),
+            UndoGroupCommand: UndoGroupHandler(UndoPlanner(self.codec)),
+            RevertRecordCommand: RevertRecordHandler(UndoPlanner(self.codec)),
         }
         self.command_serializer = CommandSerializer(self.codec)
+        self.command_serializer.register(UndoGroupCommand)
+        self.command_serializer.register(RevertRecordCommand)
         self.operations = OperationsService(
             self.unit_of_work_factory, handlers, ModeAuthorizer(), ReviewItemFactory(self.clock, self.id_generator),
             self.command_serializer, self.event_bus, MovementValidator(), CardNumberMasker(), self.codec,

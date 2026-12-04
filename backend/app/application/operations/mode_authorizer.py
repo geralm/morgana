@@ -10,6 +10,7 @@ from app.application.operations.commands.catalog import (
     InitializeInstanceCommand,
 )
 from app.application.operations.commands.movements import LinkCommand
+from app.application.operations.commands.undo import UndoGroupCommand
 from app.application.operations.context import Context
 from app.domain.models.enums import Actor, Mode, ReviewKind
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -34,6 +35,8 @@ class ModeAuthorizer:
             return self._forbidden("This operation is reserved to the system.")
         if ctx.actor is Actor.SYSTEM and not isinstance(command, self._SYSTEM_ONLY):
             return self._forbidden("The system actor only performs bookkeeping.")
+        if getattr(command, "preview", False):
+            return Result.ok(Decision.EXECUTE)          # a preview writes nothing (FR-EDT-4), in any mode
         if ctx.actor is not Actor.AGENT:
             # Owner actions need no mode approval (FR-DSH-3); plan execution is checked in Epic 10.
             return Result.ok(Decision.EXECUTE)
@@ -44,9 +47,12 @@ class ModeAuthorizer:
         return Result.ok(Decision.EXECUTE)              # Automatic
 
     def propose_instead_of_failing(self, command: Any, ctx: Context, mode: Mode, error: ErrorDetail) -> bool:
-        """DL-8: an agent link over the VAL-2 limit becomes a proposal in every mode (except Planning)."""
-        return (ctx.actor is Actor.AGENT and mode is not Mode.PLANNING and error.code == "VAL-2"
-                and self._contains(command, LinkCommand))
+        """An agent link over the VAL-2 limit (DL-8), or an agent undo that would overwrite later
+        changes (DL-11), becomes a proposal in every mode except Planning."""
+        if ctx.actor is not Actor.AGENT or mode is Mode.PLANNING:
+            return False
+        return ((error.code == "VAL-2" and self._contains(command, LinkCommand))
+                or (error.code == "undo_conflicts" and self._contains(command, UndoGroupCommand)))
 
     def proposal_kind(self, command: Any) -> ReviewKind:
         if isinstance(command, CreateAccountCommand):

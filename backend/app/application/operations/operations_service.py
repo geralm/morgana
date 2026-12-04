@@ -66,6 +66,8 @@ class OperationsService:
                                 clock=self._clock, ids=self._ids, codec=self._codec, validator=self._validator,
                                 masker=self._masker)
             handled = await self._run(command, hc)
+            if handled.is_success and getattr(command, "preview", False):
+                return Result.ok(self._preview(writer, hc, mode))   # FR-EDT-4: leave without committing
             if not handled.is_success:
                 if not self._authorizer.propose_instead_of_failing(command, ctx, mode, handled.error_details):
                     return handled                       # VAL-7: nothing is committed
@@ -123,7 +125,7 @@ class OperationsService:
         return Result.ok((OperationResult(
             status=OperationStatus.COMMITTED, mode=mode, group_id=group.id, data_version=committed.value,
             created_ids=writer.created_ids(), updated_ids=writer.updated_ids(),
-            review_item_ids=tuple(review_ids), summary=summary), open_count))
+            review_item_ids=tuple(review_ids), summary=summary, details=dict(hc.report)), open_count))
 
     async def _propose(self, command: Any, ctx: Context, mode: Mode,
                        reason: str | None) -> Result[OperationResult, ErrorDetail]:
@@ -151,6 +153,12 @@ class OperationsService:
         await self._publish(writer, committed.value, open_count)
         return Result.ok(OperationResult(status=OperationStatus.PROPOSED, mode=mode, group_id=group.id,
                                          data_version=committed.value, review_item_ids=(item.id,)))
+
+    def _preview(self, writer: AuditedWriter, hc: HandlerContext, mode: Mode) -> OperationResult:
+        changes = tuple({"record_type": e.record_type, "record_id": e.record_id, "action": e.action.value,
+                         "before": e.before_json, "after": e.after_json} for e in writer.entries)
+        return OperationResult(status=OperationStatus.PREVIEW, mode=mode, summary=writer.summary(),
+                               changes=changes, details=dict(hc.report))
 
     # ---- helpers -------------------------------------------------------------------
 
