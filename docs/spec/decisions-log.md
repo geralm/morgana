@@ -33,6 +33,9 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-04 | DL-27 | `TriggerType` gains `system` for writes with no message or document behind them (first-start seeding, dev CLI). | Epic 1, data-schema.md `audit_entry` |
 | 2026-12-04 | DL-28 | On items, and on a movement's merchant and category, an empty status means "not printed or not given"; `pending` keeps its meaning "printed or required but unreadable" (FR-EXT-2, FR-EXT-4). | Epic 1, data-schema.md |
 | 2026-12-04 | DL-29 | `hint.embedding_json` is stored as JSON text, so the record codec can reject floats everywhere else (amounts stay integer minor units). | Epic 1, Epic 6 |
+| 2026-12-04 | DL-30 | VAL-2 counts every active link to the expense: the sum of linked refunds and reimbursements cannot exceed the expense amount without the owner's confirmation. | Epic 1, Epic 5, VAL-2 |
+| 2026-12-04 | DL-31 | Masking skips an unbroken 13-digit run (EAN-13 product barcode). Grouped 13-digit numbers and 14–19 digit runs are still masked (INV-10). | Epic 1, Epic 4, INV-10 |
+| 2026-12-04 | DL-32 | The project stays a simple tool: choose the smallest design that meets the spec. | all |
 
 ## Proposed values awaiting the owner's confirmation
 

@@ -207,11 +207,13 @@ class MovementValidator:
         kind: LinkKind,
         source: Movement,
         expense: Movement,
+        already_linked_minor: int,
         confirmed_over_limit: bool,
     ) -> Result[ValidationOutcome, ErrorDetail]:
         """A refund or reimbursement linked to an active expense (FR-MOV-2), within its amount (VAL-2, DL-8).
 
-        VAL-2 is checked per link, as written; it cannot be checked while either amount is pending.
+        VAL-2 counts every active link to the expense (DL-30): `already_linked_minor` is the
+        sum of the other linked refunds and reimbursements. Not checked while an amount is pending.
         """
         violations: list[Violation] = []
         expected_type = MovementType.REFUND if kind is LinkKind.REFUND_OF else MovementType.REIMBURSEMENT
@@ -227,10 +229,10 @@ class MovementValidator:
             not confirmed_over_limit
             and source.amount_minor is not None
             and expense.amount_minor is not None
-            and source.amount_minor > expense.amount_minor
+            and already_linked_minor + source.amount_minor > expense.amount_minor
         ):
             violations.append(
-                Violation("VAL-2", "amount_minor", "The amount is larger than the expense it is linked to; confirmation is required.")
+                Violation("VAL-2", "amount_minor", "Linked refunds and reimbursements would exceed the expense; confirmation is required.")
             )
         if violations:
             return self._fail(violations)

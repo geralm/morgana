@@ -10,7 +10,8 @@ class CardNumberMasker:
     source text, chat messages and account identifiers (data-schema.md §4).
     Recognized (agents.md §2 `mask`):
       - IBANs (`ES91 2100 0418 4502 0005 1332`),
-      - 13–19 digit sequences, optionally grouped by spaces or dashes,
+      - 13–19 digit sequences, optionally grouped by spaces or dashes, except an
+        unbroken 13-digit run, which is treated as an EAN-13 product barcode (DL-31),
       - partly masked numbers (`**** 1234`, `XXXX-XXXX-XXXX-1234`, `4111 11** **** 1234`).
     Each match becomes `****` + its last 4 digits. Masking is idempotent.
     """
@@ -29,15 +30,16 @@ class CardNumberMasker:
     def last4(self, text: str) -> str | None:
         """Last 4 digits of the first card or account number in `text`, if any."""
         for pattern in (self._IBAN, self._DIGIT_RUN, self._PARTLY_MASKED):
-            match = pattern.search(text)
-            if match is not None:
-                digits = re.sub(r"\D", "", match.group(0))
-                if len(digits) >= 4:
-                    return digits[-4:]
+            for match in pattern.finditer(text):
+                if not self._is_barcode(match.group(0)):
+                    return re.sub(r"\D", "", match.group(0))[-4:]
         return None
 
     def _replace(self, match: re.Match[str]) -> str:
-        digits = re.sub(r"\D", "", match.group(0))
-        if len(digits) < 4:
+        if self._is_barcode(match.group(0)):
             return match.group(0)
-        return self.MASK_PREFIX + digits[-4:]
+        return self.MASK_PREFIX + re.sub(r"\D", "", match.group(0))[-4:]
+
+    def _is_barcode(self, text: str) -> bool:
+        """An unbroken 13-digit run is an EAN-13 barcode, not a card number (DL-31)."""
+        return len(text) == 13 and text.isdigit()
