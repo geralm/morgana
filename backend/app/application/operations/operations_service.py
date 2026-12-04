@@ -123,7 +123,7 @@ class OperationsService:
             if not meta.is_success:
                 return meta
             item = self._review_items.proposal(self._authorizer.proposal_kind(command),
-                                               self._serializer.to_json(command), meta.value.data_version + 1,
+                                               self._mask_json(self._serializer.to_json(command)), meta.value.data_version + 1,
                                                ctx.trigger_id, reason)
             writer = self._writer(uow, Context(Actor.SYSTEM, ctx.trigger_type, ctx.trigger_id), mode)
             added = await writer.add("review_items", item)   # DL-10: system record, audited
@@ -153,6 +153,17 @@ class OperationsService:
     def _writer(self, uow: IUnitOfWork, ctx: Context, mode: Mode) -> AuditedWriter:
         return AuditedWriter(uow, self._codec, self._clock, self._ids, self._ids.new_id(), ctx.actor, mode,
                              ctx.trigger_type, ctx.trigger_id)
+
+    def _mask_json(self, value: Any, key: str = "") -> Any:
+        """INV-10 for a stored command: every free-text value is masked. Ids are left alone (a UUID
+        with dashes could look like a card number to the masker)."""
+        if isinstance(value, dict):
+            return {k: self._mask_json(v, k) for k, v in value.items()}
+        if isinstance(value, list):
+            return [self._mask_json(v, key) for v in value]
+        if isinstance(value, str) and not (key == "id" or key.endswith(("_id", "_ids")) or key == "command"):
+            return self._masker.mask(value)
+        return value
 
     async def _open_review_count(self, uow: IUnitOfWork) -> int | None:
         found = await uow.review_items.find(Filter.where(status=ReviewStatus.OPEN))

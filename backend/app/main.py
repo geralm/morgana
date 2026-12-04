@@ -39,10 +39,13 @@ from app.agents.tools.write_tools import WriteTools
 from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.messages_controller import MessagesController
 from app.api.controllers.proposals_controller import ProposalsController
+from app.api.controllers.review_controller import ReviewController
 from app.application.conversation.conversation_store import ConversationStore
 from app.application.conversation.message_service import MessageService
 from app.application.query.movement_queries import MovementQueries
+from app.application.review.card_builder import CardBuilder
 from app.application.review.proposal_queue import ProposalQueue
+from app.application.review.review_queries import ReviewQueries
 from app.shared.money_parser import MoneyParser
 from app.api.controllers.events_controller import EventsController
 from app.api.controllers.health_controller import HealthController
@@ -221,6 +224,8 @@ class Container:
         self.messages_controller = MessagesController(self.messages, self.chat_turns, self.result_http_mapper)
         self.proposals_controller = ProposalsController(ProposalQueue(self.unit_of_work_factory, self.operations),
                                                         self.result_http_mapper)
+        self.review_queries = ReviewQueries(self.unit_of_work_factory, CardBuilder(), CurrencyCatalog())
+        self.review_controller = ReviewController(self.review_queries, self.result_http_mapper)
         self.setup_gate = SetupGate(self.setup, self.result_http_mapper)
         self.session_guard = SessionGuard(self.auth, self.session_cookie, self.result_http_mapper)
         self.request_error_handler = RequestErrorHandler(self.result_http_mapper)
@@ -273,6 +278,7 @@ def create_app() -> FastAPI:
     app.include_router(container.events_controller.router)
     app.include_router(container.messages_controller.router)
     app.include_router(container.proposals_controller.router)
+    app.include_router(container.review_controller.router)
     # Starlette runs the last-added middleware first: the setup gate, then the session guard.
     app.middleware("http")(container.session_guard)
     app.middleware("http")(container.setup_gate)

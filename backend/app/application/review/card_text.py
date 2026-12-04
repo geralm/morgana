@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+import datetime as dt
+from decimal import Decimal
+
+from app.shared.currency_catalog import CurrencyCatalog
+
+
+class CardText:
+    """Card wording in the owner's language (DL-48): templates, money and dates.
+
+    Formatting only: amounts arrive in minor units and are shown by moving the decimal point.
+    """
+
+    TEMPLATES: dict[str, dict[str, str]] = {
+        "en": {
+            "option.approve": "Approve", "option.reject": "Reject", "option.confirm": "Keep as is",
+            "proposed.title": "Approve this change?", "proposed.body.unknown": "A change proposed by the assistant.",
+            "resolution.title": "Confirm your answer?", "resolution.body": "{card}: {option}",
+            "account.title": "Create the account “{name}”?", "account.body": "Kind: {kind}.",
+            "category.title": "Create the category “{name}”?", "category.body": "",
+            "date_check.title": "Check this date",
+            "date_check.future": "{movement} is dated in the future.",
+            "date_check.too_old": "{movement} is dated more than a year ago.",
+            "total_mismatch.title": "The items don't add up",
+            "total_mismatch.body": "The lines of {movement} don't match its total.",
+            "generic.title": "Needs your review",
+            "cmd.register": "Register {movement}", "cmd.edit": "Change {fields} of {movement}",
+            "cmd.set_type": "Make {movement} a {type}", "cmd.delete": "Delete {movement}",
+            "cmd.restore": "Restore {movement}", "cmd.link": "Link {from} to {to}", "cmd.unlink": "Remove a link",
+            "cmd.undo": "Undo an earlier change", "cmd.revert": "Return a record to an earlier version",
+            "cmd.other": "Change: {command}", "movement.unknown": "a movement",
+            "movement": "{type} {amount} on {date}", "movement.nodate": "{type} {amount}, date missing",
+            "amount.missing": "(amount missing)", "change.to": "{field} to {value}",
+            "type.expense": "Expense", "type.income": "Income", "type.transfer": "Transfer",
+            "type.refund": "Refund", "type.reimbursement": "Reimbursement",
+            "kind.bank": "bank", "kind.card": "card", "kind.cash": "cash", "kind.other": "other",
+            "transfer.to": "to {account}",
+        },
+        "es": {
+            "option.approve": "Aprobar", "option.reject": "Rechazar", "option.confirm": "Dejar como está",
+            "proposed.title": "¿Apruebas este cambio?", "proposed.body.unknown": "Un cambio propuesto por el asistente.",
+            "resolution.title": "¿Confirmas tu respuesta?", "resolution.body": "{card}: {option}",
+            "account.title": "¿Crear la cuenta «{name}»?", "account.body": "Tipo: {kind}.",
+            "category.title": "¿Crear la categoría «{name}»?", "category.body": "",
+            "date_check.title": "Revisa esta fecha",
+            "date_check.future": "{movement} tiene una fecha futura.",
+            "date_check.too_old": "{movement} tiene una fecha de hace más de un año.",
+            "total_mismatch.title": "Las líneas no suman el total",
+            "total_mismatch.body": "Las líneas de {movement} no coinciden con su total.",
+            "generic.title": "Necesita tu revisión",
+            "cmd.register": "Registrar {movement}", "cmd.edit": "Cambiar {fields} de {movement}",
+            "cmd.set_type": "Convertir {movement} en {type}", "cmd.delete": "Borrar {movement}",
+            "cmd.restore": "Restaurar {movement}", "cmd.link": "Vincular {from} con {to}",
+            "cmd.unlink": "Quitar un vínculo", "cmd.undo": "Deshacer un cambio anterior",
+            "cmd.revert": "Devolver un registro a una versión anterior",
+            "cmd.other": "Cambio: {command}", "movement.unknown": "un movimiento",
+            "movement": "{type} de {amount} el {date}", "movement.nodate": "{type} de {amount}, sin fecha",
+            "amount.missing": "(falta el importe)", "change.to": "{field} a {value}",
+            "type.expense": "Gasto", "type.income": "Ingreso", "type.transfer": "Transferencia",
+            "type.refund": "Devolución", "type.reimbursement": "Reembolso",
+            "kind.bank": "banco", "kind.card": "tarjeta", "kind.cash": "efectivo", "kind.other": "otra",
+            "transfer.to": "a {account}",
+        },
+    }
+    FIELDS: dict[str, dict[str, str]] = {
+        "en": {"amount_minor": "the amount", "date": "the date", "merchant": "the merchant", "note": "the note",
+               "account_id": "the account", "category_id": "the category"},
+        "es": {"amount_minor": "el importe", "date": "la fecha", "merchant": "el comercio", "note": "la nota",
+               "account_id": "la cuenta", "category_id": "la categoría"},
+    }
+    MONTHS = {
+        "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+        "es": ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"],
+    }
+    SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£", "JPY": "¥"}
+
+    def __init__(self, language: str, currency: str | None, currencies: CurrencyCatalog) -> None:
+        self.language = language if language in self.TEMPLATES else "en"
+        self._currency = currency or ""
+        self._currencies = currencies
+
+    def t(self, key: str, **values: str) -> str:
+        template = self.TEMPLATES[self.language].get(key) or self.TEMPLATES["en"].get(key, key)
+        return template.format(**values)
+
+    def field(self, name: str) -> str:
+        return self.FIELDS[self.language].get(name, name)
+
+    def money(self, minor: int | None) -> str:
+        if minor is None:
+            return self.t("amount.missing")
+        exponent = self._currencies.exponent(self._currency)
+        places = exponent.value if exponent.is_success else 2
+        whole, _, fraction = f"{Decimal(minor).scaleb(-places):.{places}f}".partition(".")
+        sign = "-" if whole.startswith("-") else ""
+        whole = whole.lstrip("-")
+        group, point = (",", ".") if self.language == "en" else (".", ",")
+        grouped = f"{int(whole):,}".replace(",", group)
+        number = sign + grouped + (point + fraction if fraction else "")
+        symbol = self.SYMBOLS.get(self._currency)
+        if symbol is None:
+            return f"{number} {self._currency}".strip()
+        return f"{symbol}{number}" if self.language == "en" else f"{number} {symbol}"
+
+    def date(self, value: dt.date | str | None) -> str:
+        if value is None:
+            return "—"
+        day = value if isinstance(value, dt.date) else dt.date.fromisoformat(value)
+        return f"{day.day} {self.MONTHS[self.language][day.month - 1]} {day.year}"

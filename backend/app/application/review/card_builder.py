@@ -1,0 +1,186 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from app.application.review.card_text import CardText
+from app.domain.models.account import Account
+from app.domain.models.document import Document, Evidence
+from app.domain.models.enums import ReviewKind, ReviewStatus
+from app.domain.models.movement import Movement
+from app.domain.models.review import ReviewItem
+
+
+@dataclass
+class CardContext:
+    """What the builder may look at, read once per request (no I/O in the builder)."""
+
+    text: CardText
+    accounts: dict[str, Account] = field(default_factory=dict)
+    movements: dict[str, Movement] = field(default_factory=dict)
+    evidence: dict[str, list[Evidence]] = field(default_factory=dict)      # by movement id
+    documents: dict[str, Document] = field(default_factory=dict)          # by message id
+    review_items: dict[str, ReviewItem] = field(default_factory=dict)     # targets of resolve_review
+
+
+class CardBuilder:
+    """Review item → card JSON in the api.md §4 shape (FR-REV-3). Text in the owner's language (DL-48).
+
+    Extra fields beyond the contract: `created_at`, `message_id`, `resolution`.
+    """
+
+    _PROPOSALS = (ReviewKind.PROPOSED_CHANGE, ReviewKind.ACCOUNT_PROPOSAL, ReviewKind.CATEGORY_PROPOSAL,
+                  ReviewKind.EQUIVALENCE_PROPOSAL)
+
+    def build(self, item: ReviewItem, ctx: CardContext) -> dict[str, Any]:
+        title, body = self._wording(item, ctx)
+        options = self._options(item, ctx.text)
+        resolution = item.resolution_json or None
+        if resolution and resolution.get("option_id"):
+            chosen = next((o for o in options if o["id"] == resolution["option_id"]), None)
+            resolution = {**resolution, "label": chosen["label"] if chosen else resolution["option_id"]}
+        return {
+            "id": item.id,
+            "type": "proposed_change" if item.kind is ReviewKind.PROPOSED_CHANGE else "review",
+            "kind": item.kind.value,
+            "version": item.card_version,
+            "status": item.status.value,
+            "title": title,
+            "body": body,
+            "evidence": self._evidence(item, ctx),
+            "options": options,
+            "allows_text_reply": item.status is ReviewStatus.OPEN,
+            "batchable": item.batchable,
+            "decided_by": "agent" if item.kind in self._PROPOSALS else None,
+            "warning": None,
+            "created_at": item.created_at,
+            "message_id": item.message_id,
+            "resolution": resolution,
+        }
+
+    # ---- wording -----------------------------------------------------------------
+
+    def _wording(self, item: ReviewItem, ctx: CardContext) -> tuple[str, str]:
+        t = ctx.text
+        op = item.proposed_operation_json or {}
+        subject = item.subject_json
+        if item.kind is ReviewKind.ACCOUNT_PROPOSAL:
+            return (t.t("account.title", name=str(op.get("account_name", ""))),
+                    t.t("account.body", kind=t.t(f"kind.{op.get('kind', 'other')}")))
+        if item.kind is ReviewKind.CATEGORY_PROPOSAL:
+            return t.t("category.title", name=str(op.get("name", ""))), t.t("category.body")
+        if item.kind is ReviewKind.PROPOSED_CHANGE:
+            if op.get("command") == "resolve_review":
+                target = ctx.review_items.get(str(op.get("review_item_id")))
+                if target is not None:
+                    target_title, _ = self._wording(target, ctx)
+                    option = next((o["label"] for o in self._options(target, t) if o["id"] == op.get("option_id")),
+                                  str(op.get("option_id")))
+                    return t.t("resolution.title"), t.t("resolution.body", card=target_title, option=option)
+            lines = self._describe(op, ctx)
+            return t.t("proposed.title"), "\n".join(lines) or t.t("proposed.body.unknown")
+        movement = self._movement_text(ctx.movements.get(str(subject.get("movement_id"))), ctx)
+        if item.kind is ReviewKind.DATE_CHECK:
+            reason = "too_old" if subject.get("reason") == "too_old" else "future"
+            return t.t("date_check.title"), t.t(f"date_check.{reason}", movement=movement)
+        if item.kind is ReviewKind.TOTAL_MISMATCH:
+            return t.t("total_mismatch.title"), t.t("total_mismatch.body", movement=movement)
+        return t.t("generic.title"), ""
+
+    def _describe(self, op: dict[str, Any], ctx: CardContext) -> list[str]:
+        t = ctx.text
+        command = op.get("command")
+        if command == "bulk":
+            return [line for sub in op.get("commands", []) for line in self._describe(sub, ctx)]
+        if command == "register_movements":
+            return [t.t("cmd.register", movement=self._new_movement_text(m, ctx)) for m in op.get("movements", [])]
+        if command == "edit_fields":
+            fields = ", ".join(self._change(name, value, ctx) for name, value in (op.get("changes") or {}).items())
+            return [t.t("cmd.edit", fields=fields, movement=self._known(op.get("record_id"), ctx))]
+        if command == "set_type":
+            return [t.t("cmd.set_type", movement=self._known(op.get("movement_id"), ctx),
+                        type=t.t(f"type.{op.get('type')}").lower())]
+        if command in ("soft_delete", "restore"):
+            key = "cmd.delete" if command == "soft_delete" else "cmd.restore"
+            return [t.t(key, movement=self._known(m, ctx)) for m in op.get("movement_ids", [])]
+        if command == "link":
+            return [t.t("cmd.link", **{"from": self._known(op.get("from_movement_id"), ctx),
+                                        "to": self._known(op.get("to_movement_id"), ctx)})]
+        if command == "unlink":
+            return [t.t("cmd.unlink")]
+        if command == "undo_group":
+            return [t.t("cmd.undo")]
+        if command == "revert_record":
+            return [t.t("cmd.revert")]
+        return [t.t("cmd.other", command=str(command))]
+
+    def _change(self, name: str, value: Any, ctx: CardContext) -> str:
+        """"the amount to €15.00"; fields whose value says little on its own are named only."""
+        t = ctx.text
+        if value is None:
+            return t.field(name)
+        if name in ("amount_minor", "line_total_minor", "unit_price_minor") and isinstance(value, int):
+            shown = t.money(value)
+        elif name == "date":
+            shown = t.date(str(value))
+        elif name == "account_id" and str(value) in ctx.accounts:
+            shown = ctx.accounts[str(value)].name
+        elif name in ("merchant", "note"):
+            shown = f"“{value}”"
+        else:
+            return t.field(name)
+        return t.t("change.to", field=t.field(name), value=shown)
+
+    def _known(self, movement_id: Any, ctx: CardContext) -> str:
+        return self._movement_text(ctx.movements.get(str(movement_id)), ctx)
+
+    def _movement_text(self, movement: Movement | None, ctx: CardContext) -> str:
+        if movement is None:
+            return ctx.text.t("movement.unknown")
+        return self._line(movement.type.value, movement.amount_minor, movement.date, movement.merchant,
+                          movement.note, movement.counter_account_id, ctx)
+
+    def _new_movement_text(self, m: dict[str, Any], ctx: CardContext) -> str:
+        return self._line(str(m.get("type", "expense")), m.get("amount_minor"), m.get("date"), m.get("merchant"),
+                          m.get("note"), m.get("counter_account_id"), ctx)
+
+    def _line(self, type: str, amount: int | None, date: Any, merchant: str | None, note: str | None,
+              counter_id: str | None, ctx: CardContext) -> str:
+        t = ctx.text
+        if date is None:
+            text = t.t("movement.nodate", type=t.t(f"type.{type}"), amount=t.money(amount))
+        else:
+            text = t.t("movement", type=t.t(f"type.{type}"), amount=t.money(amount), date=t.date(date))
+        counter = ctx.accounts.get(counter_id) if counter_id else None
+        if counter is not None:
+            text += " " + t.t("transfer.to", account=counter.name)
+        extra = " · ".join(v for v in (merchant, note) if v)
+        return f"{text} — {extra}" if extra else text
+
+    # ---- options and evidence ----------------------------------------------------
+
+    def _options(self, item: ReviewItem, text: CardText) -> list[dict[str, Any]]:
+        options = []
+        for index, candidate in enumerate(item.candidates_json):
+            key = f"option.{candidate.get('id')}"
+            label = text.t(key) if key in CardText.TEMPLATES["en"] else str(candidate.get("label", ""))
+            options.append({"id": candidate.get("id"), "label": label, "primary": index == 0})
+        return options
+
+    def _evidence(self, item: ReviewItem, ctx: CardContext) -> list[dict[str, Any]]:
+        op = item.proposed_operation_json or {}
+        found: list[dict[str, Any]] = []
+        for movement in op.get("movements", []):                       # a proposed registration
+            for e in movement.get("evidence", []):
+                found.append({"document_id": e.get("document_id"), "page": e.get("page"),
+                              "source_text": e.get("source_text"), "thumbnail": False})
+        for record_id in item.subject_json.get("record_ids", []):     # records the card is about
+            for e in ctx.evidence.get(record_id, []):
+                found.append({"document_id": e.document_id, "page": e.page, "source_text": e.source_text,
+                              "thumbnail": False})
+        if not found and item.message_id in ctx.documents:            # the message that led to it
+            document = ctx.documents[item.message_id]
+            found.append({"document_id": document.id, "page": None, "source_text": document.text,
+                          "thumbnail": False})
+        unique = {(e["document_id"], e["source_text"]): e for e in found}
+        return list(unique.values())
