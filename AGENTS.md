@@ -61,6 +61,8 @@ docker compose logs -f backend                     # backend logs
 docker compose down                                # stop; keeps the data and files volumes
 curl -s localhost:8080/api/health                  # health through the frontend proxy → {"status":"ok"}
 docker compose run --rm backend python -m <module> # backend one-off commands (runs as user app)
+docker compose run --rm backend python -m app.devtools --help   # dev CLI: run, list, history, parity (stop the server first)
+docker compose run --rm backend python -m app.devtools parity   # CSV vs SQLite parity on temporary stores
 
 # Lock files: generated in throwaway containers, nothing installed on the host
 docker run --rm -v "$PWD/backend":/work -w /work ghcr.io/astral-sh/uv:python3.11-bookworm-slim uv lock

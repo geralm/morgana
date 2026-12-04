@@ -27,7 +27,7 @@ class IReadRepository(Protocol[T]):
     async def find(
         self, where: Filter, order_by: list[str] | None = None, limit: int | None = None, offset: int = 0
     ) -> Result[list[T], ErrorDetail]:
-        """`order_by`: field names, `-name` for descending."""
+        """`order_by`: field names, `-name` for descending. Without it, rows come back by id."""
         ...
 
 

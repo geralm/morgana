@@ -146,7 +146,8 @@ class TableRepository(Generic[T]):
         if not loaded.is_success:
             return loaded
         rows = [r for r in loaded.value.rows.values() if self._matcher.matches(r, where)]
-        for key in reversed(order_by or []):
+        # Without an order, rows come back by id, so both stores answer identically (DL-25 parity).
+        for key in reversed(order_by or ["id"]):
             name = key.lstrip("-")
             rows.sort(key=functools.partial(self._sort_key, name), reverse=key.startswith("-"))
         rows = rows[offset: None if limit is None else offset + limit]
