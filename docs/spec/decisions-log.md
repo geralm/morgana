@@ -30,6 +30,9 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-04 | DL-24 | In Epic 1 the operations layer publishes `record_changed` and `review_count_changed` only; `card_outdated` detection arrives with cards in Epic 3. | Epic 1, Epic 3 |
 | 2026-12-04 | DL-25 | Epic 1 design: `IUnitOfWorkFactory` (`begin()`, `read()`) in `ports/persistence.py`; `DomainEvent` in `domain/models/events.py`, built by `application/events.py`, adapter in `adapters/events/in_process/`; SQLite via stdlib `sqlite3` on one dedicated thread; CSV single-worker guard via `flock` on `/app/data/csv/.lock`; audit entries store full before/after snapshots; first-start seeding through `OperationsService` (actor `system`, `InitializeInstanceCommand`); CSV/SQLite parity checked by `python -m app.devtools parity` with `FixedClock` and `SequentialIdGenerator`. | Epic 1, ports.md, architecture.md |
 | 2026-12-04 | DL-26 | Settings gain a `timezone` (IANA name), taken from the browser at setup like the home currency and editable later; `Clock.today()` and business-date rules (VAL-3, "yesterday") use it. Added in Epic 2; until then VAL-3 uses the UTC date. | Epic 2, VAL-3, FR-SET-1 |
+| 2026-12-04 | DL-27 | `TriggerType` gains `system` for writes with no message or document behind them (first-start seeding, dev CLI). | Epic 1, data-schema.md `audit_entry` |
+| 2026-12-04 | DL-28 | On items, and on a movement's merchant and category, an empty status means "not printed or not given"; `pending` keeps its meaning "printed or required but unreadable" (FR-EXT-2, FR-EXT-4). | Epic 1, data-schema.md |
+| 2026-12-04 | DL-29 | `hint.embedding_json` is stored as JSON text, so the record codec can reject floats everywhere else (amounts stay integer minor units). | Epic 1, Epic 6 |
 
 ## Proposed values awaiting the owner's confirmation
 
