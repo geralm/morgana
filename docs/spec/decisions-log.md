@@ -36,6 +36,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-04 | DL-30 | VAL-2 counts every active link to the expense: the sum of linked refunds and reimbursements cannot exceed the expense amount without the owner's confirmation. | Epic 1, Epic 5, VAL-2 |
 | 2026-12-04 | DL-31 | Masking skips an unbroken 13-digit run (EAN-13 product barcode). Grouped 13-digit numbers and 14–19 digit runs are still masked (INV-10). | Epic 1, Epic 4, INV-10 |
 | 2026-12-04 | DL-32 | The project stays a simple tool: choose the smallest design that meets the spec. | all |
+| 2026-12-04 | DL-33 | Simpler Epic 1 design: one table engine (`TableUnitOfWork`, `TableRepository`, rows in memory per unit of work) over two file formats, `CsvTableStore` and `SqliteTableStore`, so CSV and SQLite behave identically by construction. SQL fast paths, if ever needed, go behind `IAnalyticsReader` (ports.md). Operations layer: `OperationsService` (also publishes events), `ModeAuthorizer`, `AuditedWriter` (also builds the FR-EDT-5/6 impact report), `ReviewItemFactory`, `UndoPlanner` (also rebuilds record history), and one handler per command. | Epic 1, architecture.md §3 |
 
 ## Proposed values awaiting the owner's confirmation
 

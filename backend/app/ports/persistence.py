@@ -7,7 +7,7 @@ from typing import Protocol, TypeVar
 from app.domain.models.account import Account
 from app.domain.models.audit import AuditEntry, OperationGroup
 from app.domain.models.category import Category
-from app.domain.models.classification import EquivalenceGroup, Hint
+from app.domain.models.classification import EquivalenceGroup, EquivalenceMember, Hint
 from app.domain.models.conversation import ConversationMessage
 from app.domain.models.document import Document, Evidence, UnprocessedItem
 from app.domain.models.filter import Filter
@@ -79,6 +79,7 @@ class IReadOnlyUnitOfWork(Protocol):
     item_tags: IReadRepository[ItemTag]          # DL-13
     movement_tags: IReadRepository[MovementTag]  # DL-13
     equivalences: IReadRepository[EquivalenceGroup]
+    equivalence_members: IReadRepository[EquivalenceMember]
     hints: IReadRepository[Hint]
     review_items: IReadRepository[ReviewItem]
     unprocessed: IReadRepository[UnprocessedItem]
@@ -110,6 +111,7 @@ class IUnitOfWork(Protocol):
     item_tags: IRepository[ItemTag]          # DL-13
     movement_tags: IRepository[MovementTag]  # DL-13
     equivalences: IRepository[EquivalenceGroup]
+    equivalence_members: IRepository[EquivalenceMember]
     hints: IRepository[Hint]
     review_items: IRepository[ReviewItem]
     unprocessed: IRepository[UnprocessedItem]
