@@ -12,3 +12,7 @@ dependencies = [
 [tool.uv]
 # The app is run from source (`app` package under /app); it is not built or installed.
 package = false
+# fastapi 0.165.1 calls opentelemetry-api's get_logger() with a signature that
+# 1.46.0 no longer accepts (every request fails with 500). Not a new dependency:
+# fastapi already requires opentelemetry-api>=1.44. Revisit when fastapi is upgraded.
+constraint-dependencies = ["opentelemetry-api<1.46"]
