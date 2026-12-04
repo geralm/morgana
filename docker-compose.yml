@@ -9,6 +9,12 @@ services:
     restart: unless-stopped
     expose:
       - "8000"
+    environment:
+      # Bootstrap config (architecture.md §4). Not secret.
+      APP_DATA_DIR: /app/data
+      APP_FILES_DIR: /app/files
+      APP_PERSISTENCE: csv        # csv | sqlite; moves to instance settings in Epic 2 (DL-12)
+      APP_LOG_LEVEL: INFO
     volumes:
       - data:/app/data
       - files:/app/files
