@@ -9,7 +9,9 @@ from app.application.operations.commands.catalog import (
     CreateAccountCommand,
     CreateCategoryCommand,
     InitializeInstanceCommand,
+    RenameCategoryCommand,
     SeedCatalogCommand,
+    SetCategoryActiveCommand,
     UpdateSettingsCommand,
 )
 from app.application.operations.handler_context import HandlerContext
@@ -17,6 +19,7 @@ from app.domain.models.account import Account
 from app.domain.models.category import Category
 from app.domain.models.enums import (
     AccountCreatedBy,
+    AuditAction,
     AccountKind,
     CategoryKind,
     CategoryOrigin,
@@ -99,6 +102,64 @@ class CreateCategoryHandler:
                             origin=CategoryOrigin.USER, created_at=now, updated_at=now)
         added = await hc.writer.add("categories", category)
         return added if not added.is_success else Result.ok(None)
+
+
+class RenameCategoryHandler:
+    """FR-CLS-1: a new name, unique among the active entries of the same kind under the same parent."""
+
+    def __init__(self, normalizer: TextNormalizer) -> None:
+        self._normalizer = normalizer
+
+    async def handle(self, command: RenameCategoryCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        name = command.new_name.strip()
+        if not name:
+            return _Names.invalid("A category needs a name.")
+        current = await hc.require("categories", command.category_id)
+        if not current.is_success:
+            return current
+        category = current.value
+        if category.name == name:
+            return Result.ok(None)
+        categories = await hc.categories()
+        if not categories.is_success:
+            return categories
+        wanted = self._normalizer.normalize(name)
+        if any(c.id != category.id and self._normalizer.normalize(c.name) == wanted and c.parent_id == category.parent_id
+               and c.kind is category.kind and c.lifecycle is Lifecycle.ACTIVE for c in categories.value.values()):
+            return _Names.taken("A category with this name exists here.")
+        saved = await hc.writer.update("categories", category, dataclasses.replace(category, name=name))
+        return saved if not saved.is_success else Result.ok(None)
+
+
+class SetCategoryActiveHandler:
+    """FR-CLS-1, DL-79: deactivate (with its subcategories) or reactivate one entry. A subcategory comes back
+    only under an active parent (VAL-5). Records are never touched."""
+
+    async def handle(self, command: SetCategoryActiveCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        current = await hc.require("categories", command.category_id)
+        if not current.is_success:
+            return current
+        categories = await hc.categories()
+        if not categories.is_success:
+            return categories
+        category = current.value
+        if command.active:
+            parent = categories.value.get(category.parent_id) if category.parent_id else None
+            if parent is not None and parent.lifecycle is not Lifecycle.ACTIVE:
+                return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
+                    "VAL-5", "Reactivate the parent category first.", {"rule": "VAL-5", "parent_id": parent.id}))
+            targets = [category]
+            lifecycle, action = Lifecycle.ACTIVE, AuditAction.RESTORE
+        else:
+            targets = [category] + [c for c in categories.value.values() if c.parent_id == category.id]
+            lifecycle, action = Lifecycle.DELETED, AuditAction.SOFT_DELETE
+        for target in targets:
+            if target.lifecycle is lifecycle:
+                continue
+            saved = await hc.writer.set_lifecycle("categories", target, lifecycle, action)
+            if not saved.is_success:
+                return saved
+        return Result.ok(None)
 
 
 class UpdateSettingsHandler:

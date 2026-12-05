@@ -57,3 +57,22 @@ class SeedCatalogCommand:
     does nothing when any standard category exists, even an inactive or renamed one."""
 
     name: ClassVar[str] = "seed_catalog"
+
+
+@dataclass(frozen=True, kw_only=True)
+class RenameCategoryCommand:
+    """Renames a category or tag (FR-CLS-1). Records keep pointing at it by id, so they show the new name."""
+
+    name: ClassVar[str] = "rename_category"
+    category_id: str
+    new_name: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class SetCategoryActiveCommand:
+    """Deactivates (soft delete) or reactivates a category or tag (FR-CLS-1, DL-79). Records keep it;
+    an inactive one cannot be assigned (INV-7). Deactivating a category deactivates its subcategories."""
+
+    name: ClassVar[str] = "set_category_active"
+    category_id: str
+    active: bool

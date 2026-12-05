@@ -59,6 +59,8 @@ from app.shared.money_parser import MoneyParser
 from app.api.controllers.events_controller import EventsController
 from app.api.controllers.health_controller import HealthController
 from app.api.controllers.settings_controller import SettingsController
+from app.api.controllers.catalog_controller import CatalogController
+from app.application.catalog.catalog_service import CatalogService
 from app.api.controllers.setup_controller import SetupController
 from app.api.request_error_handler import RequestErrorHandler
 from app.api.route_error_handler import RouteErrorHandler
@@ -73,6 +75,8 @@ from app.application.operations.commands.catalog import (
     CreateCategoryCommand,
     InitializeInstanceCommand,
     SeedCatalogCommand,
+    RenameCategoryCommand,
+    SetCategoryActiveCommand,
     UpdateSettingsCommand,
 )
 from app.application.operations.commands.catalog_handlers import (
@@ -80,6 +84,8 @@ from app.application.operations.commands.catalog_handlers import (
     CreateCategoryHandler,
     InitializeInstanceHandler,
     SeedCatalogHandler,
+    RenameCategoryHandler,
+    SetCategoryActiveHandler,
     UpdateSettingsHandler,
 )
 from app.application.matching.registration_matcher import RegistrationMatcher
@@ -227,6 +233,8 @@ class Container:
             (UpdateSettingsCommand, UpdateSettingsHandler(CurrencyCatalog(), TimezoneCatalog())),
             (InitializeInstanceCommand, InitializeInstanceHandler()),
             (SeedCatalogCommand, SeedCatalogHandler(StandardCatalog())),
+            (RenameCategoryCommand, RenameCategoryHandler(self.text_normalizer)),
+            (SetCategoryActiveCommand, SetCategoryActiveHandler()),
             (UndoGroupCommand, UndoGroupHandler(UndoPlanner(self.codec))),
             (RevertRecordCommand, RevertRecordHandler(UndoPlanner(self.codec))),
             (RecordDocumentCommand, RecordDocumentHandler(self.text_normalizer)),
@@ -275,6 +283,8 @@ class Container:
             CardNumberMasker(), currencies, self.event_bus, self.clock)
         self.events_controller = EventsController(self.event_log, self.auth, self.session_cookie)
         self.settings = SettingsService(self.unit_of_work_factory, self.operations, self.capabilities, self.clock)
+        self.catalog_controller = CatalogController(CatalogService(self.unit_of_work_factory, self.operations),
+                                                    self.result_http_mapper)
         self.settings_controller = SettingsController(self.settings, UsageReport(self.unit_of_work_factory),
                                                       self.clock, self.result_http_mapper)
         self.money = MoneyParser(CurrencyCatalog())
@@ -363,6 +373,7 @@ def create_app() -> FastAPI:
     app.include_router(container.setup_controller.router)
     app.include_router(container.auth_controller.router)
     app.include_router(container.settings_controller.router)
+    app.include_router(container.catalog_controller.router)
     app.include_router(container.events_controller.router)
     app.include_router(container.messages_controller.router)
     app.include_router(container.review_controller.router)
