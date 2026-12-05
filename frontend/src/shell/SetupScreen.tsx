@@ -34,6 +34,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
       persistence,
       home_currency: currency.trim().toUpperCase(),
       timezone: timezone.trim() || null,
+      language: navigator.language || "en",
     });
     setBusy(false);
     if (result.ok) {

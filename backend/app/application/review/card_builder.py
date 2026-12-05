@@ -49,7 +49,8 @@ class CardBuilder:
             "body": body,
             "evidence": self._evidence(item, ctx),
             "options": options,
-            "allows_text_reply": item.status is ReviewStatus.OPEN,
+            # A confirmation card (DL-51) is answered with a tap; words would only confirm a confirmation.
+            "allows_text_reply": item.status is ReviewStatus.OPEN and not self._is_confirmation(item),
             "batchable": item.batchable,
             "decided_by": "agent" if item.kind in self._PROPOSALS else None,
             "warning": None,
@@ -57,6 +58,10 @@ class CardBuilder:
             "message_id": item.message_id,
             "resolution": resolution,
         }
+
+    @staticmethod
+    def _is_confirmation(item: ReviewItem) -> bool:
+        return (item.proposed_operation_json or {}).get("command") == "resolve_review"
 
     # ---- wording -----------------------------------------------------------------
 

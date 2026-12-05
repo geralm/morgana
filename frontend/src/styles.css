@@ -102,3 +102,20 @@ label.inline input { width: auto; }
 .list li.row { flex-direction: row; }
 table.usage { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; border-bottom: 1px solid var(--border); }
+
+.entry { display: flex; flex-direction: column; gap: 0.5rem; }
+.entry.user { align-items: flex-end; }
+.entry.assistant { align-items: flex-start; }
+.review-card {
+  width: min(100%, 30rem); border: 1px solid var(--border); border-left: 4px solid var(--badge);
+  border-radius: 0.75rem; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; background: var(--bg);
+}
+.review-card.closed { border-left-color: var(--border); opacity: 0.8; }
+.review-card h3 { margin: 0; font-size: 1rem; }
+.review-card p { margin: 0; }
+.card-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.card-state { font-size: 0.9rem; }
+.evidence summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; min-height: 44px; display: flex; align-items: center; }
+.evidence blockquote { margin: 0.25rem 0; padding-left: 0.75rem; border-left: 2px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; }
+.composer-wrap { display: flex; flex-direction: column; gap: 0.25rem; }
+.answering { font-size: 0.9rem; color: var(--muted); }

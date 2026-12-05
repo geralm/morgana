@@ -2,17 +2,21 @@ import { useCallback, useEffect, useState } from "react";
 import { useServices } from "../shell/AppServices";
 import { ErrorText } from "../shell/ErrorText";
 import { useI18n } from "../shared/i18n/I18n";
-import type { ApiError, ChatMessage, MessageDoneEvent, Mode, ReviewCountEvent, TokenEvent } from "../types/api";
+import { CardTracker } from "../cards/CardTracker";
+import type {
+  ApiError, CardEvent, ChatMessage, MessageDoneEvent, Mode, ReviewCard, ReviewCountEvent, TokenEvent,
+} from "../types/api";
 import { Composer } from "./Composer";
 import { MessageList, type PendingReply } from "./MessageList";
 import { ModeSwitcher } from "./ModeSwitcher";
 
 const PAGE = 50;
 
-/** The main screen (frontend.md §3): history, streaming replies, mode switcher, review-count badge.
+/** The main screen (frontend.md §3): history with cards, streaming replies, mode switcher, review-count badge.
  *
  * A sent message shows at once; the reply streams from `token` events. On `message_done` the
- * history is reloaded, so what is shown is what was stored (masked, INV-10).
+ * history is reloaded, so what is shown is what was stored (masked, INV-10). Cards follow
+ * `card_created` / `card_updated` events (FR-DSH-5). Opening the chat asks for the review reminder (DL-50).
  */
 export function ChatScreen({ initialMode, onLogout, onSettings }: {
   initialMode: Mode;
@@ -28,17 +32,22 @@ export function ChatScreen({ initialMode, onLogout, onSettings }: {
   const [modeBusy, setModeBusy] = useState(false);
   const [reviews, setReviews] = useState(0);
   const [error, setError] = useState<ApiError | null>(null);
+  const [cards, setCards] = useState(new CardTracker());
+  const [answering, setAnswering] = useState<ReviewCard | null>(null);
+  const onCard = useCallback((card: ReviewCard) => setCards((tracker) => tracker.with(card)), []);
 
   const reload = useCallback(async () => {
     const page = await services.messages.page(PAGE);
     if (page.ok) {
       setMessages([...page.data.messages].reverse());
+      setCards((tracker) => tracker.withHistory(page.data.messages.flatMap((m) => m.cards)));
     }
   }, [services]);
 
   useEffect(() => {
     void reload();
-    void services.review.openProposals().then((result) => result.ok && setReviews(result.data.proposals.length));
+    void services.review.list().then((result) => result.ok && setReviews(result.data.cards.length));
+    void services.review.remind().then((result) => result.ok && result.data.message && void reload());
     const offToken = services.events.on("token", (data) => {
       const { message_id, delta } = data as TokenEvent;
       setStreams((current) => ({ ...current, [message_id]: (current[message_id] ?? "") + delta }));
@@ -53,20 +62,23 @@ export function ChatScreen({ initialMode, onLogout, onSettings }: {
     const offReviews = services.events.on("review_count_changed", (data) => {
       setReviews((data as ReviewCountEvent).open);
     });
+    const offCard = services.events.on("card_updated", (data) => onCard((data as CardEvent).card));
     return () => {
       offToken();
       offDone();
       offReviews();
+      offCard();
     };
-  }, [services, reload]);
+  }, [services, reload, onCard]);
 
   async function send(text: string): Promise<boolean> {
     setError(null);
-    const result = await services.messages.send(text);
+    const result = await services.messages.send(text, answering?.id);
     if (!result.ok) {
       setError(result.error);
       return false;
     }
+    setAnswering(null);
     const sent: ChatMessage = {
       id: result.data.message_id, role: "user", content: text, document_ids: [], cards: [],
       created_at: new Date().toISOString(),
@@ -115,11 +127,11 @@ export function ChatScreen({ initialMode, onLogout, onSettings }: {
         </div>
       </header>
       <section className="chat-body">
-        <MessageList messages={messages} pending={pending} />
+        <MessageList messages={messages} pending={pending} cards={cards} onCard={onCard} onAnswer={setAnswering} />
       </section>
       <footer className="chat-footer">
         <ErrorText error={error} />
-        <Composer onSend={send} />
+        <Composer onSend={send} answering={answering} onCancelAnswer={() => setAnswering(null)} />
       </footer>
     </div>
   );

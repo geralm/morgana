@@ -24,6 +24,7 @@ export interface OwnerSetupBody {
   persistence: Persistence;
   home_currency: string;
   timezone: string | null;
+  language: string;   // browser language tag; the server keeps en or es (DL-48)
 }
 
 export interface CapabilityBody {
@@ -57,6 +58,7 @@ export interface SettingsView {
   accounts: AccountOption[];
   home_currency: string | null;
   timezone: string | null;
+  language: CardLanguage;
   ocr_languages: string;
   persistence: Persistence;
   storage: string;
@@ -70,7 +72,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   document_ids: string[];
-  cards: unknown[];   // review cards (Epic 3 step 8 types them)
+  cards: ReviewCard[];
   created_at: string;
 }
 
@@ -86,6 +88,14 @@ export interface TokenEvent {
 }
 export interface MessageDoneEvent {
   message_id: string;
+  cards: ReviewCard[];
+}
+export interface CardEvent {
+  card: ReviewCard;
+}
+export interface CardOutdatedEvent {
+  card_id: string;
+  current_version: number;
 }
 export interface ReviewCountEvent {
   open: number;
@@ -101,7 +111,35 @@ export interface SettingsChange {
   home_currency?: string;
   confirm_currency_change?: boolean;
   timezone?: string;
+  language?: CardLanguage;
   debug_tracing?: boolean;
+}
+
+export type CardLanguage = "en" | "es";
+export type CardSource = "chat" | "dashboard";
+
+/** A review card (api.md §4). Text arrives in the owner's card language (DL-48). */
+export interface ReviewCard {
+  id: string;
+  type: "proposed_change" | "review";
+  kind: string;
+  version: number;
+  status: "open" | "resolved" | "dismissed";
+  title: string;
+  body: string;
+  evidence: { document_id: string; page: number | null; source_text: string | null; thumbnail: boolean }[];
+  options: { id: string; label: string; primary: boolean }[];
+  allows_text_reply: boolean;
+  batchable: boolean;
+  decided_by: "agent" | null;
+  warning: string | null;
+  created_at: string;
+  message_id: string | null;
+  resolution: { option_id?: string; decision: string; label?: string } | null;
+}
+
+export interface ReviewDecision {
+  cards: ReviewCard[];
 }
 
 export interface SessionView {

@@ -1,17 +1,20 @@
 import { useState, type FormEvent } from "react";
 import { useI18n } from "../../shared/i18n/I18n";
-import type { ApiError, SettingsChange, SettingsView } from "../../types/api";
+import type { ApiError, CardLanguage, SettingsChange, SettingsView } from "../../types/api";
+
+const LANGUAGES: CardLanguage[] = ["en", "es"];
 import { Field } from "../Field";
 import { useServices } from "../AppServices";
 import { ErrorText } from "../ErrorText";
 
-/** Default account, home currency (FR-SET-3 warning), time zone (FR-SET-2). The mode is in the chat header. */
+/** Default account, home currency (FR-SET-3 warning), time zone, card language (FR-SET-2, DL-48). The mode is in the chat header. */
 export function GeneralSection({ settings, onChanged }: { settings: SettingsView; onChanged: (s: SettingsView) => void }) {
   const i18n = useI18n();
   const services = useServices();
   const [account, setAccount] = useState(settings.default_account_id ?? "");
   const [currency, setCurrency] = useState(settings.home_currency ?? "");
   const [timezone, setTimezone] = useState(settings.timezone ?? "");
+  const [language, setLanguage] = useState<CardLanguage>(settings.language);
   const [error, setError] = useState<ApiError | null>(null);
   const [confirm, setConfirm] = useState<ApiError | null>(null);
   const [saved, setSaved] = useState(false);
@@ -21,6 +24,7 @@ export function GeneralSection({ settings, onChanged }: { settings: SettingsView
     if (account && account !== settings.default_account_id) change.default_account_id = account;
     if (currency && currency !== settings.home_currency) change.home_currency = currency.toUpperCase();
     if (timezone && timezone !== settings.timezone) change.timezone = timezone;
+    if (language !== settings.language) change.language = language;
     if (confirmCurrency) change.confirm_currency_change = true;
     setError(null);
     setSaved(false);
@@ -57,6 +61,13 @@ export function GeneralSection({ settings, onChanged }: { settings: SettingsView
         </Field>
         <Field label={i18n.t("setup.timezone")}>
           <input value={timezone} onChange={(e) => setTimezone(e.target.value)} />
+        </Field>
+        <Field label={i18n.t("settings.language")} hint={i18n.t("settings.languageHint")}>
+          <select value={language} onChange={(e) => setLanguage(e.target.value as CardLanguage)}>
+            {LANGUAGES.map((code) => (
+              <option key={code} value={code}>{i18n.t(`language.${code}`)}</option>
+            ))}
+          </select>
         </Field>
         <p className="muted">{i18n.t("settings.storage", { persistence: settings.persistence === "csv" ? "CSV" : "SQLite" })}</p>
         {confirm && (

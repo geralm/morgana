@@ -1,13 +1,16 @@
 import type { AcceptedMessage, ApiResult, ChatMessage } from "../types/api";
 import type { ApiClient } from "./ApiClient";
 
-/** `/api/messages` (api.md): text only in Epic 2. */
+/** `/api/messages` (api.md): text, optionally answering an open card in words (FR-REV-4). */
 export class MessagesApi {
   constructor(private readonly client: ApiClient) {}
 
-  send(text: string): Promise<ApiResult<AcceptedMessage>> {
+  send(text: string, reviewItemId?: string): Promise<ApiResult<AcceptedMessage>> {
     const form = new FormData();
     form.append("text", text);
+    if (reviewItemId !== undefined) {
+      form.append("review_item_id", reviewItemId);
+    }
     return this.client.postForm("/messages", form);
   }
 
