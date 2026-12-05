@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import logging
 from dataclasses import dataclass, field
@@ -61,6 +62,27 @@ class IngestionOutcome:
     planned_commands: list[Any] = field(default_factory=list)
 
 
+class EvidencePages:
+    """The page of each evidence line of a PDF (NFR-12, DL-60): where its printed text appears in the parsed
+    document. The model gives one page per receipt; an invoice whose lines run over several pages needs the
+    page of each line, so evidence opens the original at the right page. Not found → the receipt's page."""
+
+    def locate(self, checked: CheckedExtraction, parsed: ParsedDocument) -> CheckedExtraction:
+        if checked.movement is None:
+            return checked
+        pages = [(a.page, self._norm(a.text)) for a in parsed.artifacts if a.page is not None]
+        evidence = []
+        for row in checked.movement.evidence:
+            wanted = self._norm(row.source_text or "")
+            page = next((number for number, text in pages if wanted and wanted in text), row.page)
+            evidence.append(dataclasses.replace(row, page=page))
+        return dataclasses.replace(checked, movement=dataclasses.replace(checked.movement, evidence=evidence))
+
+    @staticmethod
+    def _norm(text: str) -> str:
+        return " ".join(text.replace("|", " ").split()).casefold()
+
+
 class _State(TypedDict, total=False):
     file: IncomingFile
     message_id: str
@@ -107,6 +129,7 @@ class IngestionGraph:
         self._events = events
         self._clock = clock
         self._instructions = self.PROMPT.read_text(encoding="utf-8")
+        self._pages = EvidencePages()
         self._graph = self._build()
 
     async def run(self, file: IncomingFile, message_id: str) -> IngestionOutcome:
@@ -233,7 +256,11 @@ class IngestionGraph:
         results = batch.results
         if state["kind"] is DocumentKind.PHOTO:      # a photo has no pages, whatever the model said
             results = [r.model_copy(update={"page": None}) for r in results]
-        return {"checked": [self._checker.check(result, ctx) for result in results]}
+        checked = [self._checker.check(result, ctx) for result in results]
+        parsed = state.get("parsed")
+        if parsed is not None:
+            checked = [self._pages.locate(c, parsed) for c in checked]
+        return {"checked": checked}
 
     async def _split_failed(self, state: _State) -> dict[str, Any]:
         """Failed pages → unprocessed (FR-ERR-1). Statements and non-financial documents register nothing (DL-58)."""

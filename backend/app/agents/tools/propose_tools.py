@@ -13,6 +13,9 @@ from app.domain.models.enums import AccountKind
 class ProposeAccountArgs(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     kind: AccountKind = Field(description="bank, card, cash or other")
+    identifier: str | None = Field(default=None, pattern=r"^\d{4}$",
+                                   description="Only the last 4 digits of the card or account number, if the "
+                                               "owner gives them. Receipts printing them then use this account.")
 
 
 class ProposeTools:
@@ -23,9 +26,10 @@ class ProposeTools:
         self._results = results
 
     def tools(self, turn: TurnContext) -> list[BaseTool]:
-        async def propose_account(name: str, kind: AccountKind) -> str:
+        async def propose_account(name: str, kind: AccountKind, identifier: str | None = None) -> str:
+            # INV-10: the schema accepts the last 4 digits only, never a full number.
             return self._results.operation(await self._operations.execute(
-                CreateAccountCommand(account_name=name, kind=kind), turn.operation_context()))
+                CreateAccountCommand(account_name=name, kind=kind, identifier=identifier), turn.operation_context()))
 
         return [StructuredTool.from_function(
             coroutine=propose_account, name="propose_account", args_schema=ProposeAccountArgs,
