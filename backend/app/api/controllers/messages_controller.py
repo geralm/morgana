@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from app.agents.assistant.chat_turn_runner import ChatTurnRunner
 from app.api.result_http_mapper import ResultHttpMapper
 from app.application.conversation.message_service import MessageService
+from app.application.ingestion.document_files import DocumentFiles
 from app.application.ingestion.incoming_file import UploadPolicy
 from app.application.review.review_queries import ReviewQueries
 from app.shared.result import Result
@@ -20,7 +21,8 @@ class MessagesController:
     Files (photos, PDFs) are stored and read before the reply (Epic 4)."""
 
     def __init__(self, messages: MessageService, turns: ChatTurnRunner, cards: ReviewQueries,
-                 mapper: ResultHttpMapper) -> None:
+                 files: DocumentFiles, mapper: ResultHttpMapper) -> None:
+        self._files = files
         self._messages = messages
         self._cards = cards
         self._turns = turns
@@ -44,8 +46,8 @@ class MessagesController:
         if not accepted.is_success:
             return self._mapper.to_response(accepted)
         self._turns.start(accepted.value)
-        return JSONResponse({"message_id": accepted.value.message_id, "reply_id": accepted.value.reply_id},
-                            status_code=202)
+        return JSONResponse({"message_id": accepted.value.message_id, "reply_id": accepted.value.reply_id,
+                             "document_ids": [f.document_id for f in accepted.value.files]}, status_code=202)
 
     async def list(self, before: dt.datetime | None = Query(default=None),
                    limit: int = Query(default=30, ge=1, le=100)) -> JSONResponse:
@@ -57,7 +59,13 @@ class MessagesController:
         if not rendered.is_success:
             return self._mapper.to_response(rendered)
         by_id = {card["id"]: card for card in rendered.value}
+        attached = await self._files.attached([d for m in page.value for d in m.document_ids_json])
+        if not attached.is_success:
+            return self._mapper.to_response(attached)
+        files = {k: {"id": f.id, "filename": f.filename, "mime_type": f.mime_type, "kind": f.kind}
+                 for k, f in attached.value.items()}
         return self._mapper.to_response(Result.ok({"messages": [
             {"id": m.id, "role": m.role.value, "content": m.content, "document_ids": m.document_ids_json,
+             "files": [files[d] for d in m.document_ids_json if d in files],
              "cards": [by_id[i] for i in m.cards_json if i in by_id], "created_at": m.created_at}
             for m in page.value]}))

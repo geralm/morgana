@@ -4,7 +4,8 @@ import { ErrorText } from "../shell/ErrorText";
 import { useI18n } from "../shared/i18n/I18n";
 import { CardTracker } from "../cards/CardTracker";
 import type {
-  ApiError, CardEvent, ChatMessage, MessageDoneEvent, Mode, ReviewCard, ReviewCountEvent, TokenEvent,
+  ApiError, CardEvent, ChatMessage, MessageDoneEvent, Mode, ProgressEvent, ProgressStage, ReviewCard,
+  ReviewCountEvent, TokenEvent,
 } from "../types/api";
 import { Composer } from "./Composer";
 import { MessageList, type PendingReply } from "./MessageList";
@@ -35,6 +36,7 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
   const [error, setError] = useState<ApiError | null>(null);
   const [cards, setCards] = useState(new CardTracker());
   const [answering, setAnswering] = useState<ReviewCard | null>(null);
+  const [progress, setProgress] = useState<Record<string, ProgressStage>>({});
   const lastMessage = useRef<string | null>(null);
   lastMessage.current = messages.length > 0 ? messages[messages.length - 1]!.id : null;
   const onCard = useCallback((card: ReviewCard) => setCards((tracker) => tracker.with(card, lastMessage.current)), []);
@@ -69,7 +71,12 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
       setReviews((data as ReviewCountEvent).open);
     });
     const offCard = services.events.on("card_updated", (data) => onCard((data as CardEvent).card));
+    const offProgress = services.events.on("progress", (data) => {
+      const { document_id, stage } = data as ProgressEvent;
+      setProgress((current) => ({ ...current, [document_id]: stage }));
+    });
     return () => {
+      offProgress();
       offToken();
       offDone();
       offReviews();
@@ -77,16 +84,20 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
     };
   }, [services, reload, onCard]);
 
-  async function send(text: string): Promise<boolean> {
+  async function send(text: string, files: File[]): Promise<boolean> {
     setError(null);
-    const result = await services.messages.send(text, answering?.id);
+    const result = await services.messages.send(text, files, answering?.id);
     if (!result.ok) {
       setError(result.error);
       return false;
     }
     setAnswering(null);
     const sent: ChatMessage = {
-      id: result.data.message_id, role: "user", content: text, document_ids: [], cards: [],
+      id: result.data.message_id, role: "user", content: text, document_ids: result.data.document_ids, cards: [],
+      files: result.data.document_ids.map((id, i) => ({
+        id, filename: files[i]?.name ?? "", mime_type: files[i]?.type ?? "",
+        kind: files[i]?.type === "application/pdf" ? "pdf" : "photo",
+      })),
       created_at: new Date().toISOString(),
     };
     setMessages((current) => [...current, sent]);
@@ -133,7 +144,8 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
         </div>
       </header>
       <section className="chat-body">
-        <MessageList messages={messages} pending={pending} cards={cards} onCard={onCard} onAnswer={setAnswering} />
+        <MessageList messages={messages} pending={pending} cards={cards} progress={progress} onCard={onCard}
+          onAnswer={setAnswering} />
       </section>
       <footer className="chat-footer">
         <ErrorText error={error} />

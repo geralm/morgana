@@ -34,7 +34,8 @@ export function SettingsScreen({ onBack, onLoggedOut }: { onBack: () => void; on
       ) : (
         <>
           <GeneralSection settings={settings} onChanged={setSettings} />
-          <ProviderSection settings={settings} onChanged={() => void load()} />
+          <ProviderSection settings={settings} capability="agent" onChanged={() => void load()} />
+          <ProviderSection settings={settings} capability="vision" onChanged={() => void load()} />
           <UsageSection settings={settings} />
           <SessionsSection settings={settings} onLoggedOut={onLoggedOut} />
           <DebugSection settings={settings} onChanged={setSettings} />

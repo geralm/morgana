@@ -72,13 +72,31 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   document_ids: string[];
+  files: AttachedFile[];
   cards: ReviewCard[];
   created_at: string;
+}
+
+/** A photo or PDF sent with a message; its original is at `/api/documents/{id}/file`. */
+export interface AttachedFile {
+  id: string;
+  filename: string;
+  mime_type: string;
+  kind: "photo" | "pdf";
 }
 
 export interface AcceptedMessage {
   message_id: string;
   reply_id: string;
+  document_ids: string[]; // the files, in the order they were sent
+}
+
+/** `progress` (api.md §3, NFR-10): one file's stage while it is read. */
+export type ProgressStage = "storing" | "reading" | "extracting" | "matching" | "classifying" | "done";
+export interface ProgressEvent {
+  document_id: string;
+  stage: ProgressStage;
+  detail: string | null;
 }
 
 /** SSE event payloads (api.md §3) used in this epic. */

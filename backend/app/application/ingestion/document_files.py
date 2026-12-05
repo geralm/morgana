@@ -14,12 +14,33 @@ class DocumentFile:
     filename: str
 
 
+@dataclass(frozen=True)
+class AttachedFile:
+    id: str
+    filename: str
+    mime_type: str
+    kind: str
+
+
 class DocumentFiles:
     """The original file of a document, as received (FR-CAP-3, NFR-12: evidence opens the photo or PDF)."""
 
     def __init__(self, units: IUnitOfWorkFactory, storage: IStorageProvider) -> None:
         self._units = units
         self._storage = storage
+
+    async def attached(self, document_ids: list[str]) -> Result[dict[str, AttachedFile], ErrorDetail]:
+        """The files among these documents (text messages have none), for the chat's attachments."""
+        found: dict[str, AttachedFile] = {}
+        async with self._units.read() as uow:
+            for document_id in dict.fromkeys(document_ids):
+                document = await uow.documents.get(document_id)
+                if not document.is_success:
+                    return document
+                d = document.value
+                if d is not None and d.storage_key:
+                    found[d.id] = AttachedFile(d.id, d.filename or d.id, d.mime_type or "", d.kind.value)
+        return Result.ok(found)
 
     async def original(self, document_id: str) -> Result[DocumentFile, ErrorDetail]:
         async with self._units.read() as uow:

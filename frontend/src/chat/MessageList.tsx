@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef } from "react";
 import { Card } from "../cards/Card";
 import type { CardTracker } from "../cards/CardTracker";
 import { useI18n } from "../shared/i18n/I18n";
-import type { ChatMessage, ReviewCard } from "../types/api";
+import type { AttachedFile, ChatMessage, ProgressStage, ReviewCard } from "../types/api";
 
 export interface PendingReply {
   id: string;
@@ -12,10 +12,11 @@ export interface PendingReply {
 /** Chat history, oldest first, each reply with its cards; a newer version of a card shown above comes
  * after the message that was last when it arrived ("Updated below"); replies still streaming at the
  * end (AD-15, frontend.md §5). */
-export function MessageList({ messages, pending, cards, onCard, onAnswer }: {
+export function MessageList({ messages, pending, cards, progress, onCard, onAnswer }: {
   messages: ChatMessage[];
   pending: PendingReply[];
   cards: CardTracker;
+  progress: Record<string, ProgressStage>;
   onCard: (card: ReviewCard) => void;
   onAnswer: (card: ReviewCard) => void;
 }) {
@@ -24,7 +25,7 @@ export function MessageList({ messages, pending, cards, onCard, onAnswer }: {
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [messages, pending, cards]);
+  }, [messages, pending, cards, progress]);
 
   if (messages.length === 0 && pending.length === 0) {
     return <p className="muted empty">{i18n.t("chat.empty")}</p>;
@@ -34,7 +35,14 @@ export function MessageList({ messages, pending, cards, onCard, onAnswer }: {
       {messages.map((message) => (
         <Fragment key={message.id}>
           <li className={`entry ${message.role}`}>
-            <div className={`bubble ${message.role}`}>{message.content}</div>
+            {message.files.length > 0 && (
+              <ul className="attachments">
+                {message.files.map((file) => (
+                  <Attachment key={file.id} file={file} stage={progress[file.id]} />
+                ))}
+              </ul>
+            )}
+            {message.content && <div className={`bubble ${message.role}`}>{message.content}</div>}
             {message.cards.map((card) => (
               <Card key={card.id} card={cards.first(card)} source="chat" outdated={cards.isOutdated(card)}
                 onChanged={onCard} onAnswer={onAnswer} />
@@ -54,5 +62,22 @@ export function MessageList({ messages, pending, cards, onCard, onAnswer }: {
       ))}
       <div ref={end} />
     </ol>
+  );
+}
+
+/** A photo or PDF the owner sent (FR-CAP-3): it opens the original; while it is read, its stage (NFR-10). */
+function Attachment({ file, stage }: { file: AttachedFile; stage: ProgressStage | undefined }) {
+  const i18n = useI18n();
+  const url = `/api/documents/${encodeURIComponent(file.id)}/file`;
+  return (
+    <li className="attachment">
+      <a href={url} target="_blank" rel="noopener noreferrer" aria-label={i18n.t("chat.files.open", { name: file.filename })}>
+        {file.kind === "photo"
+          // keyed by stage: a photo shown before it was stored loads again once it is
+          ? <img key={stage ?? "stored"} src={url} alt={file.filename} className="thumb" loading="lazy" />
+          : <span className="file-chip">📄 {file.filename}</span>}
+      </a>
+      {stage && stage !== "done" && <span className="muted stage">{i18n.t(`chat.stage.${stage}`)}</span>}
+    </li>
   );
 }
