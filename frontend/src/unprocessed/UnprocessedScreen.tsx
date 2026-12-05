@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useServices } from "../shell/AppServices";
 import { ErrorText } from "../shell/ErrorText";
 import { useI18n } from "../shared/i18n/I18n";
+import { DateFormatter } from "../shared/DateFormatter";
 import type { ApiError, UnprocessedItem } from "../types/api";
 
 /** The unprocessed list (FR-ERR-2, DL-95): each input or page that could not be processed, with its reason, and
@@ -10,6 +11,7 @@ import type { ApiError, UnprocessedItem } from "../types/api";
 export function UnprocessedScreen({ onBack }: { onBack: () => void }) {
   const i18n = useI18n();
   const services = useServices();
+  const dates = useMemo(() => new DateFormatter(i18n.language, null), [i18n]);
   const [items, setItems] = useState<UnprocessedItem[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -61,7 +63,7 @@ export function UnprocessedScreen({ onBack }: { onBack: () => void }) {
                     {" · "}{item.part === "whole" ? i18n.t("unprocessed.whole") : item.part}
                   </h3>
                   <p>{item.reason_text}</p>
-                  <small className="muted">{new Date(item.created_at).toLocaleString(i18n.language)}</small>
+                  <small className="muted">{dates.dateTime(item.created_at)}</small>
                   {!item.has_file && <p className="muted">{i18n.t("unprocessed.noFile")}</p>}
                   <div className="row wrap">
                     {item.has_file && (
