@@ -8,12 +8,15 @@ from app.application.classification.hint_recorder import HintRecorder
 from app.application.operations.commands.classification import (
     Classification,
     ClassifyCommand,
+    CreateEquivalenceGroupCommand,
+    DeleteEquivalenceGroupCommand,
     DeleteHintCommand,
     StoreHintEmbeddingsCommand,
     UpdateHintCommand,
 )
 from app.application.operations.handler_context import HandlerContext
 from app.domain.models.category import Category
+from app.domain.models.classification import EquivalenceGroup, EquivalenceMember
 from app.domain.models.enums import (
     AuditAction,
     CategoryKind,
@@ -233,3 +236,56 @@ class StoreHintEmbeddingsHandler:
             if not saved.is_success:
                 return saved
         return _OK
+
+
+class CreateEquivalenceGroupHandler:
+    """`create_equivalence_group` (FR-CLS-9): a named group and one member per distinct normalized text.
+    VAL-5: the name is not taken by an active group; at least two different texts."""
+
+    _MAX_TEXTS = 50
+
+    def __init__(self, normalizer: TextNormalizer) -> None:
+        self._normalizer = normalizer
+
+    async def handle(self, command: CreateEquivalenceGroupCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        name = command.group_name.strip()
+        texts = list(dict.fromkeys(t for t in (self._normalizer.normalize(x) for x in command.item_texts) if t))
+        if not name or len(name) > 80:
+            return self._invalid("A group needs a name of up to 80 characters.")
+        if not 2 <= len(texts) <= self._MAX_TEXTS:
+            return self._invalid(f"A group needs between 2 and {self._MAX_TEXTS} different product texts.")
+        groups = await hc.uow.equivalences.find(Filter.where(lifecycle=Lifecycle.ACTIVE))
+        if not groups.is_success:
+            return groups
+        wanted = self._normalizer.normalize(name)
+        if any(self._normalizer.normalize(g.name) == wanted for g in groups.value):
+            return Result.fail(ErrorType.CONFLICT, ErrorDetail("name_taken", "A group with this name exists."))
+        group = EquivalenceGroup(id=hc.ids.new_id(), name=hc.mask(name) or name)
+        added = await hc.writer.add("equivalences", group)
+        if not added.is_success:
+            return added
+        for text in texts:
+            member = await hc.writer.add("equivalence_members",
+                                         EquivalenceMember(id=hc.ids.new_id(), group_id=group.id, item_text_norm=text))
+            if not member.is_success:
+                return member
+        return _OK
+
+    @staticmethod
+    def _invalid(message: str) -> Result[None, ErrorDetail]:
+        return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("invalid_input", message))
+
+
+class DeleteEquivalenceGroupHandler:
+    """`delete_equivalence_group` (FR-CLS-9 reversible): soft delete; members stay with it, so undo brings
+    the whole group back."""
+
+    async def handle(self, command: DeleteEquivalenceGroupCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        current = await hc.require("equivalences", command.equivalence_group_id)
+        if not current.is_success:
+            return current
+        if current.value.lifecycle is Lifecycle.DELETED:
+            return _OK
+        deleted = await hc.writer.set_lifecycle("equivalences", current.value, Lifecycle.DELETED,
+                                                AuditAction.SOFT_DELETE)
+        return deleted if not deleted.is_success else _OK

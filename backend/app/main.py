@@ -151,12 +151,16 @@ from app.domain.rules.vector_similarity import VectorSimilarity
 from app.application.classification.hint_recorder import HintRecorder
 from app.application.operations.commands.classification import (
     ClassifyCommand,
+    CreateEquivalenceGroupCommand,
+    DeleteEquivalenceGroupCommand,
     DeleteHintCommand,
     StoreHintEmbeddingsCommand,
     UpdateHintCommand,
 )
 from app.application.operations.commands.classification_handlers import (
     ClassifyHandler,
+    CreateEquivalenceGroupHandler,
+    DeleteEquivalenceGroupHandler,
     DeleteHintHandler,
     StoreHintEmbeddingsHandler,
     UpdateHintHandler,
@@ -260,6 +264,8 @@ class Container:
             (ClassifyCommand, ClassifyHandler(self.text_normalizer, HintRecorder())),
             (UpdateHintCommand, UpdateHintHandler(self.text_normalizer, HintRecorder())),
             (DeleteHintCommand, DeleteHintHandler()),
+            (CreateEquivalenceGroupCommand, CreateEquivalenceGroupHandler(self.text_normalizer)),
+            (DeleteEquivalenceGroupCommand, DeleteEquivalenceGroupHandler()),
             (StoreHintEmbeddingsCommand, StoreHintEmbeddingsHandler()),
             (UndoGroupCommand, UndoGroupHandler(UndoPlanner(self.codec))),
             (RevertRecordCommand, RevertRecordHandler(UndoPlanner(self.codec))),

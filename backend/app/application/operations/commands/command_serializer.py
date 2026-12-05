@@ -22,7 +22,13 @@ from app.application.operations.commands.movements import (
     SoftDeleteCommand,
     UnlinkCommand,
 )
-from app.application.operations.commands.classification import ClassifyCommand, DeleteHintCommand, UpdateHintCommand
+from app.application.operations.commands.classification import (
+    ClassifyCommand,
+    CreateEquivalenceGroupCommand,
+    DeleteEquivalenceGroupCommand,
+    DeleteHintCommand,
+    UpdateHintCommand,
+)
 from app.shared.dataclass_codec import DataclassCodec
 from app.shared.result import ErrorDetail, ErrorType, Result
 
@@ -47,6 +53,8 @@ COMMAND_TYPES: dict[str, type] = {
         ClassifyCommand,
         UpdateHintCommand,
         DeleteHintCommand,
+        CreateEquivalenceGroupCommand,
+        DeleteEquivalenceGroupCommand,
     )
 }
 

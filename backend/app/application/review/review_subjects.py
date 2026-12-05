@@ -11,7 +11,7 @@ class ReviewSubjects:
     """
 
     _SINGLE = ("record_id", "movement_id", "from_movement_id", "to_movement_id", "link_id", "review_item_id",
-               "category_id", "hint_id")
+               "category_id", "hint_id", "equivalence_group_id")
     _LISTS = ("movement_ids",)
 
     def of_command(self, command_json: dict[str, Any]) -> list[str]:

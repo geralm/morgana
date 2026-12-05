@@ -54,3 +54,22 @@ class StoreHintEmbeddingsCommand:
 
     name: ClassVar[str] = "store_hint_embeddings"
     embeddings: dict[str, str]   # hint id → JSON text {"model": …, "vector": […]}
+
+
+@dataclass(frozen=True, kw_only=True)
+class CreateEquivalenceGroupCommand:
+    """Groups product texts the owner says are the same product ("all my milk", FR-CLS-9). Never by name
+    similarity on its own: from the agent it is always an `equivalence_proposal` the owner confirms."""
+
+    name: ClassVar[str] = "create_equivalence_group"
+    group_name: str
+    item_texts: list[str]   # product texts as printed; stored normalized
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeleteEquivalenceGroupCommand:
+    """Removes a group (soft, undoable): FR-CLS-9 groups are reversible. Products and records don't change.
+    From the agent, always a proposal."""
+
+    name: ClassVar[str] = "delete_equivalence_group"
+    equivalence_group_id: str

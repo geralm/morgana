@@ -7,7 +7,7 @@ from app.application.review.card_text import CardText
 from app.application.review.classify_option import ClassifyOption
 from app.domain.models.account import Account
 from app.domain.models.category import Category
-from app.domain.models.classification import Hint
+from app.domain.models.classification import EquivalenceGroup, Hint
 from app.domain.models.document import Document, Evidence
 from app.domain.models.enums import EvidenceKind, ReviewKind, ReviewStatus
 from app.domain.models.movement import Item, Movement
@@ -23,6 +23,7 @@ class CardContext:
     categories: dict[str, Category] = field(default_factory=dict)
     items: dict[str, Item] = field(default_factory=dict)                  # products named by classify cards
     hints: dict[str, Hint] = field(default_factory=dict)
+    equivalences: dict[str, EquivalenceGroup] = field(default_factory=dict)   # groups a removal names
     movements: dict[str, Movement] = field(default_factory=dict)
     evidence: dict[str, list[Evidence]] = field(default_factory=dict)      # by movement id
     documents: dict[str, Document] = field(default_factory=dict)          # by message id
@@ -99,6 +100,9 @@ class CardBuilder:
             parent = ctx.categories.get(str(op.get("parent_id")))
             body = t.t("category.body.under", parent=parent.name) if parent is not None else t.t("category.body")
             return t.t(key, name=str(op.get("category_name", ""))), body
+        if item.kind is ReviewKind.EQUIVALENCE_PROPOSAL:   # FR-CLS-9
+            texts = ", ".join(f"“{x}”" for x in op.get("item_texts") or [])
+            return t.t("equivalence.title", name=str(op.get("group_name", ""))), t.t("equivalence.body", texts=texts)
         if item.kind is ReviewKind.PROPOSED_CHANGE:
             if op.get("command") == "resolve_review":
                 target = ctx.review_items.get(str(op.get("review_item_id")))
@@ -197,6 +201,9 @@ class CardBuilder:
         if command == "delete_hint":
             hint = ctx.hints.get(str(op.get("hint_id")))
             return [t.t("cmd.delete_hint", text=hint.key_norm if hint else "?")]
+        if command == "delete_equivalence_group":   # FR-CLS-9
+            group = ctx.equivalences.get(str(op.get("equivalence_group_id")))
+            return [t.t("cmd.delete_equivalence_group", name=group.name if group else "?")]
         if command == "rename_category":   # FR-CLS-1
             return [t.t("cmd.rename_category", old=self._category(op.get("category_id"), ctx),
                         new=str(op.get("new_name", "")))]

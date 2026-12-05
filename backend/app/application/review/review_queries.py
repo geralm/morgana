@@ -93,14 +93,16 @@ class ReviewQueries:
             for e in evidence.value:
                 ctx.evidence.setdefault(e.movement_id, []).append(e)
         record_ids = sorted({i for item in everything for i in item.subject_json.get("record_ids", [])})
-        if record_ids:   # products and hints named by classify and hint proposals (Epic 6)
+        if record_ids:   # products, hints and groups named by Epic 6 proposals
             products = await uow.items.find(Filter.all().and_("id", FilterOp.IN, record_ids))
             hints = await uow.hints.find(Filter.all().and_("id", FilterOp.IN, record_ids))
-            for found in (products, hints):
+            groups = await uow.equivalences.find(Filter.all().and_("id", FilterOp.IN, record_ids))
+            for found in (products, hints, groups):
                 if not found.is_success:
                     return found
             ctx.items = {i.id: i for i in products.value}
             ctx.hints = {h.id: h for h in hints.value}
+            ctx.equivalences = {g.id: g for g in groups.value}
         if message_ids:
             documents = await uow.documents.find(Filter.all().and_("message_id", FilterOp.IN, sorted(set(message_ids))))
             if not documents.is_success:
