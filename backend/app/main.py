@@ -62,6 +62,7 @@ from app.api.controllers.health_controller import HealthController
 from app.api.controllers.settings_controller import SettingsController
 from app.api.controllers.catalog_controller import CatalogController
 from app.application.catalog.catalog_service import CatalogService
+from app.application.classification.hint_service import HintService
 from app.api.controllers.setup_controller import SetupController
 from app.api.request_error_handler import RequestErrorHandler
 from app.api.route_error_handler import RouteErrorHandler
@@ -316,6 +317,7 @@ class Container:
         self.events_controller = EventsController(self.event_log, self.auth, self.session_cookie)
         self.settings = SettingsService(self.unit_of_work_factory, self.operations, self.capabilities, self.clock)
         self.catalog_controller = CatalogController(CatalogService(self.unit_of_work_factory, self.operations),
+                                                    HintService(self.unit_of_work_factory, self.operations),
                                                     self.result_http_mapper)
         self.settings_controller = SettingsController(self.settings, UsageReport(self.unit_of_work_factory),
                                                       self.clock, self.result_http_mapper)
