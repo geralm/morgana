@@ -48,6 +48,8 @@ from app.api.controllers.documents_controller import DocumentsController
 from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.messages_controller import MessagesController
 from app.api.controllers.undo_controller import UndoController
+from app.api.controllers.plan_controller import PlanController
+from app.application.plans.plan_decisions import PlanDecisions
 from app.api.controllers.agent_decisions_controller import AgentDecisionsController
 from app.api.controllers.unprocessed_controller import UnprocessedController
 from app.api.controllers.review_controller import ReviewController
@@ -165,6 +167,7 @@ from app.application.reports.completion_report import CompletionReport
 from app.agents.assistant.file_plan import FilePlan
 from app.application.review.review_subjects import ReviewSubjects
 from app.application.plans.plan_targets import PlanTargets
+from app.application.plans.plan_card_builder import PlanCardBuilder
 from app.application.operations.stored_command_masker import StoredCommandMasker
 from app.application.classification.category_suggester import CategorySuggester
 from app.application.classification.catalog_view import CatalogView
@@ -276,7 +279,7 @@ class Container:
         self.dispatcher = CommandDispatcher()
         resolve_review = ResolveReviewHandler(self.dispatcher, self.command_serializer)
         classification_cards = ClassificationFollowUps(self.text_normalizer)
-        self.review_queries = ReviewQueries(self.unit_of_work_factory, CardBuilder(), CurrencyCatalog())
+        self.review_queries = ReviewQueries(self.unit_of_work_factory, CardBuilder(), CurrencyCatalog(), PlanCardBuilder())
         for command_type, handler in (
             (RegisterMovementsCommand, RegisterMovementsHandler(LinkHandler(), classification_cards)),
             (AttachEvidenceCommand, AttachEvidenceHandler(FieldMerger(), classification_cards)),
@@ -403,6 +406,8 @@ class Container:
                                                       document_files, self.result_http_mapper)
         self.unprocessed_queries = UnprocessedQueries(self.unit_of_work_factory)
         self.undo_controller = UndoController(self.operations, self.result_http_mapper)
+        self.plan_decisions = PlanDecisions(self.unit_of_work_factory, self.review_queries)
+        self.plan_controller = PlanController(self.plan_decisions, self.messages, self.chat_turns, self.result_http_mapper)
         self.agent_decisions_controller = AgentDecisionsController(self.review_queries, self.result_http_mapper)
         self.unprocessed_controller = UnprocessedController(
             self.unprocessed_queries, UnprocessedRetry(self.unit_of_work_factory, document_files, self.messages,
@@ -479,6 +484,7 @@ def create_app() -> FastAPI:
     app.include_router(container.events_controller.router)
     app.include_router(container.messages_controller.router)
     app.include_router(container.undo_controller.router)
+    app.include_router(container.plan_controller.router)
     app.include_router(container.agent_decisions_controller.router)
     app.include_router(container.review_controller.router)
     app.include_router(container.documents_controller.router)

@@ -10,7 +10,7 @@ from app.application.operations.commands.intake import RecordDocumentCommand
 from app.application.operations.context import Context
 from app.application.operations.operations_service import OperationsService
 from app.domain.models.conversation import ConversationMessage
-from app.domain.models.enums import Actor, Lifecycle, MessageRole, Mode, ReviewStatus, TriggerType
+from app.domain.models.enums import PlanStatus, Actor, Lifecycle, MessageRole, Mode, ReviewStatus, TriggerType
 from app.domain.models.filter import Filter
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.clock import Clock
@@ -96,11 +96,17 @@ class MessageService:
                                          tuple(incoming)))
 
     async def _open_card(self, review_item_id: str) -> Result[None, ErrorDetail]:
-        """Only an open card can be answered in words."""
+        """Only an open card can be answered in words; a plan card while it is a draft (DL-110)."""
         async with self._units.read() as uow:
             found = await uow.review_items.get(review_item_id)
+            plan = await uow.plans.get(review_item_id) if found.is_success and found.value is None else None
         if not found.is_success:
             return found
+        if plan is not None and plan.is_success and plan.value is not None:
+            if plan.value.status is not PlanStatus.DRAFT:
+                return Result.fail(ErrorType.CONFLICT, ErrorDetail("not_open", "This plan already ran.",
+                                                                   {"id": review_item_id}))
+            return Result.ok(None)
         if found.value is None:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Review item not found.",
                                                                 {"id": review_item_id}))

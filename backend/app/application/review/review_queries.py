@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.application.plans.plan_card_builder import PlanCardBuilder
 from app.application.review.card_builder import CardBuilder, CardContext
 from app.application.review.card_text import CardText
 from app.domain.models.enums import ReviewStatus
@@ -15,7 +16,9 @@ from app.shared.result import ErrorDetail, ErrorType, Result
 class ReviewQueries:
     """Cards for the queue, the chat and events (FR-REV-1): one place reads review items and renders them."""
 
-    def __init__(self, units: IUnitOfWorkFactory, builder: CardBuilder, currencies: CurrencyCatalog) -> None:
+    def __init__(self, units: IUnitOfWorkFactory, builder: CardBuilder, currencies: CurrencyCatalog,
+                 plans: PlanCardBuilder) -> None:
+        self._plans = plans
         self._units = units
         self._builder = builder
         self._currencies = currencies
@@ -29,15 +32,28 @@ class ReviewQueries:
             return await self._render(uow, found.value)
 
     async def cards(self, ids: list[str]) -> Result[list[dict[str, Any]], ErrorDetail]:
-        """Cards by id in the given order; unknown ids are skipped (chat history, events)."""
+        """Cards by id in the given order; unknown ids are skipped (chat history, events). A chat message may also
+        show a plan card (FR-MOD-2): ids that are not review items are looked up as plans."""
         if not ids:
             return Result.ok([])
         async with self._units.read() as uow:
             found = await uow.review_items.find(Filter.all().and_("id", FilterOp.IN, list(ids)))
             if not found.is_success:
                 return found
-            order = {id: i for i, id in enumerate(ids)}
-            return await self._render(uow, sorted(found.value, key=lambda r: order[r.id]))
+            rendered = await self._render(uow, found.value)
+            if not rendered.is_success:
+                return rendered
+            cards = {c["id"]: c for c in rendered.value}
+            missing = [i for i in ids if i not in cards]
+            if missing:
+                plans = await uow.plans.find(Filter.all().and_("id", FilterOp.IN, missing))
+                settings = await uow.settings.get()
+                if not plans.is_success or not settings.is_success:
+                    return plans if not plans.is_success else settings
+                s = settings.value
+                text = CardText(s.language if s else "en", s.home_currency if s else None, self._currencies)
+                cards |= {p.id: self._plans.build(p, text) for p in plans.value}
+        return Result.ok([cards[i] for i in dict.fromkeys(ids) if i in cards])
 
     async def card(self, review_item_id: str) -> Result[dict[str, Any], ErrorDetail]:
         found = await self.cards([review_item_id])

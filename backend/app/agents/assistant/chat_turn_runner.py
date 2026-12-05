@@ -97,7 +97,7 @@ class ChatTurnRunner:
             async def on_token(delta: str) -> None:
                 await self._events.publish(DomainEvent(EventType.TOKEN, {"message_id": reply_id, "delta": delta}))
 
-            outcome_code, tool_calls = "ok", 0
+            outcome_code, tool_calls, plan_id = "ok", 0, None
             attachments: list[dict] = []
             # Files first, one at a time; then the assistant answers with their results (agents.md §1).
             # A voice note is transcribed and its transcript handled like typed text (FR-CAP-2).
@@ -119,6 +119,7 @@ class ChatTurnRunner:
                                                on_token)
                 attachments = turn.outputs.attachments   # charts and export links of this reply (DL-83)
                 await self._file_plan.ensure(turn)   # AC-8: a file in Planning always gets a plan
+                plan_id = turn.outputs.plan_id
                 if result.is_success:
                     reply, tool_calls = result.value.reply, result.value.tool_calls
                 else:
@@ -143,6 +144,8 @@ class ChatTurnRunner:
             # The cards this message led to go under the reply (data-schema.md `cards_json`, FR-REV-1).
             ids = await self._cards.ids_for_message(accepted.message_id)
             card_ids = ids.value if ids.is_success else []
+            if plan_id:   # FR-MOD-2: the plan this turn submitted or revised, as a card under the reply
+                card_ids = [*card_ids, plan_id]
             stored = await self._store.add(reply_id, MessageRole.ASSISTANT, reply or "…", cards=card_ids,
                                           attachments=attachments)
             cards = await self._cards.cards(card_ids)
