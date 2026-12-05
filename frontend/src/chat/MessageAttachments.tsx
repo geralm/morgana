@@ -1,0 +1,24 @@
+import { SimpleChart } from "../charts/SimpleChart";
+import { useI18n } from "../shared/i18n/I18n";
+import type { MessageAttachment } from "../types/api";
+
+/** Charts and Excel downloads of an assistant reply (DL-83). The download is a plain same-origin link: the
+ * session cookie authorizes it and the file never passes through scripts. */
+export function MessageAttachments({ attachments }: { attachments: MessageAttachment[] }) {
+  const i18n = useI18n();
+  return (
+    <div className="reply-attachments">
+      {attachments.map((a, i) => a.type === "chart" ? <SimpleChart key={i} chart={a} /> : (
+        <div key={i} className="export-link">
+          <a href={`/api/exports/${encodeURIComponent(a.export_id)}`} download={a.filename}>
+            {i18n.t("export.download", { filename: a.filename })}
+          </a>
+          <small className="muted">
+            {i18n.t("export.summary", { movements: a.movements, products: a.products })}
+            {a.with_pending > 0 && <> · {i18n.t("export.pending", { count: a.with_pending })}</>}
+          </small>
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -74,7 +74,32 @@ export interface ChatMessage {
   document_ids: string[];
   files: AttachedFile[];
   cards: ReviewCard[];
+  attachments?: MessageAttachment[];
   created_at: string;
+}
+
+/** A chart of an engine result (values copied, money in minor units) or an Excel download (DL-83). */
+export type MessageAttachment = ChartAttachment | ExportAttachment;
+export interface ChartAttachment {
+  type: "chart";
+  kind: "bar" | "line";
+  title: string;
+  unit: "money" | "count";
+  currency: string | null;
+  labels: (string | null)[];
+  values: number[];
+  basis: string;
+  pending: number;
+  missing: number;
+  data_version: number;
+}
+export interface ExportAttachment {
+  type: "export";
+  export_id: string;
+  filename: string;
+  movements: number;
+  products: number;
+  with_pending: number;
 }
 
 /** A photo or PDF sent with a message; its original is at `/api/documents/{id}/file`. */

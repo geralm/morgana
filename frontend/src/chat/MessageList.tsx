@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Card } from "../cards/Card";
 import { ClassificationBatch } from "../cards/ClassificationBatch";
+import { MessageAttachments } from "./MessageAttachments";
 import type { CardTracker } from "../cards/CardTracker";
 import { useI18n } from "../shared/i18n/I18n";
 import type { AttachedFile, ChatMessage, ProgressStage, ReviewCard } from "../types/api";
@@ -45,6 +46,7 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
               </ul>
             )}
             {message.content && <div className={`bubble ${message.role}`}>{message.content}</div>}
+            {(message.attachments?.length ?? 0) > 0 && <MessageAttachments attachments={message.attachments ?? []} />}
             {others(message.cards).map((card) => (
               <Card key={card.id} card={cards.first(card)} source="chat" outdated={cards.isOutdated(card)}
                 onChanged={onCard} onAnswer={onAnswer} />
