@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 from datetime import datetime, timedelta
 
 from app.domain.models.conversation import ConversationMessage
@@ -49,6 +50,27 @@ class ConversationStore:
                 return committed
             self._last = at
         return Result.ok(message)
+
+    async def attach_cards(self, holder_card_id: str, card_ids: list[str]) -> Result[str | None, ErrorDetail]:
+        """DL-63: cards born from a tap go under the message that shows the tapped card, so the chat history
+        keeps them with it. Returns that message's id, or None when no message shows the card."""
+        async with self._units.begin() as uow:
+            found = await uow.messages.find(Filter.all(), order_by=["-created_at"])
+            if not found.is_success:
+                return found
+            holder = next((m for m in found.value if holder_card_id in m.cards_json), None)
+            if holder is None:
+                return Result.ok(None)
+            new = [i for i in card_ids if i not in holder.cards_json]
+            if not new:
+                return Result.ok(holder.id)
+            updated = await uow.messages.update(dataclasses.replace(holder, cards_json=[*holder.cards_json, *new]))
+            if not updated.is_success:
+                return updated
+            committed = await uow.commit()
+            if not committed.is_success:
+                return committed
+        return Result.ok(holder.id)
 
     async def page(self, before: datetime | None = None, limit: int = 30) -> Result[list[ConversationMessage], ErrorDetail]:
         """Newest first, older than `before` (for scrolling back)."""

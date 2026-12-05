@@ -280,7 +280,7 @@ class Container:
         self.messages_controller = MessagesController(self.messages, self.chat_turns, self.review_queries,
                                                       document_files, self.result_http_mapper)
         self.review_controller = ReviewController(self.review_queries,
-                                                  ReviewDecisions(self.operations, self.review_queries),
+                                                  ReviewDecisions(self.operations, self.review_queries, self.conversation),
                                                   ReviewReminder(self.unit_of_work_factory, self.operations,
                                                                  self.conversation, self.event_bus, self.clock,
                                                                  self.id_generator, CurrencyCatalog()),

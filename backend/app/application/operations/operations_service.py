@@ -12,7 +12,7 @@ from app.application.review.review_item_factory import ReviewItemFactory
 from app.application.review.card_invalidator import CardInvalidator
 from app.application.review.review_queries import ReviewQueries
 from app.domain.models.audit import OperationGroup
-from app.domain.models.enums import Actor, AuditAction, Mode, ReviewStatus
+from app.domain.models.enums import Actor, AuditAction, Mode, ReviewStatus, TriggerType
 from app.domain.models.events import DomainEvent, EventType
 from app.domain.models.filter import Filter
 from app.domain.rules.card_number_masker import CardNumberMasker
@@ -103,8 +103,15 @@ class OperationsService:
         if not meta.is_success:
             return meta
         review_ids: list[str] = []
+        message_id = ctx.trigger_id
+        if hc.follow_ups and ctx.trigger_type is TriggerType.REVIEW and ctx.trigger_id:
+            # DL-63: a card born from a tap belongs to the message the tapped card came from
+            tapped = await uow.review_items.get(ctx.trigger_id)
+            if not tapped.is_success:
+                return tapped
+            message_id = tapped.value.message_id if tapped.value is not None else None
         for follow_up in hc.follow_ups:   # date_check (VAL-3, DL-6), total_mismatch (VAL-4)
-            item = self._review_items.follow_up(follow_up, meta.value.data_version + 1, ctx.trigger_id)
+            item = self._review_items.follow_up(follow_up, meta.value.data_version + 1, message_id)
             added = await writer.add("review_items", item, actor=Actor.SYSTEM)   # DL-10
             if not added.is_success:
                 return added
