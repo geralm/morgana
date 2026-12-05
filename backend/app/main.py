@@ -34,6 +34,7 @@ from app.agents.binding import ToolBinder
 from app.agents.tools.plan_tools import PlanTools
 from app.agents.tools.propose_tools import ProposeTools
 from app.agents.tools.read_tools import ReadTools
+from app.agents.tools.review_tools import ReviewTools
 from app.agents.tools.tool_result import ToolResult
 from app.agents.tools.write_tools import WriteTools
 from app.api.controllers.auth_controller import AuthController
@@ -226,7 +227,8 @@ class Container:
             ReadTools(MovementQueries(self.unit_of_work_factory), self.money, tool_results),
             WriteTools(self.operations, self.money, self.text_normalizer, tool_results),
             ProposeTools(self.operations, tool_results),
-            PlanTools(self.operations, tool_results))
+            PlanTools(self.operations, tool_results),
+            ReviewTools(self.review_queries, self.operations, tool_results))
         self.assistant = AssistantGraph(self.agent_llm, self.tool_binder, PromptBuilder())
         self.chat_turns = ChatTurnRunner(self.assistant, self.messages, self.conversation, ConversationMemory(),
                                          self.event_bus, self.review_queries)

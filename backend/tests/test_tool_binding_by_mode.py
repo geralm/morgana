@@ -9,9 +9,9 @@ from app.agents.tools.turn_context import TurnContext
 from app.application.conversation.message_service import TurnFacts
 from app.domain.models.enums import Mode
 
-READ = {"list_movements", "get_record"}
+READ = {"list_movements", "get_record", "list_review_items"}
 WRITE = {"register_movements", "edit_fields", "soft_delete", "restore", "undo_group"}
-PROPOSE = {"propose_account"}
+PROPOSE = {"propose_account", "propose_resolution"}   # agents.md §3: resolve via language is Pilot/Automatic only
 PLAN = {"submit_plan"}
 
 
