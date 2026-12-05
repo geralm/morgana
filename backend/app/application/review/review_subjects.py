@@ -32,5 +32,6 @@ class ReviewSubjects:
         return list(dict.fromkeys(ids))
 
     def of_follow_up(self, subject: dict[str, Any]) -> list[str]:
-        movement_id = subject.get("movement_id")
-        return [movement_id] if isinstance(movement_id, str) else []
+        """Its movement and, for a classification card, the product it is about."""
+        ids = [subject.get("movement_id"), subject.get("record_id")]
+        return list(dict.fromkeys(i for i in ids if isinstance(i, str)))

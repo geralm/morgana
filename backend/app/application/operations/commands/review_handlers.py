@@ -12,6 +12,7 @@ from app.application.operations.commands.review import (
     ResolveReviewCommand,
 )
 from app.application.operations.handler_context import HandlerContext
+from app.application.review.classify_option import ClassifyOption
 from app.domain.models.enums import ReviewKind, ReviewStatus
 from app.domain.models.review import ReviewItem
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -73,6 +74,9 @@ class ResolveReviewHandler:
         if not current.is_success:
             return current
         option = next((c for c in item.candidates_json if c.get("id") == command.option_id), None)
+        other = ClassifyOption.chosen(command.option_id) if item.kind is ReviewKind.CLASSIFICATION else None
+        if option is None and other is not None:   # DL-76: any other category; classify checks it (INV-7)
+            option = {"id": command.option_id, "operation": ClassifyOption.command(item.subject_json, other)}
         if option is None:
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
                 "invalid_input", "This card has no such option.", {"option_id": command.option_id}))

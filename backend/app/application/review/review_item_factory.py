@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.application.review.classify_option import ClassifyOption
 from app.application.review.review_subjects import ReviewSubjects
 from app.domain.models.enums import ReviewKind
 from app.domain.models.review import ReviewItem
@@ -46,6 +47,8 @@ class ReviewItemFactory:
                               list(_APPROVE_OPTIONS), command, data_version, trigger_id)
         if follow_up.kind is ReviewKind.FOREIGN_CURRENCY:
             options = self._currency_options(follow_up.subject)
+        elif follow_up.kind is ReviewKind.CLASSIFICATION:
+            options = self.classification_options(follow_up.subject)
         elif follow_up.kind is ReviewKind.PENDING_FIELD:
             options = [{"id": "keep_pending", "label": "Keep pending", "operation": "none"}]
         else:
@@ -70,6 +73,18 @@ class ReviewItemFactory:
         subject = {"incoming": incoming, "candidate_ids": candidate_ids, "rule": "FR-MOV-3",
                    "record_ids": list(candidate_ids)}
         return self._item(ReviewKind.AMBIGUOUS_REFERENCE, subject, options, None, data_version, trigger_id)
+
+    @staticmethod
+    def classification_options(subject: dict[str, Any]) -> list[dict[str, Any]]:
+        """FR-REV-6, DL-76: confirm the pre-selected suggestion, or leave it unclassified. Any other active
+        category is chosen with the option id `category:<id>` (ResolveReviewHandler)."""
+        options: list[dict[str, Any]] = []
+        suggested = subject.get("suggested_category_id")
+        if suggested:
+            options.append({"id": "suggested", "label": "", "category_id": suggested,
+                            "operation": ClassifyOption.command(subject, suggested)})
+        options.append({"id": "skip", "label": "Leave unclassified", "operation": "none"})
+        return options
 
     @staticmethod
     def _currency_options(subject: dict[str, Any]) -> list[dict[str, Any]]:

@@ -34,6 +34,9 @@ class NewItem:
     category_source: ValueSource | None = None
     category_status: ValueStatus | None = None
     tag_ids: list[str] = field(default_factory=list)
+    # DL-75: the agent's choice among active catalog ids for a product with no hint; only pre-selected on
+    # the classification card, never assigned by registering (FR-CLS-7).
+    suggested_category_id: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -76,6 +79,7 @@ class NewMovement:
     category_id: str | None = None
     category_source: ValueSource | None = None
     category_status: ValueStatus | None = None
+    suggested_category_id: str | None = None   # DL-75: for a movement without products, as on items
     separate_override: bool = False
     separate_from: list[str] = field(default_factory=list)   # DL-65: movements this must never be matched with
     # FR-MOV-2/3: a refund or reimbursement names the expense(s) it may belong to. One → linked;

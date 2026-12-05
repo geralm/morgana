@@ -37,6 +37,7 @@ from app.domain.models.movement import Item, ItemTag, Link, Movement, MovementTa
 from app.application.operations.commands.link_handlers import LinkHandler
 from app.domain.rules.field_merger import FieldMerger
 from app.domain.rules.hint_key import HintKey
+from app.application.classification.classification_follow_ups import ClassificationFollowUps, Unclassified
 from app.application.classification.hint_recorder import HintRecorder
 from app.shared.text_normalizer import TextNormalizer
 from app.domain.rules.movement_validator import FollowUp, MovementDraft
@@ -152,8 +153,9 @@ class RegisterMovementsHandler:
 
     _pending = _PendingFromDocument()
 
-    def __init__(self, links: LinkHandler) -> None:
+    def __init__(self, links: LinkHandler, classification: ClassificationFollowUps) -> None:
         self._links = _LinksOnRegister(links)
+        self._classification = classification
 
     async def handle(self, command: RegisterMovementsCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         for new in command.movements:
@@ -183,9 +185,22 @@ class RegisterMovementsHandler:
                 "printed": parts.movement.original_amount_text, "as_is_minor": new.foreign_as_is_minor}))
         written = await _MovementParts.write(hc, [parts.movement], parts.items, parts.discounts, parts.item_tags,
                                              parts.movement_tags, evidence.value)
-        if not written.is_success or not new.links_to:
+        if not written.is_success:
             return written
+        cards = await self._classification.open(parts.movement, _Suggestions.of(new, parts.movement, parts.items), hc)
+        if not cards.is_success or not new.links_to:
+            return cards
         return await self._links.link(parts.movement, new.links_to, hc)
+
+
+class _Suggestions:
+    """What still needs a category after a write, with the agent's suggestion (DL-75, DL-76)."""
+
+    @staticmethod
+    def of(new: NewMovement, movement: Movement, items: list[Item]) -> list[Unclassified]:
+        if not items:
+            return [Unclassified(movement, new.suggested_category_id)]
+        return [Unclassified(item, new.items[item.position - 1].suggested_category_id) for item in items]
 
 
 @dataclass(frozen=True)
@@ -282,8 +297,9 @@ class AttachEvidenceHandler:
 
     _pending = _PendingFromDocument()
 
-    def __init__(self, merger: FieldMerger) -> None:
+    def __init__(self, merger: FieldMerger, classification: ClassificationFollowUps) -> None:
         self._merger = merger
+        self._classification = classification
 
     async def handle(self, command: AttachEvidenceCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         current = await hc.require("movements", command.movement_id)
@@ -326,6 +342,10 @@ class AttachEvidenceHandler:
         written = await _MovementParts.write(hc, [], new_items, discounts, new_tags, [], evidence.value)
         if not written.is_success:
             return written
+        if new_items:   # the products that arrived need their categories (FR-CLS-3, DL-76)
+            cards = await self._classification.open(after, _Suggestions.of(command.incoming, after, new_items), hc)
+            if not cards.is_success:
+                return cards
         valid = await hc.validate(after)          # VAL-4 when items arrived, VAL-3 for a filled date
         if not valid.is_success:
             return valid

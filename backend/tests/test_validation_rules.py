@@ -44,6 +44,7 @@ class TestValidationRules:
         harness.set_mode(Mode.AUTOMATIC)
         result = harness.register(harness.AGENT, day=day).value
         kinds = [harness.get("review_items", i).kind for i in result.review_item_ids]
+        kinds = [k for k in kinds if k is not ReviewKind.CLASSIFICATION]   # Epic 6: every agent expense gets one
         assert result.status.value == "committed" and kinds == ([ReviewKind.DATE_CHECK] if opens_check else [])
 
     def test_val3_owner_dates_count_as_confirmed(self, harness):

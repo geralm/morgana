@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.application.review.card_text import CardText
+from app.application.review.classify_option import ClassifyOption
 from app.domain.models.account import Account
 from app.domain.models.category import Category
 from app.domain.models.classification import Hint
@@ -43,7 +44,9 @@ class CardBuilder:
         resolution = item.resolution_json or None
         if resolution and resolution.get("option_id"):
             chosen = next((o for o in options if o["id"] == resolution["option_id"]), None)
-            resolution = {**resolution, "label": chosen["label"] if chosen else resolution["option_id"]}
+            other = ClassifyOption.chosen(str(resolution["option_id"]))
+            label = chosen["label"] if chosen else self._category(other, ctx) if other else resolution["option_id"]
+            resolution = {**resolution, "label": label}
         return {
             "id": item.id,
             "type": "proposed_change" if item.kind is ReviewKind.PROPOSED_CHANGE else "review",
@@ -62,7 +65,21 @@ class CardBuilder:
             "created_at": item.created_at,
             "message_id": item.message_id,
             "resolution": resolution,
+            **({"classification": self._classification(item, ctx)} if item.kind is ReviewKind.CLASSIFICATION else {}),
         }
+
+    def _classification(self, item: ReviewItem, ctx: CardContext) -> dict[str, Any]:
+        """What the batch view needs (FR-REV-6, DL-76): the text as read, to group and change each row."""
+        s = item.subject_json
+        suggested = s.get("suggested_category_id")
+        if suggested not in ctx.categories or ctx.categories[suggested].lifecycle.value != "active":
+            suggested = None   # deactivated since (DL-79): nothing pre-selected
+        item_row = ctx.items.get(str(s.get("record_id")))
+        text = (item_row.original_text if item_row is not None
+                else self._known(s.get("movement_id"), ctx) if s.get("record_type") == "movement" else None)
+        return {"record_type": s.get("record_type"), "record_id": s.get("record_id"),
+                "movement_id": s.get("movement_id"), "text": text, "suggested_category_id": suggested,
+                "suggestion": s.get("suggestion") if suggested else None}
 
     @staticmethod
     def _is_confirmation(item: ReviewItem) -> bool:
@@ -96,6 +113,14 @@ class CardBuilder:
                 lines.append(t.t("val2.reason"))
             return t.t("proposed.title"), "\n".join(lines) or t.t("proposed.body.unknown")
         movement = self._movement_text(ctx.movements.get(str(subject.get("movement_id"))), ctx)
+        if item.kind is ReviewKind.CLASSIFICATION:   # FR-CLS-7, DL-76
+            what = (self._product(subject.get("record_id"), ctx) if subject.get("record_type") == "item"
+                    else movement)
+            card = self._classification(item, ctx)
+            if card["suggested_category_id"] is None:
+                return t.t("classification.title", record=what), t.t("classification.choose")
+            return t.t("classification.title", record=what), t.t(
+                f"classification.{card['suggestion']}", category=self._category(card["suggested_category_id"], ctx))
         if item.kind is ReviewKind.DATE_CHECK:
             reason = "too_old" if subject.get("reason") == "too_old" else "future"
             return t.t("date_check.title"), t.t(f"date_check.{reason}", movement=movement)
@@ -260,6 +285,11 @@ class CardBuilder:
                 label = text.t(key, movement=self._known(candidate.get("movement_id"), ctx))
                 options.append({"id": candidate.get("id"), "label": label, "primary": index == 0})
                 continue
+            if item.kind is ReviewKind.CLASSIFICATION:   # the category as named now (FR-CLS-1)
+                label = (self._category(candidate.get("category_id"), ctx) if candidate.get("category_id")
+                         else text.t("option.skip"))
+                options.append({"id": candidate.get("id"), "label": label, "primary": index == 0})
+                continue
             label = text.t(key) if standard and key in CardText.TEMPLATES["en"] else str(candidate.get("label", ""))
             options.append({"id": candidate.get("id"), "label": label, "primary": index == 0})
         return options
@@ -281,6 +311,9 @@ class CardBuilder:
                     continue                                          # VAL-4: only the figures that must add up
                 if item.kind is ReviewKind.FOREIGN_CURRENCY and e.field not in totals:
                     continue                                          # FR-EXT-7: the printed total
+                if item.kind is ReviewKind.CLASSIFICATION and item.subject_json.get("record_type") == "item" \
+                        and e.item_id != item.subject_json.get("record_id"):
+                    continue                                          # only the product's own line
                 found.append({"document_id": e.document_id, "page": e.page, "source_text": e.source_text,
                               "thumbnail": e.kind is EvidenceKind.PHOTO})   # a photo shows; a PDF opens at `page`
         if not found and item.message_id in ctx.documents:            # the message that led to it
