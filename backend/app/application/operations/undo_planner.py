@@ -6,12 +6,14 @@ from typing import Any
 
 from app.application.operations.audited_writer import REPOSITORIES
 from app.domain.models.audit import AuditEntry
+from app.domain.models.document import Evidence
 from app.domain.models.enums import AuditAction, Lifecycle, ReviewStatus
 from app.domain.models.filter import Filter
 from app.ports.persistence import IUnitOfWork
 from app.shared.dataclass_codec import DataclassCodec
 from app.shared.result import ErrorDetail, ErrorType, Result
 
+_REMOVABLE: dict[str, type] = {"evidence": Evidence}   # DL-71: no lifecycle; undo removes it, the audit keeps it
 _BOOKKEEPING = frozenset({"version", "updated_at", "card_version"})   # card_version only rises (DL-52, OPS-4)
 
 
@@ -22,7 +24,7 @@ class RecordRestore:
     record_type: str
     record_id: str
     current: Any
-    target: Any
+    target: Any              # None: remove the record (evidence, DL-71)
     action: AuditAction
     conflict: bool = False   # changed again after the group (DL-11)
 
@@ -30,7 +32,7 @@ class RecordRestore:
 @dataclass
 class UndoPlan:
     restores: list[RecordRestore] = field(default_factory=list)
-    skipped: list[str] = field(default_factory=list)   # created records with no lifecycle (evidence, tags)
+    skipped: list[str] = field(default_factory=list)   # created records with no lifecycle (tags)
 
     @property
     def conflicts(self) -> list[RecordRestore]:
@@ -67,6 +69,12 @@ class UndoPlanner:
             if not current.is_success:
                 return current
             if current.value is None:
+                if record_type in _REMOVABLE and first_before is not None and last_after is None:
+                    target = self._codec.from_dict(_REMOVABLE[record_type], first_before)   # removed: add it back
+                    if not target.is_success:
+                        return target
+                    plan.restores.append(RecordRestore(record_type, record_id, None, target.value, AuditAction.RESTORE))
+                    continue
                 return self._ops3()
             if first_before is None:   # created by the group: retire it
                 restore = self._retire(record_type, record_id, current.value)
@@ -132,6 +140,8 @@ class UndoPlanner:
         if record_type == "review_item":
             target = dataclasses.replace(current, status=ReviewStatus.DISMISSED)
             return RecordRestore(record_type, record_id, current, target, AuditAction.UPDATE)
+        if record_type in _REMOVABLE:
+            return RecordRestore(record_type, record_id, current, None, AuditAction.SOFT_DELETE)
         if not hasattr(current, "lifecycle"):
             return None
         target = dataclasses.replace(current, lifecycle=Lifecycle.DELETED)

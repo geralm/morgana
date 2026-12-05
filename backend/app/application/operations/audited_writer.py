@@ -70,6 +70,14 @@ class AuditedWriter:
             return saved
         return await self._audit(RECORD_TYPES[repository], after.id, action, before, after, actor)
 
+    async def remove(self, repository: str, entity: Any) -> Result[Any, ErrorDetail]:
+        """DL-71: an evidence row added by an undone group is removed; the audit keeps it whole (after = empty),
+        so undoing the undo adds it back."""
+        removed = await getattr(self._uow, repository).remove(entity.id)
+        if not removed.is_success:
+            return removed
+        return await self._audit(RECORD_TYPES[repository], entity.id, AuditAction.SOFT_DELETE, entity, None, None)
+
     async def set_lifecycle(self, repository: str, entity: Any, lifecycle: Lifecycle,
                             action: AuditAction) -> Result[Any, ErrorDetail]:
         """Soft delete / restore (FR-EDT-2), link / unlink."""

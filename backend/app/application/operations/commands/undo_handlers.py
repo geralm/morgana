@@ -19,6 +19,10 @@ class _PlanWriter:
         for restore in plan.restores:
             if restore.record_type == "settings":
                 done = await hc.writer.save_settings(restore.current, restore.target)
+            elif restore.target is None:                     # DL-71: an added evidence row goes away
+                done = await hc.writer.remove(REPOSITORIES[restore.record_type], restore.current)
+            elif restore.current is None:                    # ...and comes back when that is undone
+                done = await hc.writer.add(REPOSITORIES[restore.record_type], restore.target, restore.action)
             else:
                 done = await hc.writer.update(REPOSITORIES[restore.record_type], restore.current, restore.target,
                                               restore.action)

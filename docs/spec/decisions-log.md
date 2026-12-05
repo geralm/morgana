@@ -74,6 +74,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-05 | DL-68 | Rule 2 (same receipt content) compares only with movements that have evidence of kind `photo` or `document_text`. | Epic 5, operations.md §4 |
 | 2026-12-05 | DL-69 | An exact-match attach fills only fields of the existing movement that are empty or `pending`, and adds items only if it has none; a value already set (any source) is never replaced; differences are listed in the operation report. | Epic 5, FR-DUP-3 |
 | 2026-12-05 | DL-70 | First version of `spending()` filters: period, account, and text contained in merchant, note or item text. Category filters arrive with Epic 6. | Epic 5, operations.md §8 |
+| 2026-12-05 | DL-71 | Undoing a group removes the evidence rows it added (evidence has no lifecycle). The audit entry keeps the whole row (`soft_delete`, after empty), so undoing the undo adds it back (`restore`). Other records without lifecycle (tags) are still skipped. | Epic 5, operations.md §6, FR-DUP-3, AC-3 |
 
 ## Proposed values awaiting the owner's confirmation
 
