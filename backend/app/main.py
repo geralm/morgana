@@ -229,8 +229,9 @@ class Container:
             PlanTools(self.operations, tool_results))
         self.assistant = AssistantGraph(self.agent_llm, self.tool_binder, PromptBuilder())
         self.chat_turns = ChatTurnRunner(self.assistant, self.messages, self.conversation, ConversationMemory(),
-                                         self.event_bus)
-        self.messages_controller = MessagesController(self.messages, self.chat_turns, self.result_http_mapper)
+                                         self.event_bus, self.review_queries)
+        self.messages_controller = MessagesController(self.messages, self.chat_turns, self.review_queries,
+                                                      self.result_http_mapper)
         self.proposals_controller = ProposalsController(ProposalQueue(self.unit_of_work_factory, self.operations),
                                                         self.result_http_mapper)
         self.review_controller = ReviewController(self.review_queries,

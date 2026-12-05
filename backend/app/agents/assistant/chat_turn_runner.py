@@ -9,6 +9,7 @@ from app.agents.assistant.conversation_memory import ConversationMemory
 from app.agents.tools.turn_context import TurnContext
 from app.application.conversation.conversation_store import ConversationStore
 from app.application.conversation.message_service import AcceptedMessage, MessageService
+from app.application.review.review_queries import ReviewQueries
 from app.domain.models.enums import MessageRole
 from app.domain.models.events import DomainEvent, EventType
 from app.ports.events import IEventBus
@@ -25,12 +26,13 @@ class ChatTurnRunner:
     """
 
     def __init__(self, graph: AssistantGraph, messages: MessageService, store: ConversationStore,
-                 memory: ConversationMemory, events: IEventBus) -> None:
+                 memory: ConversationMemory, events: IEventBus, cards: ReviewQueries) -> None:
         self._graph = graph
         self._messages = messages
         self._store = store
         self._memory = memory
         self._events = events
+        self._cards = cards
         self._lock = asyncio.Lock()
         self._tasks: set[asyncio.Task[None]] = set()
 
@@ -59,7 +61,8 @@ class ChatTurnRunner:
                 failed = facts if not facts.is_success else history
                 reply, outcome_code = failed.error_details.message, failed.error_details.code
             else:
-                turn = TurnContext(accepted.message_id, accepted.document_id, accepted.text, facts.value)
+                turn = TurnContext(accepted.message_id, accepted.document_id, accepted.text, facts.value,
+                                   accepted.review_item_id)
                 result = await self._graph.run(turn, self._memory.messages(history.value, accepted.message_id),
                                                on_token)
                 if result.is_success:
@@ -69,9 +72,14 @@ class ChatTurnRunner:
             if outcome_code != "ok":
                 await on_token(reply)
                 await self._events.publish(DomainEvent(EventType.ERROR, {"code": outcome_code, "message": reply}))
-            stored = await self._store.add(reply_id, MessageRole.ASSISTANT, reply or "…")
-            await self._events.publish(DomainEvent(EventType.MESSAGE_DONE, {"message_id": reply_id}))
+            # The cards this message led to go under the reply (data-schema.md `cards_json`, FR-REV-1).
+            ids = await self._cards.ids_for_message(accepted.message_id)
+            card_ids = ids.value if ids.is_success else []
+            stored = await self._store.add(reply_id, MessageRole.ASSISTANT, reply or "…", cards=card_ids)
+            cards = await self._cards.cards(card_ids)
+            await self._events.publish(DomainEvent(EventType.MESSAGE_DONE, {
+                "message_id": reply_id, "cards": cards.value if cards.is_success else []}))
             _logger.info("turn_finished", extra={"fields": {
                 "message_id": accepted.message_id, "reply_id": reply_id, "outcome": outcome_code,
-                "tool_calls": tool_calls, "duration_ms": int((time.monotonic() - started) * 1000),
+                "tool_calls": tool_calls, "cards": len(card_ids), "duration_ms": int((time.monotonic() - started) * 1000),
                 "reply_stored": stored.is_success}})

@@ -70,7 +70,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   document_ids: string[];
-  cards: string[];
+  cards: unknown[];   // review cards (Epic 3 step 8 types them)
   created_at: string;
 }
 

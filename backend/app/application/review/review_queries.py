@@ -48,6 +48,12 @@ class ReviewQueries:
                                                                 {"id": review_item_id}))
         return Result.ok(found.value[0])
 
+    async def ids_for_message(self, message_id: str) -> Result[list[str], ErrorDetail]:
+        """The cards a chat message led to, oldest first: they are shown under its reply."""
+        async with self._units.read() as uow:
+            found = await uow.review_items.find(Filter.where(message_id=message_id), order_by=["created_at"])
+        return found if not found.is_success else Result.ok([r.id for r in found.value])
+
     async def open_count(self) -> Result[int, ErrorDetail]:
         async with self._units.read() as uow:
             found = await uow.review_items.find(Filter.where(status=ReviewStatus.OPEN))

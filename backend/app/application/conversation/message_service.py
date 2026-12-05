@@ -9,7 +9,7 @@ from app.application.operations.commands.intake import RecordDocumentCommand
 from app.application.operations.context import Context
 from app.application.operations.operations_service import OperationsService
 from app.domain.models.conversation import ConversationMessage
-from app.domain.models.enums import Actor, Lifecycle, MessageRole, Mode, TriggerType
+from app.domain.models.enums import Actor, Lifecycle, MessageRole, Mode, ReviewStatus, TriggerType
 from app.domain.models.filter import Filter
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.clock import Clock
@@ -25,6 +25,7 @@ class AcceptedMessage:
     reply_id: str
     document_id: str
     text: str             # masked, as stored
+    review_item_id: str | None = None   # the open card this message answers in words (FR-REV-4)
 
 
 @dataclass(frozen=True)
@@ -52,10 +53,14 @@ class MessageService:
         self._clock = clock
         self._ids = ids
 
-    async def accept_text(self, text: str) -> Result[AcceptedMessage, ErrorDetail]:
+    async def accept_text(self, text: str, review_item_id: str | None = None) -> Result[AcceptedMessage, ErrorDetail]:
         if not text.strip() or len(text) > self.MAX_LENGTH:
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
                 "invalid_input", f"A message needs 1 to {self.MAX_LENGTH} characters.", {"fields": ["text"]}))
+        if review_item_id is not None:
+            answerable = await self._open_card(review_item_id)
+            if not answerable.is_success:
+                return answerable
         message_id, reply_id = self._ids.new_id(), self._ids.new_id()
         recorded = await self._operations.execute(RecordDocumentCommand(message_id=message_id, text=text),
                                                   Context(Actor.SYSTEM, TriggerType.MESSAGE, message_id))
@@ -65,7 +70,21 @@ class MessageService:
         stored = await self._store.add(message_id, MessageRole.USER, text, document_ids=[document_id])
         if not stored.is_success:
             return stored
-        return Result.ok(AcceptedMessage(message_id, reply_id, document_id, stored.value.content))
+        return Result.ok(AcceptedMessage(message_id, reply_id, document_id, stored.value.content, review_item_id))
+
+    async def _open_card(self, review_item_id: str) -> Result[None, ErrorDetail]:
+        """Only an open card can be answered in words."""
+        async with self._units.read() as uow:
+            found = await uow.review_items.get(review_item_id)
+        if not found.is_success:
+            return found
+        if found.value is None:
+            return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Review item not found.",
+                                                                {"id": review_item_id}))
+        if found.value.status is not ReviewStatus.OPEN:
+            return Result.fail(ErrorType.CONFLICT, ErrorDetail("not_open", "This card was already decided.",
+                                                               {"id": review_item_id}))
+        return Result.ok(None)
 
     async def history(self, before: dt.datetime | None, limit: int) -> Result[list[ConversationMessage], ErrorDetail]:
         return await self._store.page(before, limit)

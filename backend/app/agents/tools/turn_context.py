@@ -15,6 +15,7 @@ class TurnContext:
     document_id: str
     text: str            # the user's message, masked
     facts: TurnFacts
+    answering: str | None = None   # id of the open card the message answers in words (FR-REV-4)
 
     def operation_context(self) -> Context:
         """Every tool write is an agent write triggered by this message (audit: actor, trigger)."""
