@@ -60,6 +60,7 @@ from app.shared.money_parser import MoneyParser
 from app.api.controllers.events_controller import EventsController
 from app.api.controllers.health_controller import HealthController
 from app.api.controllers.settings_controller import SettingsController
+from app.api.controllers.analysis_controller import AnalysisController
 from app.api.controllers.catalog_controller import CatalogController
 from app.application.catalog.catalog_service import CatalogService
 from app.application.classification.hint_service import HintService
@@ -336,10 +337,13 @@ class Container:
                                        self.id_generator)
         self.excel_exporter = ExcelExporter(self.unit_of_work_factory, self.text_normalizer, OpenpyxlWriter(),
                                             self.storage, CurrencyCatalog(), self.id_generator, self.clock)
+        self.query_engine = QueryEngine(self.unit_of_work_factory, self.text_normalizer)   # chat and API (FR-ANA-9)
+        self.analysis_controller = AnalysisController(self.query_engine, self.excel_exporter, self.messages,
+                                                      self.result_http_mapper)
         tool_results = ToolResult()
         self.tool_binder = ToolBinder(
             ReadTools(MovementQueries(self.unit_of_work_factory),
-                      QueryEngine(self.unit_of_work_factory, self.text_normalizer),
+                      self.query_engine,
                       CandidateFinder(self.unit_of_work_factory, self.text_normalizer), self.money, tool_results,
                       CatalogView(self.unit_of_work_factory)),
             WriteTools(self.operations, self.money, self.text_normalizer, tool_results),
@@ -420,6 +424,7 @@ def create_app() -> FastAPI:
     app.include_router(container.auth_controller.router)
     app.include_router(container.settings_controller.router)
     app.include_router(container.catalog_controller.router)
+    app.include_router(container.analysis_controller.router)
     app.include_router(container.events_controller.router)
     app.include_router(container.messages_controller.router)
     app.include_router(container.review_controller.router)

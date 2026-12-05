@@ -187,7 +187,8 @@ class QueryEngine:
                     for row in r.rows]
             return Result.ok(QueryResult(self._top(rows, metric, top_n), r.totals, r.basis, r.excluded_pending,
                                          ds.data_version, extra={**r.extra, "by": by, "metric": metric}))
-        parts, pending, _, _ = self._parts(ds, ds.movements, filters, True)
+        with_products = [m for m in ds.movements if ds.items.get(m.id)]   # a movement without products ranks no product
+        parts, pending, _, _ = self._parts(ds, with_products, filters, True)
         items = {i.id: (m, i) for m in ds.movements for i in ds.items.get(m.id, [])}
         products: dict[str, dict[str, Any]] = {}
 
