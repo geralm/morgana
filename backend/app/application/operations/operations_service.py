@@ -278,6 +278,8 @@ class OperationsService:
         return AuditedWriter(uow, self._codec, self._clock, self._ids, self._ids.new_id(), ctx.actor, mode,
                              ctx.trigger_type, ctx.trigger_id)
 
+    _ID_LISTS = ("links_to", "separate_from")   # movement ids without an `_ids` suffix (FR-MOV-2, DL-65)
+
     def _mask_json(self, value: Any, key: str = "") -> Any:
         """INV-10 for a stored command: every free-text value is masked. Ids are left alone (a UUID
         with dashes could look like a card number to the masker)."""
@@ -285,7 +287,8 @@ class OperationsService:
             return {k: self._mask_json(v, k) for k, v in value.items()}
         if isinstance(value, list):
             return [self._mask_json(v, key) for v in value]
-        if isinstance(value, str) and not (key == "id" or key.endswith(("_id", "_ids")) or key == "command"):
+        if isinstance(value, str) and not (key == "id" or key.endswith(("_id", "_ids")) or key in self._ID_LISTS
+                                           or key == "command"):
             return self._masker.mask(value)
         return value
 

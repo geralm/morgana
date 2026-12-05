@@ -4,7 +4,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.domain.models.enums import Lifecycle, MovementType
+from app.domain.models.enums import AuditAction, Lifecycle, MovementType
 from app.domain.models.filter import Filter, FilterOp
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -80,9 +80,16 @@ class MovementQueries:
             links_to = await uow.links.find(Filter.where(to_movement_id=movement_id, lifecycle=Lifecycle.ACTIVE))
             evidence = await uow.evidence.find(Filter.where(movement_id=movement_id))
             accounts = await uow.accounts.find(Filter.all())
-        for found in (items, links_from, links_to, evidence, accounts):
-            if not found.is_success:
+            ids = [e.id for e in evidence.value] if evidence.is_success else []
+            added = await uow.audit.find(Filter.where(record_type="evidence").and_("record_id", FilterOp.IN, ids)) \
+                if ids else None
+        for found in (items, links_from, links_to, evidence, accounts, added):
+            if found is not None and not found.is_success:
                 return found
+        # FR-DUP-3, AC-3: the group that added each evidence row, so "those were two different purchases"
+        # can undo an attach (undo_group) and register the input separately.
+        groups = {a.record_id: a.operation_group_id for a in (added.value if added else [])
+                  if a.action in (AuditAction.CREATE, AuditAction.RESTORE)}
         names = {a.id: a.name for a in accounts.value}
         m = movement.value
         return Result.ok(MovementDetail(
@@ -91,7 +98,8 @@ class MovementQueries:
                     "line_total_status": i.line_total_status.value if i.line_total_status else None} for i in items.value],
             links=[{"id": l.id, "kind": l.kind.value, "from": l.from_movement_id, "to": l.to_movement_id}
                    for l in links_from.value + links_to.value],
-            evidence=[{"document_id": e.document_id, "kind": e.kind.value, "field": e.field} for e in evidence.value],
+            evidence=[{"document_id": e.document_id, "kind": e.kind.value, "field": e.field,
+                       "added_in_group": groups.get(e.id)} for e in evidence.value],
             version=m.version))
 
     @staticmethod

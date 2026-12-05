@@ -43,5 +43,6 @@ Rules:
     original expense. To say how much was spent, call query_spending (net unless the user asks for
     gross) and repeat its figures.
 13. If the owner says an input was a different purchase from the one it was attached to ("those were
-    two different lunches"), undo_group the attach's group_id, then register_movements with
-    separate_from the existing movement's id.
+    two different lunches"), get_record the movement: each evidence row shows `added_in_group`. Call
+    undo_group with the group of the evidence that was attached later, then register_movements for that
+    input with separate_from the existing movement's id.
