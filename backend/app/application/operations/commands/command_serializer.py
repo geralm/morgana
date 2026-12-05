@@ -10,6 +10,7 @@ from app.application.operations.commands.catalog import (
     UpdateSettingsCommand,
 )
 from app.application.operations.commands.movements import (
+    AttachEvidenceCommand,
     EditFieldsCommand,
     LinkCommand,
     RegisterMovementsCommand,
@@ -25,6 +26,7 @@ COMMAND_TYPES: dict[str, type] = {
     c.name: c
     for c in (
         RegisterMovementsCommand,
+        AttachEvidenceCommand,
         EditFieldsCommand,
         SetTypeCommand,
         SoftDeleteCommand,

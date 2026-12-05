@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import dataclasses
+from dataclasses import dataclass
 from typing import Any
 
 from app.application.operations.commands.movements import (
+    AttachEvidenceCommand,
     EditFieldsCommand,
     NewMovement,
     RegisterMovementsCommand,
@@ -30,6 +32,7 @@ from app.domain.models.enums import (
 )
 from app.domain.models.filter import Filter
 from app.domain.models.movement import Item, ItemTag, Link, Movement, MovementTag, ReceiptDiscount
+from app.domain.rules.field_merger import FieldMerger
 from app.domain.rules.movement_validator import FollowUp, MovementDraft
 from app.shared.result import ErrorDetail, ErrorType, Result
 
@@ -113,6 +116,42 @@ class RegisterMovementsHandler:
         return _OK
 
     async def _register(self, new: NewMovement, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        built = _MovementParts.build(new, hc)
+        if not built.is_success:
+            return built
+        parts = built.value
+        valid = await hc.validate_draft(MovementDraft(parts.movement, parts.items, parts.discounts,
+                                                      parts.item_tags, parts.movement_tags))
+        if not valid.is_success:
+            return valid
+        evidence = await _MovementParts.evidence(new, parts.movement.id, parts.items, hc)
+        if not evidence.is_success:
+            return evidence
+        asked = self._pending.follow_up(parts.movement, parts.items, evidence.value, foreign=bool(new.foreign_currency))
+        if asked is not None:
+            hc.follow_ups.append(asked)
+        if new.foreign_currency and parts.movement.currency_choice is None:   # FR-EXT-7: the owner chooses
+            hc.follow_ups.append(FollowUp(ReviewKind.FOREIGN_CURRENCY, "FR-EXT-7", {
+                "movement_id": parts.movement.id, "currency": new.foreign_currency,
+                "printed": parts.movement.original_amount_text, "as_is_minor": new.foreign_as_is_minor}))
+        return await _MovementParts.write(hc, [parts.movement], parts.items, parts.discounts, parts.item_tags,
+                                          parts.movement_tags, evidence.value)
+
+
+@dataclass(frozen=True)
+class _Parts:
+    movement: Movement
+    items: list[Item]
+    discounts: list[ReceiptDiscount]
+    item_tags: list[ItemTag]
+    movement_tags: list[MovementTag]
+
+
+class _MovementParts:
+    """A `NewMovement` → the records it becomes (masked, INV-10). Shared by register and attach."""
+
+    @staticmethod
+    def build(new: NewMovement, hc: HandlerContext, movement_id: str | None = None) -> Result[_Parts, ErrorDetail]:
         now = hc.clock.now()
         account_id, account_source = new.account_id, new.account_source
         if account_id is None:   # FR-EXT-6: default account, and the source says so (§4.4)
@@ -126,14 +165,14 @@ class RegisterMovementsHandler:
                 and hc.actor is Actor.AGENT and not hc.approved_proposal:
             currency_choice = CurrencyChoice.CONVERT   # FR-EXT-7: Automatic converts; the amount stays pending
         movement = Movement(
-            id=hc.ids.new_id(), type=new.type, type_status=new.type_status, date=new.date,
+            id=movement_id or hc.ids.new_id(), type=new.type, type_status=new.type_status, date=new.date,
             date_status=new.date_status, amount_minor=new.amount_minor, amount_status=new.amount_status,
             original_amount_text=hc.mask(new.original_amount_text), currency_choice=currency_choice,
             account_id=account_id, account_source=account_source, counter_account_id=new.counter_account_id,
             merchant=hc.mask(new.merchant), merchant_status=new.merchant_status, category_id=new.category_id,
             category_source=new.category_source, category_status=new.category_status,
-            decided_by=_Edits.decided_by(hc), separate_override=new.separate_override, note=hc.mask(new.note),
-            created_at=now, updated_at=now,
+            decided_by=_Edits.decided_by(hc), separate_override=new.separate_override,
+            separate_from_json=list(new.separate_from), note=hc.mask(new.note), created_at=now, updated_at=now,
         )
         items = [
             Item(id=hc.ids.new_id(), movement_id=movement.id, position=position,
@@ -155,37 +194,94 @@ class RegisterMovementsHandler:
         movement_tags = [MovementTag(id=hc.ids.new_id(), movement_id=movement.id, category_id=tag_id,
                                      source=new.category_source or ValueSource.USER_STATED, created_at=now)
                          for tag_id in new.tag_ids]
-        valid = await hc.validate_draft(MovementDraft(movement, items, discounts, item_tags, movement_tags))
-        if not valid.is_success:
-            return valid
+        return Result.ok(_Parts(movement, items, discounts, item_tags, movement_tags))
 
-        evidence: list[Evidence] = []
+    @staticmethod
+    async def evidence(new: NewMovement, movement_id: str, items: list[Item],
+                       hc: HandlerContext) -> Result[list[Evidence], ErrorDetail]:
+        """Evidence rows; one that points at an item not written (attach without items) keeps only its field."""
+        now = hc.clock.now()
+        rows: list[Evidence] = []
         for e in new.evidence:
             document = await hc.require("documents", e.document_id)
             if not document.is_success:
                 return document
-            if e.item_position is not None and not 1 <= e.item_position <= len(items):
+            if e.item_position is not None and not 1 <= e.item_position <= len(new.items):
                 return Result.fail(ErrorType.VALIDATION_ERROR,
                                    ErrorDetail("invalid_input", "Evidence refers to an unknown item."))
-            evidence.append(Evidence(
-                id=hc.ids.new_id(), document_id=e.document_id, movement_id=movement.id,
-                item_id=items[e.item_position - 1].id if e.item_position else None, kind=e.kind, page=e.page,
-                field=e.field, source_text=hc.mask(e.source_text), created_at=now))
-        asked = self._pending.follow_up(movement, items, evidence, foreign=bool(new.foreign_currency))
-        if asked is not None:
-            hc.follow_ups.append(asked)
-        if new.foreign_currency and currency_choice is None:   # FR-EXT-7: the owner chooses
-            hc.follow_ups.append(FollowUp(ReviewKind.FOREIGN_CURRENCY, "FR-EXT-7", {
-                "movement_id": movement.id, "currency": new.foreign_currency,
-                "printed": movement.original_amount_text, "as_is_minor": new.foreign_as_is_minor}))
+            item_id = items[e.item_position - 1].id if e.item_position and e.item_position <= len(items) else None
+            rows.append(Evidence(
+                id=hc.ids.new_id(), document_id=e.document_id, movement_id=movement_id, item_id=item_id,
+                kind=e.kind, page=e.page, field=e.field, source_text=hc.mask(e.source_text), created_at=now))
+        return Result.ok(rows)
 
-        for repository, records in (("movements", [movement]), ("items", items), ("receipt_discounts", discounts),
-                                    ("item_tags", item_tags), ("movement_tags", movement_tags),
-                                    ("evidence", evidence)):
+    @staticmethod
+    async def write(hc: HandlerContext, *groups: list[Any]) -> Result[None, ErrorDetail]:
+        names = ("movements", "items", "receipt_discounts", "item_tags", "movement_tags", "evidence")
+        for repository, records in zip(names, groups):
             for record in records:
                 added = await hc.writer.add(repository, record)
                 if not added.is_success:
                     return added
+        return _OK
+
+
+class AttachEvidenceHandler:
+    """FR-DUP-3, INV-4: an exact match adds evidence to the existing movement instead of a second one.
+    Newly known values fill only what it lacks (DL-69); differences are reported, never applied."""
+
+    _pending = _PendingFromDocument()
+
+    def __init__(self, merger: FieldMerger) -> None:
+        self._merger = merger
+
+    async def handle(self, command: AttachEvidenceCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        current = await hc.require("movements", command.movement_id)
+        if not current.is_success:
+            return current
+        before = current.value
+        if before.lifecycle is not Lifecycle.ACTIVE:
+            return Result.fail(ErrorType.CONFLICT, ErrorDetail("not_active", "The movement is not active.",
+                                                               {"id": before.id}))
+        stored_items = await hc.uow.items.find(Filter.where(movement_id=before.id))
+        if not stored_items.is_success:
+            return stored_items
+        active_items = [i for i in stored_items.value if i.lifecycle is Lifecycle.ACTIVE]
+        built = _MovementParts.build(command.incoming, hc, movement_id=before.id)
+        if not built.is_success:
+            return built
+        incoming = built.value
+        plan = self._merger.merge(before, len(active_items), incoming.movement, len(incoming.items))
+        after = before
+        if plan.changes:
+            row = hc.codec.to_dict(before)
+            row.update(plan.changes)
+            converted = hc.codec.from_dict(type(before), row)
+            if not converted.is_success:
+                return converted
+            after = converted.value
+            updated = await hc.writer.update("movements", before, after)
+            if not updated.is_success:
+                return updated
+        new_items = incoming.items if plan.add_items else []
+        new_tags = incoming.item_tags if plan.add_items else []
+        discounts = incoming.discounts if plan.add_items else []
+        evidence = await _MovementParts.evidence(command.incoming, before.id, new_items, hc)
+        if not evidence.is_success:
+            return evidence
+        written = await _MovementParts.write(hc, [], new_items, discounts, new_tags, [], evidence.value)
+        if not written.is_success:
+            return written
+        valid = await hc.validate(after)          # VAL-4 when items arrived, VAL-3 for a filled date
+        if not valid.is_success:
+            return valid
+        asked = self._pending.follow_up(after, active_items + new_items, evidence.value,
+                                        foreign=bool(command.incoming.foreign_currency))
+        if asked is not None:
+            hc.follow_ups.append(asked)
+        hc.report.setdefault("attached", []).append({
+            "movement_id": before.id, "filled": [k for k in plan.changes if not k.endswith(("_status", "_source"))],
+            "items_added": len(new_items), "differences": plan.differences})
         return _OK
 
 

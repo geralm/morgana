@@ -81,6 +81,7 @@ from app.application.operations.commands.catalog_handlers import (
 from app.application.operations.commands.command_serializer import CommandSerializer
 from app.application.operations.commands.link_handlers import LinkHandler, UnlinkHandler
 from app.application.operations.commands.movement_handlers import (
+    AttachEvidenceHandler,
     EditFieldsHandler,
     RegisterMovementsHandler,
     RestoreHandler,
@@ -88,6 +89,7 @@ from app.application.operations.commands.movement_handlers import (
     SoftDeleteHandler,
 )
 from app.application.operations.commands.movements import (
+    AttachEvidenceCommand,
     EditFieldsCommand,
     LinkCommand,
     RegisterMovementsCommand,
@@ -143,6 +145,7 @@ from app.config.json_logging import LoggingSetup
 from app.domain.models.enums import PersistenceKind
 from app.domain.rules.card_number_masker import CardNumberMasker
 from app.domain.rules.currency_detector import CurrencyDetector
+from app.domain.rules.field_merger import FieldMerger
 from app.domain.rules.number_text import NumberText
 from app.domain.rules.printed_date_reader import PrintedDateReader
 from app.domain.rules.movement_validator import MovementValidator
@@ -204,6 +207,7 @@ class Container:
         self.review_queries = ReviewQueries(self.unit_of_work_factory, CardBuilder(), CurrencyCatalog())
         for command_type, handler in (
             (RegisterMovementsCommand, RegisterMovementsHandler()),
+            (AttachEvidenceCommand, AttachEvidenceHandler(FieldMerger())),
             (EditFieldsCommand, EditFieldsHandler()),
             (SetTypeCommand, SetTypeHandler()),
             (SoftDeleteCommand, SoftDeleteHandler()),

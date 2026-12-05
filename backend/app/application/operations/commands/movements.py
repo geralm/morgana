@@ -77,6 +77,7 @@ class NewMovement:
     category_source: ValueSource | None = None
     category_status: ValueStatus | None = None
     separate_override: bool = False
+    separate_from: list[str] = field(default_factory=list)   # DL-65: movements this must never be matched with
     note: str | None = None
     items: list[NewItem] = field(default_factory=list)
     receipt_discounts: list[NewReceiptDiscount] = field(default_factory=list)
@@ -88,6 +89,16 @@ class NewMovement:
 class RegisterMovementsCommand:
     name: ClassVar[str] = "register_movements"
     movements: list[NewMovement]
+
+
+@dataclass(frozen=True, kw_only=True)
+class AttachEvidenceCommand:
+    """FR-DUP-3, INV-4: a new input is more evidence of an existing movement. `incoming` is what the input
+    says; it fills only what the movement lacks (DL-69) and its evidence is added."""
+
+    name: ClassVar[str] = "attach_evidence"
+    movement_id: str
+    incoming: NewMovement
 
 
 @dataclass(frozen=True, kw_only=True)
