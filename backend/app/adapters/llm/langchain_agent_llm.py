@@ -49,6 +49,17 @@ class LangChainAgentLLM:
         return Result.ok(result)
 
 
+class LangChainVisionLLM:
+    """`IVisionLLM` over a LangChain chat model that accepts images (AD-20)."""
+
+    def __init__(self, model: BaseChatModel, who: ProviderIdentity) -> None:
+        self._llm = LangChainAgentLLM(model, who)
+
+    async def extract(self, image: bytes, mime_type: str, schema: type[BaseModel],
+                      instructions: str) -> Result[BaseModel, ErrorDetail]:
+        return await self._llm.structured(instructions, [ContentPart(image=image, mime_type=mime_type)], schema)
+
+
 class ProviderFailure:
     """Turns a provider exception into a content-free failed Result and log line."""
 
@@ -80,6 +91,10 @@ class DisabledCapability:
 
     async def structured(self, system: str, content: list[ContentPart],
                          schema: type[BaseModel]) -> Result[BaseModel, ErrorDetail]:
+        return self._unavailable()
+
+    async def extract(self, image: bytes, mime_type: str, schema: type[BaseModel],
+                      instructions: str) -> Result[BaseModel, ErrorDetail]:
         return self._unavailable()
 
     def _unavailable(self) -> Result[Any, ErrorDetail]:

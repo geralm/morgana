@@ -12,9 +12,11 @@ from fastapi.responses import JSONResponse
 
 from app.adapters.events.in_process.in_process_event_bus import InProcessEventBus
 from app.adapters.llm.agent_llm_resolver import AgentLLMResolver
+from app.adapters.llm.chat_model_factory import ChatModelFactory
 from app.adapters.llm.debug_tracer import DebugTracer
 from app.adapters.llm.langchain_environment import LangChainEnvironment
 from app.adapters.llm.usage_recorder import UsageRecorder
+from app.adapters.llm.vision_llm_resolver import VisionLLMResolver
 from app.adapters.persistence.csv.csv_table_store import CsvTableStore
 from app.adapters.persistence.instance_store_manager import InstanceStoreManager
 from app.adapters.persistence.row_codec import RowCodec
@@ -169,8 +171,10 @@ class Container:
         LangChainEnvironment().lock_down()   # no LangSmith tracing, ever (AD-21)
         self.usage_recorder = UsageRecorder(self.unit_of_work_factory, self.clock, self.id_generator)
         self.debug_tracer = DebugTracer(config.data_dir / "traces", self.clock, self.id_generator)
-        self.agent_llm = AgentLLMResolver(self.unit_of_work_factory, self.secrets, self.usage_recorder,
-                                          self.debug_tracer)
+        self.chat_models = ChatModelFactory(self.unit_of_work_factory, self.secrets, self.usage_recorder,
+                                            self.debug_tracer)
+        self.agent_llm = AgentLLMResolver(self.chat_models)
+        self.vision_llm = VisionLLMResolver(self.chat_models)   # photos (AD-20, A24)
 
         self.command_serializer = CommandSerializer(self.codec)
         for command_type in (UndoGroupCommand, RevertRecordCommand, RecordDocumentCommand, SubmitPlanCommand,

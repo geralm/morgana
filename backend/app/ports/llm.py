@@ -33,6 +33,18 @@ class IAgentLLM(Protocol):
                          schema: type[BaseModel]) -> Result[BaseModel, ErrorDetail]: ...
 
 
+class IVisionLLM(Protocol):
+    """The `vision` capability (ports.md, AD-20): reads a photo straight into `schema`.
+    Unconfigured → `capability_unavailable` (A22). The photo leaves the instance unmasked (A24)."""
+
+    async def extract(self, image: bytes, mime_type: str, schema: type[BaseModel],
+                      instructions: str) -> Result[BaseModel, ErrorDetail]: ...
+
+
+class IVisionLLMResolver(Protocol):
+    async def resolve(self) -> Result[IVisionLLM, ErrorDetail]: ...
+
+
 class IAgentLLMResolver(Protocol):
     """Builds the `agent` capability from current settings and secrets, once per turn, so a provider
     change applies to the next message. Unconfigured → a disabled capability (A22)."""
