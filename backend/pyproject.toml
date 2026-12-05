@@ -15,6 +15,15 @@ dependencies = [
     "python-multipart>=0.0.9",
 ]
 
+[project.optional-dependencies]
+# The document reader (AD-7, DL-54, DL-61): installed in the image, not in the unit-test environment.
+reader = [
+    "docingest",
+    "onnxruntime>=1.7,<2",   # RapidOCR's engine for the provisioned ONNX OCR models (DL-61)
+    "torch",                 # pinned to the CPU index below; docling needs it
+    "torchvision",
+]
+
 [dependency-groups]
 # Dev only (DL-36): the image installs with --no-dev.
 dev = ["pytest>=8"]
@@ -30,3 +39,14 @@ package = false
 # 1.46.0 no longer accepts (every request fails with 500). Not a new dependency:
 # fastapi already requires opentelemetry-api>=1.44. Revisit when fastapi is upgraded.
 constraint-dependencies = ["opentelemetry-api<1.46"]
+
+[tool.uv.sources]
+docingest = { path = "libs/docingest" }   # the owner's library, vendored (DL-54)
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+# CPU-only wheels: the server has no GPU, and the default ARM64 wheel bundles CUDA (DL-61).
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

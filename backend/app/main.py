@@ -24,6 +24,7 @@ from app.adapters.persistence.table_unit_of_work import TableStore, TableUnitOfW
 from app.adapters.secrets.file_secret_store import FileSecretStore
 from app.adapters.secrets.secret_key_file import SecretKeyFile
 from app.adapters.security.argon2_password_hasher import Argon2PasswordHasher
+from app.adapters.parser.docingest.docingest_parser import DocingestParser
 from app.adapters.storage.encrypting.encrypting_storage_provider import EncryptingStorageProvider
 from app.adapters.storage.local.local_storage_provider import LocalStorageProvider
 from app.agents.assistant.assistant_graph import AssistantGraph
@@ -114,6 +115,7 @@ from app.application.operations.undo_planner import UndoPlanner
 from app.application.operations.operations_service import OperationsService
 from app.application.review.review_item_factory import ReviewItemFactory
 from app.application.settings.capabilities_service import CapabilitiesService
+from app.application.settings.ocr_language_source import OcrLanguageSource
 from app.application.settings.settings_service import SettingsService
 from app.application.settings.usage_report import UsageReport
 from app.application.setup.setup_service import SetupService
@@ -215,6 +217,9 @@ class Container:
         self.auth = AuthService(self.unit_of_work_factory, self.password_hasher, LoginRateLimiter(self.clock),
                                 self.clock, self.id_generator)
         self.capabilities = CapabilitiesService(self.unit_of_work_factory, self.operations, self.secrets)
+        # The document reader (AD-7, DL-54): off when APP_MODELS_DIR is unset (tests, dev CLI).
+        self.document_parser = DocingestParser(
+            config.models_dir, OcrLanguageSource(self.unit_of_work_factory, self.instance_store))
         self.session_cookie = SessionCookie()
         self.setup_controller = SetupController(self.setup, self.auth, self.capabilities, self.session_cookie,
                                                 self.result_http_mapper)
@@ -284,6 +289,12 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await container.event_log.start()   # before any request can publish (api.md §3 replay)
+        if container.config.models_dir is not None:
+            # Fail at startup, not on the first document (AD-7): missing package or model refuses to start.
+            reader = await container.document_parser.start()
+            if not reader.is_success:
+                _logger.error("startup_refused", extra={"fields": {"code": reader.error_details.code}})
+                raise RuntimeError(reader.error_details.message)
         yield
         await container.chat_turns.wait_idle()
         await container.event_log.stop()

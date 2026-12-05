@@ -5,6 +5,10 @@
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
+*.egg-info/
+# docingest's own test corpus stays local (DL-54)
+backend/libs/docingest/tests/
 
 # Frontend
 node_modules/

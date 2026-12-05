@@ -57,6 +57,14 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-04 | DL-51 | Natural-language resolution: the agent's `propose_resolution` sends `resolve_review` as the agent, which always becomes a confirmation card (`proposed_change` holding the `resolve_review` command) in Pilot and Automatic and is refused in Planning. Corrections use the normal write tools under the mode rules. | Epic 3, FR-REV-4 |
 | 2026-12-04 | DL-52 | A card becomes outdated when a committed change touches a record it is about (the records its stored command changes, or its follow-up's movement), including undo and deletion: the item's `card_version` rises in the same commit and `card_outdated` + `card_updated` are sent. Unrelated changes leave cards alone. | Epic 3, FR-DSH-5, OPS-4, NFR-11 |
 | 2026-12-04 | DL-53 | Reject is a card option: the item becomes `resolved` with the decision `rejected`. Dismiss sets an item aside as `dismissed` without a decision. Neither writes anything but the review item. Supersedes the Epic 2 Debug list of DL-42. | Epic 3, FR-REV-1, DL-42 |
+| 2026-12-05 | DL-54 | docingest is used as pasted by the owner (newer than the sandbox copy: `max_parallel_reads`, `IDocumentReader`, `ImageFileReader`). It is installed as the optional extra `reader`, present in the backend image and absent from the unit-test environment. Models are provisioned at image build (`--lang spa,eng`) and nothing is downloaded at runtime. | Epic 4, AD-7, architecture.md §2 |
+| 2026-12-05 | DL-55 | docingest takes one OCR language: the first code of `settings.ocr_languages` (default `spa`). Both `spa` and `eng` are provisioned. `max_parallel_reads=1`. | Epic 4, ports.md, AD-7 |
+| 2026-12-05 | DL-56 | Ambiguous printed dates: a day over 12 settles the order; otherwise day first, unless the home currency is USD (month first). An unreadable date stays `pending`. | Epic 4, FR-EXT-4 |
+| 2026-12-05 | DL-57 | Uploads: up to 10 files per message, 20 MB each, JPEG, PNG, WebP or PDF; PDFs up to 30 pages (confirms the proposed max PDF pages). Office documents are not accepted yet. | Epic 4, FR-CAP-1, ports.md |
+| 2026-12-05 | DL-58 | Until Epic 8, a statement or a non-receipt document writes no movements: the file is kept and the summary says nothing was registered and why. Epic 8 adds the unprocessed list and deletes non-financial files (FR-CAP-4). | Epic 4, FR-CAP-4, FR-CAP-6 |
+| 2026-12-05 | DL-59 | After ingestion, the assistant writes the chat summary from the ingestion results given as facts (counts, pending fields, card ids); it computes no figures. | Epic 4, agents.md §1, AC-1 |
+| 2026-12-05 | DL-60 | An item's "receipt region" (AC-1) is its evidence row: page and the line as read. Evidence opens the original photo or the PDF at that page. | Epic 4, AC-1, NFR-12 |
+| 2026-12-05 | DL-61 | The `reader` extra adds `onnxruntime>=1.7,<2` (approved by the owner) so RapidOCR runs its provisioned ONNX models; without it scanned pages come back empty. torch and torchvision come from the PyTorch CPU index (no GPU libraries). Verified offline (`--network none`) on the owner's sample PDFs. | Epic 4, AD-7, DL-54 |
 
 ## Proposed values awaiting the owner's confirmation
 
@@ -69,6 +77,6 @@ These were set by the handoff package to make the spec implementable. They are s
 | Date check thresholds (VAL-3) | Future dates, or older than 365 days → `date_check` review item | operations.md §3 | 1 |
 | Session lifetime | 90 days, sliding | architecture.md §5 | 2 |
 | Sandbox limits | CPU 10 s, memory 512 MB, wall 20 s; import allowlist as listed | architecture.md §6 | 12 |
-| Max PDF pages | 30 | ports.md | 4 |
+| Max PDF pages | 30 (confirmed, DL-57) | ports.md | 4 |
 | Debug tracing expiry | 7 days | architecture.md §7 | 2 |
 | Performance targets | NFR-9 to NFR-11 as written | requirements.md §6 | all |

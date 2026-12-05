@@ -17,6 +17,7 @@ class BootstrapConfig:
     data_dir: Path = Path("/app/data")
     files_dir: Path = Path("/app/files")
     log_level: str = "INFO"
+    models_dir: Path | None = None   # docingest models (APP_MODELS_DIR); unset = document reading off (DL-54)
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> Result["BootstrapConfig", ErrorDetail]:
@@ -25,5 +26,6 @@ class BootstrapConfig:
                 data_dir=Path(environ.get("APP_DATA_DIR", "/app/data")),
                 files_dir=Path(environ.get("APP_FILES_DIR", "/app/files")),
                 log_level=environ.get("APP_LOG_LEVEL", "INFO").upper(),
+                models_dir=Path(environ["APP_MODELS_DIR"]) if environ.get("APP_MODELS_DIR") else None,
             )
         )
