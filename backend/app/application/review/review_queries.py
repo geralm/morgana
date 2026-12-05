@@ -68,12 +68,13 @@ class ReviewQueries:
     async def _context(self, uow: IUnitOfWork, items: list[ReviewItem]) -> Result[CardContext, ErrorDetail]:
         settings = await uow.settings.get()
         accounts = await uow.accounts.find(Filter.all())
-        for found in (settings, accounts):
+        categories = await uow.categories.find(Filter.all())
+        for found in (settings, accounts, categories):
             if not found.is_success:
                 return found
         s = settings.value
         ctx = CardContext(text=CardText(s.language if s else "en", s.home_currency if s else None, self._currencies),
-                          accounts={a.id: a for a in accounts.value})
+                          accounts={a.id: a for a in accounts.value}, categories={c.id: c for c in categories.value})
         targets = await self._targets(uow, items)
         if not targets.is_success:
             return targets

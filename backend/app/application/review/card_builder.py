@@ -5,6 +5,7 @@ from typing import Any
 
 from app.application.review.card_text import CardText
 from app.domain.models.account import Account
+from app.domain.models.category import Category
 from app.domain.models.document import Document, Evidence
 from app.domain.models.enums import EvidenceKind, ReviewKind, ReviewStatus
 from app.domain.models.movement import Movement
@@ -17,6 +18,7 @@ class CardContext:
 
     text: CardText
     accounts: dict[str, Account] = field(default_factory=dict)
+    categories: dict[str, Category] = field(default_factory=dict)
     movements: dict[str, Movement] = field(default_factory=dict)
     evidence: dict[str, list[Evidence]] = field(default_factory=dict)      # by movement id
     documents: dict[str, Document] = field(default_factory=dict)          # by message id
@@ -72,8 +74,11 @@ class CardBuilder:
         if item.kind is ReviewKind.ACCOUNT_PROPOSAL:
             return (t.t("account.title", name=str(op.get("account_name", ""))),
                     t.t("account.body", kind=t.t(f"kind.{op.get('kind', 'other')}")))
-        if item.kind is ReviewKind.CATEGORY_PROPOSAL:
-            return t.t("category.title", name=str(op.get("name", ""))), t.t("category.body")
+        if item.kind is ReviewKind.CATEGORY_PROPOSAL:   # FR-CLS-2
+            key = "category.title.tag" if op.get("kind") == "tag" else "category.title"
+            parent = ctx.categories.get(str(op.get("parent_id")))
+            body = t.t("category.body.under", parent=parent.name) if parent is not None else t.t("category.body")
+            return t.t(key, name=str(op.get("category_name", ""))), body
         if item.kind is ReviewKind.PROPOSED_CHANGE:
             if op.get("command") == "resolve_review":
                 target = ctx.review_items.get(str(op.get("review_item_id")))
@@ -144,6 +149,12 @@ class CardBuilder:
                                         "to": self._known(op.get("to_movement_id"), ctx)})]
         if command == "unlink":
             return [t.t("cmd.unlink")]
+        if command == "rename_category":   # FR-CLS-1
+            return [t.t("cmd.rename_category", old=self._category(op.get("category_id"), ctx),
+                        new=str(op.get("new_name", "")))]
+        if command == "set_category_active":
+            key = "cmd.reactivate_category" if op.get("active") else "cmd.deactivate_category"
+            return [t.t(key, category=self._category(op.get("category_id"), ctx))]
         if command == "undo_group":
             return [t.t("cmd.undo")]
         if command == "revert_record":
@@ -166,6 +177,15 @@ class CardBuilder:
         else:
             return t.field(name)
         return t.t("change.to", field=t.field(name), value=shown)
+
+    @staticmethod
+    def _category(category_id: Any, ctx: CardContext) -> str:
+        """"Food › Groceries": a subcategory is shown with its parent."""
+        category = ctx.categories.get(str(category_id))
+        if category is None:
+            return ctx.text.t("category.unknown")
+        parent = ctx.categories.get(category.parent_id) if category.parent_id else None
+        return f"{parent.name} › {category.name}" if parent is not None else category.name
 
     def _known(self, movement_id: Any, ctx: CardContext) -> str:
         return self._movement_text(ctx.movements.get(str(movement_id)), ctx)
