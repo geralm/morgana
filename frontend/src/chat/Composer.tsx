@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useI18n } from "../shared/i18n/I18n";
 import type { ReviewCard } from "../types/api";
+import { VoiceButton, VoiceHint } from "./VoiceButton";
 
 const MAX_LENGTH = 4000;
 // DL-57: what a message may carry. The server checks again, from the file's bytes.
@@ -10,10 +11,11 @@ const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 
 /** Text, photos and PDFs (FR-CAP-1). Enter sends; Shift+Enter adds a line. "Attach" picks photos or PDFs;
  * "Camera" opens the phone camera. When answering a card in words (FR-REV-4) the card is named above the box. */
-export function Composer({ onSend, answering, onCancelAnswer }: {
+export function Composer({ onSend, answering, onCancelAnswer, voiceAvailable }: {
   onSend: (text: string, files: File[]) => Promise<boolean>;
   answering: ReviewCard | null;
   onCancelAnswer: () => void;
+  voiceAvailable: boolean;
 }) {
   const i18n = useI18n();
   const [text, setText] = useState("");
@@ -64,6 +66,16 @@ export function Composer({ onSend, answering, onCancelAnswer }: {
     }
   }
 
+  async function sendVoice(file: File) {
+    if (file.size > MAX_BYTES) {
+      setProblem(i18n.t("chat.files.tooBig", { name: file.name }));
+      return;
+    }
+    setBusy(true);
+    await onSend("", [file]);   // a voice note is its own message: the transcript becomes its text (FR-CAP-2)
+    setBusy(false);
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
@@ -91,6 +103,7 @@ export function Composer({ onSend, answering, onCancelAnswer }: {
         </ul>
       )}
       {problem && <p className="error" role="alert">{problem}</p>}
+      <VoiceHint available={voiceAvailable} />
       <div className="composer">
         <input ref={picker} type="file" accept={ACCEPT} multiple hidden onChange={(e) => add(e.target.files)} />
         <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => add(e.target.files)} />
@@ -98,6 +111,7 @@ export function Composer({ onSend, answering, onCancelAnswer }: {
           onClick={() => picker.current?.click()}>📎</button>
         <button type="button" className="icon" aria-label={i18n.t("chat.files.camera")} title={i18n.t("chat.files.camera")}
           onClick={() => camera.current?.click()}>📷</button>
+        <VoiceButton available={voiceAvailable} busy={busy} onAudio={(file) => void sendVoice(file)} />
         <textarea ref={box} rows={1} maxLength={MAX_LENGTH} value={text} placeholder={i18n.t("chat.placeholder")}
           aria-label={i18n.t("chat.placeholder")} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} />
         <button type="submit" className="primary" disabled={busy || (!text.trim() && files.length === 0)}>

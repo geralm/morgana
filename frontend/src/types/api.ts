@@ -79,7 +79,13 @@ export interface ChatMessage {
 }
 
 /** A chart of an engine result (values copied, money in minor units) or an Excel download (DL-83). */
-export type MessageAttachment = ChartAttachment | ExportAttachment;
+export type MessageAttachment = ChartAttachment | ExportAttachment | UnprocessedNotice;
+/** FR-ERR-3: what was not processed, shown under the reply whatever the assistant wrote. */
+export interface UnprocessedNotice {
+  type: "unprocessed";
+  items: { unprocessed_id: string; filename: string | null; part: string; reason_code: string; reason_text: string;
+           has_file: boolean }[];
+}
 export interface ChartAttachment {
   type: "chart";
   kind: "bar" | "line";
@@ -107,7 +113,23 @@ export interface AttachedFile {
   id: string;
   filename: string;
   mime_type: string;
-  kind: "photo" | "pdf";
+  kind: "photo" | "pdf" | "voice";
+  kept?: boolean;   // false: a non-financial input whose file was not kept (FR-CAP-4, DL-96)
+}
+
+/** An input, or part of one, that could not be processed (FR-ERR-2, `GET /api/unprocessed`). */
+export interface UnprocessedItem {
+  id: string;
+  document_id: string;
+  part: string;
+  reason_code: string;
+  reason_text: string;
+  status: "open" | "retried" | "resolved_manually" | "dismissed";
+  created_at: string;
+  filename: string | null;
+  kind: string | null;
+  message_id: string | null;
+  has_file: boolean;
 }
 
 export interface AcceptedMessage {
@@ -117,7 +139,7 @@ export interface AcceptedMessage {
 }
 
 /** `progress` (api.md §3, NFR-10): one file's stage while it is read. */
-export type ProgressStage = "storing" | "reading" | "extracting" | "matching" | "classifying" | "done";
+export type ProgressStage = "storing" | "reading" | "extracting" | "matching" | "classifying" | "transcribing" | "done";
 export interface ProgressEvent {
   document_id: string;
   stage: ProgressStage;

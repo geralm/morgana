@@ -1,14 +1,16 @@
 import { SimpleChart } from "../charts/SimpleChart";
+import { UnprocessedNotice } from "../unprocessed/UnprocessedNotice";
 import { useI18n } from "../shared/i18n/I18n";
 import type { MessageAttachment } from "../types/api";
 
-/** Charts and Excel downloads of an assistant reply (DL-83). The download is a plain same-origin link: the
+/** Charts, Excel downloads and the "not processed" notice of an assistant reply (DL-83, FR-ERR-3). The download is a plain same-origin link: the
  * session cookie authorizes it and the file never passes through scripts. */
 export function MessageAttachments({ attachments }: { attachments: MessageAttachment[] }) {
   const i18n = useI18n();
   return (
     <div className="reply-attachments">
-      {attachments.map((a, i) => a.type === "chart" ? <SimpleChart key={i} chart={a} /> : (
+      {attachments.map((a, i) => a.type === "chart" ? <SimpleChart key={i} chart={a} />
+        : a.type === "unprocessed" ? <UnprocessedNotice key={i} notice={a} /> : (
         <div key={i} className="export-link">
           <a href={`/api/exports/${encodeURIComponent(a.export_id)}`} download={a.filename}>
             {i18n.t("export.download", { filename: a.filename })}

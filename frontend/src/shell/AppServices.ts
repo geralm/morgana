@@ -7,6 +7,7 @@ import { ReviewApi } from "../api/ReviewApi";
 import { SettingsApi } from "../api/SettingsApi";
 import { CatalogApi } from "../api/CatalogApi";
 import { SetupApi } from "../api/SetupApi";
+import { UnprocessedApi } from "../api/UnprocessedApi";
 
 /** The API clients and the event stream, built once for the whole app. */
 export class AppServices {
@@ -17,6 +18,7 @@ export class AppServices {
   readonly catalog = new CatalogApi(this.client);
   readonly messages = new MessagesApi(this.client);
   readonly review = new ReviewApi(this.client);
+  readonly unprocessed = new UnprocessedApi(this.client);
   readonly events = new EventStream();
 }
 

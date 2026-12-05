@@ -93,10 +93,22 @@ function others(list: ReviewCard[]): ReviewCard[] {
   return list.filter((c) => c.kind !== "classification");
 }
 
-/** A photo or PDF the owner sent (FR-CAP-3): it opens the original; while it is read, its stage (NFR-10). */
+/** A photo, PDF or voice note the owner sent (FR-CAP-3): it opens or plays the original; while it is read, its
+ * stage (NFR-10). A non-financial input that was not kept shows only its name (FR-CAP-4). */
 function Attachment({ file, stage }: { file: AttachedFile; stage: ProgressStage | undefined }) {
   const i18n = useI18n();
   const url = `/api/documents/${encodeURIComponent(file.id)}/file`;
+  if (file.kept === false) {
+    return <li className="attachment"><span className="file-chip muted">🗑 {file.filename} · {i18n.t("chat.files.notKept")}</span></li>;
+  }
+  if (file.kind === "voice") {
+    return (
+      <li className="attachment voice">
+        <audio controls preload="none" src={url} aria-label={file.filename} />
+        {stage && stage !== "done" && <span className="muted stage">{i18n.t(`chat.stage.${stage}`)}</span>}
+      </li>
+    );
+  }
   return (
     <li className="attachment">
       <a href={url} target="_blank" rel="noopener noreferrer" aria-label={i18n.t("chat.files.open", { name: file.filename })}>

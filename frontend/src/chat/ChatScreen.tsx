@@ -10,6 +10,7 @@ import type {
 import { Composer } from "./Composer";
 import { MessageList, type PendingReply } from "./MessageList";
 import { ModeSwitcher } from "./ModeSwitcher";
+import { UnprocessedContext } from "../unprocessed/UnprocessedNotice";
 
 const PAGE = 50;
 
@@ -19,11 +20,12 @@ const PAGE = 50;
  * history is reloaded, so what is shown is what was stored (masked, INV-10). Cards follow
  * `card_created` / `card_updated` events (FR-DSH-5). Opening the chat asks for the review reminder (DL-50).
  */
-export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
+export function ChatScreen({ initialMode, onLogout, onSettings, onReview, onUnprocessed }: {
   initialMode: Mode;
   onLogout: () => void;
   onSettings: () => void;
   onReview: () => void;
+  onUnprocessed: () => void;
 }) {
   const i18n = useI18n();
   const services = useServices();
@@ -37,6 +39,11 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
   const [cards, setCards] = useState(new CardTracker());
   const [answering, setAnswering] = useState<ReviewCard | null>(null);
   const [progress, setProgress] = useState<Record<string, ProgressStage>>({});
+  const [openUnprocessed, setOpenUnprocessed] = useState<Set<string>>(new Set());
+  const [voiceAvailable, setVoiceAvailable] = useState(false);
+  const refreshUnprocessed = useCallback(() => {
+    void services.unprocessed.list("open").then((r) => r.ok && setOpenUnprocessed(new Set(r.data.items.map((i) => i.id))));
+  }, [services]);
   const lastMessage = useRef<string | null>(null);
   lastMessage.current = messages.length > 0 ? messages[messages.length - 1]!.id : null;
   const onCard = useCallback((card: ReviewCard) => setCards((tracker) => tracker.with(card, lastMessage.current)), []);
@@ -54,6 +61,8 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
 
   useEffect(() => {
     void reload();
+    refreshUnprocessed();
+    void services.setup.status().then((r) => r.ok && setVoiceAvailable(r.data.capabilities_configured.includes("transcription")));
     void services.review.list().then((result) => result.ok && setReviews(result.data.cards.length));
     void services.review.remind().then((result) => result.ok && result.data.message && void reload());
     const offToken = services.events.on("token", (data) => {
@@ -62,6 +71,7 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
     });
     const offDone = services.events.on("message_done", (data) => {
       const { message_id } = data as MessageDoneEvent;
+      refreshUnprocessed();
       void reload().then(() => {
         setWaiting((current) => current.filter((id) => id !== message_id));
         setStreams(({ [message_id]: _done, ...rest }) => rest);
@@ -100,7 +110,7 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
       id: result.data.message_id, role: "user", content: text, document_ids: result.data.document_ids, cards: [],
       files: result.data.document_ids.map((id, i) => ({
         id, filename: files[i]?.name ?? "", mime_type: files[i]?.type ?? "",
-        kind: files[i]?.type === "application/pdf" ? "pdf" : "photo",
+        kind: files[i]?.type === "application/pdf" ? "pdf" : files[i]?.type.startsWith("audio/") ? "voice" : "photo",
       })),
       created_at: new Date().toISOString(),
     };
@@ -134,6 +144,11 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
         <h1>{i18n.t("app.title")}</h1>
         <ModeSwitcher mode={mode} disabled={modeBusy} onChange={(next) => void changeMode(next)} />
         <div className="row end">
+          {openUnprocessed.size > 0 && (
+            <button type="button" className="badge warn" onClick={onUnprocessed}>
+              {i18n.t("unprocessed.link", { count: openUnprocessed.size })}
+            </button>
+          )}
           {reviews > 0 && (
             <button type="button" className="badge" onClick={onReview}>
               {i18n.t("chat.reviews", { count: reviews })}
@@ -148,12 +163,15 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
         </div>
       </header>
       <section className="chat-body">
-        <MessageList messages={messages} pending={pending} cards={cards} progress={progress} onCard={onCard}
-          onAnswer={setAnswering} />
+        <UnprocessedContext.Provider value={{ open: openUnprocessed, refresh: refreshUnprocessed, showList: onUnprocessed }}>
+          <MessageList messages={messages} pending={pending} cards={cards} progress={progress} onCard={onCard}
+            onAnswer={setAnswering} />
+        </UnprocessedContext.Provider>
       </section>
       <footer className="chat-footer">
         <ErrorText error={error} />
-        <Composer onSend={send} answering={answering} onCancelAnswer={() => setAnswering(null)} />
+        <Composer onSend={send} answering={answering} onCancelAnswer={() => setAnswering(null)}
+          voiceAvailable={voiceAvailable} />
       </footer>
     </div>
   );

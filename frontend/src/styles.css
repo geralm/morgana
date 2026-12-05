@@ -173,3 +173,17 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .chart-notes { margin: 0.5rem 0 0; font-size: 0.85rem; }
 .export-link { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: 12px; }
 .export-link a { min-height: 44px; display: flex; align-items: center; overflow-wrap: anywhere; }
+
+/* Voice notes and what was not processed (Epic 8, FR-CAP-2, FR-ERR-2, FR-ERR-3, A23). */
+.badge.warn { background: #fee2e2; color: var(--error); }
+.icon.recording { color: var(--error); min-width: 4rem; }
+.rec-time { font-size: 0.8rem; margin-left: 0.25rem; font-variant-numeric: tabular-nums; }
+.voice-hint { margin: 0.25rem 0 0; font-size: 0.85rem; }
+.attachment.voice audio { width: min(100%, 280px); height: 40px; }
+.unprocessed-notice { border: 1px solid var(--error); border-radius: 12px; padding: 0.75rem; margin-top: 0.5rem; }
+.unprocessed-notice ul { list-style: none; margin: 0.25rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.unprocessed-notice li { display: flex; flex-direction: column; gap: 0.15rem; align-items: flex-start; }
+.unprocessed-what { overflow-wrap: anywhere; }
+.unprocessed-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.unprocessed-list h3 { overflow-wrap: anywhere; margin: 0 0 0.25rem; }
+.row.wrap { flex-wrap: wrap; gap: 0.5rem; }

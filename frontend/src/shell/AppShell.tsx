@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChatScreen } from "../chat/ChatScreen";
 import { ReviewQueueScreen } from "../review/ReviewQueueScreen";
+import { UnprocessedScreen } from "../unprocessed/UnprocessedScreen";
 import { useI18n } from "../shared/i18n/I18n";
 import type { Mode } from "../types/api";
 import { useServices } from "./AppServices";
@@ -17,7 +18,8 @@ type Screen =
   | { kind: "login" }
   | { kind: "chat"; mode: Mode }
   | { kind: "settings" }
-  | { kind: "review" };
+  | { kind: "review" }
+  | { kind: "unprocessed" };
 
 const RETRY_MS = 3000;
 
@@ -63,7 +65,8 @@ export function AppShell() {
     return undefined;
   }, [screen, resolve]);
 
-  const loggedIn = screen.kind === "chat" || screen.kind === "settings" || screen.kind === "review";
+  const loggedIn = screen.kind === "chat" || screen.kind === "settings" || screen.kind === "review"
+    || screen.kind === "unprocessed";
   useEffect(() => {
     if (!loggedIn) {
       return undefined;
@@ -86,11 +89,14 @@ export function AppShell() {
     case "chat":
       return (
         <ChatScreen initialMode={screen.mode} onLogout={() => setScreen({ kind: "login" })}
-          onSettings={() => setScreen({ kind: "settings" })} onReview={() => setScreen({ kind: "review" })} />
+          onSettings={() => setScreen({ kind: "settings" })} onReview={() => setScreen({ kind: "review" })}
+          onUnprocessed={() => setScreen({ kind: "unprocessed" })} />
       );
     case "settings":
       return <SettingsScreen onBack={() => void resolve()} onLoggedOut={() => setScreen({ kind: "login" })} />;
     case "review":
       return <ReviewQueueScreen onBack={() => void resolve()} />;
+    case "unprocessed":
+      return <UnprocessedScreen onBack={() => void resolve()} />;
   }
 }
