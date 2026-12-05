@@ -7,6 +7,7 @@ from typing import Any
 
 from app.application.ingestion.incoming_file import IncomingFile
 from app.application.operations.commands.intake import (
+    MarkUnprocessedRetriedCommand,
     RecordDocumentResultCommand,
     RecordFileCommand,
     RecordUnprocessedCommand,
@@ -14,6 +15,7 @@ from app.application.operations.commands.intake import (
 from app.application.operations.context import Context
 from app.application.operations.operations_service import OperationsService
 from app.domain.models.enums import Actor, DocumentKind, ProcessingStatus, TriggerType
+from app.domain.models.filter import Filter
 from app.domain.models.events import DomainEvent, EventType
 from app.domain.rules.card_number_masker import CardNumberMasker
 from app.ports.events import IEventBus
@@ -75,6 +77,7 @@ class VoiceIntake:
             outcome.unprocessed.append({"part": "whole", "reason_code": "storage_failed",
                                         "reason_text": "The voice note could not be stored."})
             return await self._done(outcome)
+        await self._retried_earlier(file, system)
         return await self._done(await self.transcribe(file.document_id, file.data, file.mime_type, message_id, outcome))
 
     async def transcribe(self, document_id: str, audio: bytes, mime_type: str, message_id: str | None,
@@ -98,6 +101,15 @@ class VoiceIntake:
             document_id=document_id, processing_status=ProcessingStatus.PROCESSED, text=text), system)
         outcome.status, outcome.transcript = "transcribed", text
         return outcome
+
+    async def _retried_earlier(self, file: IncomingFile, system: Context) -> None:
+        """DL-93: the same voice note sent again (or retried) is being transcribed again here."""
+        async with self._units.read() as uow:
+            found = await uow.documents.find(Filter.where(sha256=hashlib.sha256(file.data).hexdigest()))
+        for earlier in found.value if found.is_success else []:
+            if (earlier.id != file.document_id and earlier.kind is DocumentKind.VOICE
+                    and earlier.processing_status is ProcessingStatus.FAILED):
+                await self._operations.execute(MarkUnprocessedRetriedCommand(document_id=earlier.id), system)
 
     async def _unprocessed(self, outcome: VoiceOutcome, code: str, text: str, system: Context) -> VoiceOutcome:
         outcome.unprocessed.append({"part": "whole", "reason_code": code, "reason_text": text})

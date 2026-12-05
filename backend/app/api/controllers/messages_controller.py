@@ -62,7 +62,7 @@ class MessagesController:
         attached = await self._files.attached([d for m in page.value for d in m.document_ids_json])
         if not attached.is_success:
             return self._mapper.to_response(attached)
-        files = {k: {"id": f.id, "filename": f.filename, "mime_type": f.mime_type, "kind": f.kind}
+        files = {k: {"id": f.id, "filename": f.filename, "mime_type": f.mime_type, "kind": f.kind, "kept": f.kept}
                  for k, f in attached.value.items()}
         return self._mapper.to_response(Result.ok({"messages": [
             {"id": m.id, "role": m.role.value, "content": m.content, "document_ids": m.document_ids_json,

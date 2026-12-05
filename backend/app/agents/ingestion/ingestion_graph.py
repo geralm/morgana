@@ -14,6 +14,8 @@ from app.application.ingestion.extraction_checker import CheckContext, CheckedEx
 from app.application.ingestion.extraction_result import ExtractionBatch
 from app.application.ingestion.incoming_file import IncomingFile
 from app.application.operations.commands.intake import (
+    DiscardDocumentFileCommand,
+    MarkUnprocessedRetriedCommand,
     RecordDocumentResultCommand,
     RecordFileCommand,
     RecordUnprocessedCommand,
@@ -202,9 +204,13 @@ class IngestionGraph:
             outcome.unprocessed.append({"part": "whole", "reason_code": "storage_failed"})
             return {"outcome": outcome, "stop": True}
         found = {"document_id": document_id, "kind": kind, "outcome": outcome}
+        failed_pages: set[int] = set()
+        if earlier is not None and earlier.processing_status in (ProcessingStatus.FAILED, ProcessingStatus.PARTIAL):
+            failed_pages = await self._failed_pages(earlier.id)   # read before they are marked retried
+            # DL-93: sent again, so the earlier copy's open items are now being retried here.
+            await self._operations.execute(MarkUnprocessedRetriedCommand(document_id=earlier.id), self._system(state))
         if earlier is None or earlier.processing_status is ProcessingStatus.FAILED:
             return found                     # never read, or failed whole: read it again
-        failed_pages = await self._failed_pages(earlier.id) if earlier.processing_status is ProcessingStatus.PARTIAL else set()
         if failed_pages:                     # FR-DUP-5, rule 6: only the pages that failed before
             outcome.retried_pages = sorted(failed_pages)
             return {**found, "only_pages": failed_pages}
@@ -214,6 +220,20 @@ class IngestionGraph:
             document_id=document_id, processing_status=ProcessingStatus.PROCESSED,
             document_type=earlier.document_type, report={"duplicate_of": earlier.id}), self._system(state))
         return {**found, "stop": True}
+
+    async def _discard(self, state: _State) -> None:
+        """FR-CAP-4, DL-96: a non-financial file is not kept. The document stays, without its file; the bytes are
+        deleted unless another document holds the same ones (DL-66)."""
+        async with self._units.read() as uow:
+            document = (await uow.documents.get(state["document_id"])).value
+            key = document.storage_key if document else None
+            sharing = (await uow.documents.find(Filter.where(storage_key=key))).value if key else []
+        discarded = await self._operations.execute(DiscardDocumentFileCommand(document_id=state["document_id"]),
+                                                   self._system(state))
+        if key and discarded.is_success and not [d for d in sharing or [] if d.id != state["document_id"]]:
+            deleted = await self._storage.delete(key)
+            if not deleted.is_success:
+                _logger.warning("file_not_deleted", extra={"fields": {"code": deleted.error_details.code}})
 
     async def _earlier(self, digest: str) -> Any:
         """The latest earlier file with the same bytes, if any (photos and PDFs; text has its own rule)."""
@@ -332,6 +352,8 @@ class IngestionGraph:
             await self._operations.execute(RecordDocumentResultCommand(
                 document_id=state["document_id"], processing_status=ProcessingStatus.PROCESSED,
                 document_type=document_type), self._system(state))
+            if document_type is DocumentType.NON_FINANCIAL:
+                await self._discard(state)
             outcome.status = "not_registered"
             outcome.unprocessed.append({"part": "whole", "reason_code": reason})
             return {"outcome": outcome, "stop": True}

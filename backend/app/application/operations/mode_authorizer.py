@@ -18,10 +18,14 @@ from app.application.operations.commands.classification import (
     UpdateHintCommand,
 )
 from app.application.operations.commands.intake import (
+    DiscardDocumentFileCommand,
+    DismissUnprocessedCommand,
+    MarkUnprocessedRetriedCommand,
     RecordDocumentCommand,
     RecordDocumentResultCommand,
     RecordFileCommand,
     RecordUnprocessedCommand,
+    ResolveUnprocessedCommand,
     SubmitPlanCommand,
 )
 from app.application.operations.commands.movements import LinkCommand
@@ -50,8 +54,9 @@ class ModeAuthorizer:
 
     # Ingestion bookkeeping runs as the system in every mode (operations.md §2).
     _SYSTEM_ONLY = (InitializeInstanceCommand, SeedCatalogCommand, RecordDocumentCommand, RecordReviewReminderCommand,
-                    RecordFileCommand, RecordDocumentResultCommand, RecordUnprocessedCommand, StoreHintEmbeddingsCommand)
-    _OWNER_ONLY = (DismissReviewCommand, ResolveBatchCommand)
+                    RecordFileCommand, RecordDocumentResultCommand, RecordUnprocessedCommand, StoreHintEmbeddingsCommand,
+                    MarkUnprocessedRetriedCommand, DiscardDocumentFileCommand)
+    _OWNER_ONLY = (DismissReviewCommand, ResolveBatchCommand, DismissUnprocessedCommand, ResolveUnprocessedCommand)
 
     def before(self, command: Any, ctx: Context, mode: Mode) -> Result[Decision, ErrorDetail]:
         """Checked before anything runs. Agent writes are validated first, then proposed (DL-9)."""
@@ -60,7 +65,8 @@ class ModeAuthorizer:
         if ctx.actor is Actor.SYSTEM and not isinstance(command, self._SYSTEM_ONLY):
             return self._forbidden("The system actor only performs bookkeeping.")
         if isinstance(command, self._OWNER_ONLY) and ctx.actor not in (Actor.USER_CHAT, Actor.USER_DASHBOARD):
-            return self._forbidden("Only the owner sets cards aside or confirms them together.")
+            return self._forbidden("Only the owner sets cards or unprocessed items aside, confirms cards together, "
+                                   "or marks an item entered by hand.")
         if isinstance(command, SubmitPlanCommand):
             # Plans are Planning Mode output (agents.md §3); they change no financial data.
             if ctx.actor is Actor.AGENT and mode is not Mode.PLANNING:

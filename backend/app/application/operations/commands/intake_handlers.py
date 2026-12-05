@@ -8,12 +8,17 @@ from app.application.operations.commands.intake import (
     RecordDocumentCommand,
     RecordDocumentResultCommand,
     RecordFileCommand,
+    DiscardDocumentFileCommand,
+    DismissUnprocessedCommand,
+    MarkUnprocessedRetriedCommand,
     RecordUnprocessedCommand,
+    ResolveUnprocessedCommand,
     SubmitPlanCommand,
 )
 from app.application.operations.handler_context import HandlerContext
 from app.domain.models.document import Document, UnprocessedItem
-from app.domain.models.enums import ProcessingStatus
+from app.domain.models.enums import ProcessingStatus, UnprocessedStatus
+from app.domain.models.filter import Filter
 from app.domain.models.plan import Plan
 from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.text_normalizer import TextNormalizer
@@ -73,6 +78,47 @@ class RecordUnprocessedHandler:
                                created_at=now, updated_at=now)
         added = await hc.writer.add("unprocessed", item)
         return added if not added.is_success else Result.ok(None)
+
+
+class CloseUnprocessedHandler:
+    """Dismiss or resolve one open unprocessed item (FR-ERR-2). Audited, so it can be undone (FR-EDT-3)."""
+
+    def __init__(self, status: UnprocessedStatus) -> None:
+        self._status = status
+
+    async def handle(self, command: DismissUnprocessedCommand | ResolveUnprocessedCommand,
+                     hc: HandlerContext) -> Result[None, ErrorDetail]:
+        found = await hc.require("unprocessed", command.unprocessed_id)
+        if not found.is_success:
+            return found
+        if found.value.status is not UnprocessedStatus.OPEN:
+            return Result.fail(ErrorType.CONFLICT, ErrorDetail(
+                "not_open", "This item was already retried, entered or dismissed.",
+                {"id": command.unprocessed_id, "status": found.value.status.value}))
+        updated = await hc.writer.update("unprocessed", found.value, dataclasses.replace(found.value, status=self._status))
+        return updated if not updated.is_success else Result.ok(None)
+
+
+class MarkUnprocessedRetriedHandler:
+    async def handle(self, command: MarkUnprocessedRetriedCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        found = await hc.uow.unprocessed.find(Filter.where(document_id=command.document_id,
+                                                          status=UnprocessedStatus.OPEN))
+        if not found.is_success:
+            return found
+        for item in found.value:
+            updated = await hc.writer.update("unprocessed", item, dataclasses.replace(item, status=UnprocessedStatus.RETRIED))
+            if not updated.is_success:
+                return updated
+        return Result.ok(None)
+
+
+class DiscardDocumentFileHandler:
+    async def handle(self, command: DiscardDocumentFileCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        found = await hc.require("documents", command.document_id)
+        if not found.is_success:
+            return found
+        updated = await hc.writer.update("documents", found.value, dataclasses.replace(found.value, storage_key=None))
+        return updated if not updated.is_success else Result.ok(None)
 
 
 class SubmitPlanHandler:

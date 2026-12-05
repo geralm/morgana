@@ -20,6 +20,7 @@ class AttachedFile:
     filename: str
     mime_type: str
     kind: str
+    kept: bool = True          # False: a non-financial input whose file was deleted (FR-CAP-4, DL-96)
 
 
 class DocumentFiles:
@@ -38,8 +39,9 @@ class DocumentFiles:
                 if not document.is_success:
                     return document
                 d = document.value
-                if d is not None and d.storage_key:
-                    found[d.id] = AttachedFile(d.id, d.filename or d.id, d.mime_type or "", d.kind.value)
+                if d is not None and (d.storage_key or d.filename):
+                    found[d.id] = AttachedFile(d.id, d.filename or d.id, d.mime_type or "", d.kind.value,
+                                               kept=bool(d.storage_key))
         return Result.ok(found)
 
     async def original(self, document_id: str) -> Result[DocumentFile, ErrorDetail]:

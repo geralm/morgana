@@ -46,6 +46,7 @@ from app.agents.tools.write_tools import WriteTools
 from app.api.controllers.documents_controller import DocumentsController
 from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.messages_controller import MessagesController
+from app.api.controllers.unprocessed_controller import UnprocessedController
 from app.api.controllers.review_controller import ReviewController
 from app.application.conversation.conversation_store import ConversationStore
 from app.application.conversation.message_service import MessageService
@@ -115,13 +116,20 @@ from app.application.operations.commands.movements import (
 )
 from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.intake import (
+    DiscardDocumentFileCommand,
+    DismissUnprocessedCommand,
+    MarkUnprocessedRetriedCommand,
     RecordDocumentCommand,
     RecordDocumentResultCommand,
     RecordFileCommand,
     RecordUnprocessedCommand,
+    ResolveUnprocessedCommand,
     SubmitPlanCommand,
 )
 from app.application.operations.commands.intake_handlers import (
+    CloseUnprocessedHandler,
+    DiscardDocumentFileHandler,
+    MarkUnprocessedRetriedHandler,
     RecordDocumentHandler,
     RecordDocumentResultHandler,
     RecordFileHandler,
@@ -179,6 +187,8 @@ from app.application.operations.operations_service import OperationsService
 from app.application.review.review_item_factory import ReviewItemFactory
 from app.application.ingestion.document_files import DocumentFiles
 from app.application.ingestion.voice_intake import VoiceIntake
+from app.application.unprocessed.unprocessed_queries import UnprocessedQueries
+from app.application.unprocessed.unprocessed_retry import UnprocessedRetry
 from app.application.ingestion.extraction_checker import ExtractionChecker
 from app.application.settings.capabilities_service import CapabilitiesService
 from app.application.settings.ocr_language_source import OcrLanguageSource
@@ -188,7 +198,7 @@ from app.application.setup.setup_service import SetupService
 from app.api.result_http_mapper import ResultHttpMapper
 from app.config.bootstrap_config import BootstrapConfig
 from app.config.json_logging import LoggingSetup
-from app.domain.models.enums import PersistenceKind
+from app.domain.models.enums import PersistenceKind, UnprocessedStatus
 from app.domain.rules.card_number_masker import CardNumberMasker
 from app.domain.rules.currency_detector import CurrencyDetector
 from app.domain.rules.field_merger import FieldMerger
@@ -283,6 +293,10 @@ class Container:
             (RecordFileCommand, RecordFileHandler()),
             (RecordDocumentResultCommand, RecordDocumentResultHandler()),
             (RecordUnprocessedCommand, RecordUnprocessedHandler()),
+            (DismissUnprocessedCommand, CloseUnprocessedHandler(UnprocessedStatus.DISMISSED)),
+            (ResolveUnprocessedCommand, CloseUnprocessedHandler(UnprocessedStatus.RESOLVED_MANUALLY)),
+            (MarkUnprocessedRetriedCommand, MarkUnprocessedRetriedHandler()),
+            (DiscardDocumentFileCommand, DiscardDocumentFileHandler()),
             (ResolveReviewCommand, resolve_review),
             (DismissReviewCommand, DismissReviewHandler()),
             (ResolveBatchCommand, ResolveBatchHandler(resolve_review)),
@@ -364,6 +378,11 @@ class Container:
         self.documents_controller = DocumentsController(document_files, self.result_http_mapper)
         self.messages_controller = MessagesController(self.messages, self.chat_turns, self.review_queries,
                                                       document_files, self.result_http_mapper)
+        self.unprocessed_queries = UnprocessedQueries(self.unit_of_work_factory)
+        self.unprocessed_controller = UnprocessedController(
+            self.unprocessed_queries, UnprocessedRetry(self.unit_of_work_factory, document_files, self.messages,
+                                                       self.chat_turns.start),
+            self.operations, self.result_http_mapper)
         self.review_controller = ReviewController(self.review_queries,
                                                   ReviewDecisions(self.operations, self.review_queries, self.conversation),
                                                   ReviewReminder(self.unit_of_work_factory, self.operations,
@@ -436,6 +455,7 @@ def create_app() -> FastAPI:
     app.include_router(container.messages_controller.router)
     app.include_router(container.review_controller.router)
     app.include_router(container.documents_controller.router)
+    app.include_router(container.unprocessed_controller.router)
     # Starlette runs the last-added middleware first: the setup gate, then the session guard.
     app.middleware("http")(container.session_guard)
     app.middleware("http")(container.setup_gate)

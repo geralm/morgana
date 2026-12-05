@@ -58,6 +58,39 @@ class RecordUnprocessedCommand:
 
 
 @dataclass(frozen=True, kw_only=True)
+class DismissUnprocessedCommand:
+    """The owner sets an unprocessed item aside (FR-ERR-2, operations.md §3 `dismiss_unprocessed`). Owner only."""
+
+    name: ClassVar[str] = "dismiss_unprocessed"
+    unprocessed_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class ResolveUnprocessedCommand:
+    """The owner entered the data by hand (FR-ERR-2, DL-92, `resolve_unprocessed`). Owner only."""
+
+    name: ClassVar[str] = "resolve_unprocessed"
+    unprocessed_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class MarkUnprocessedRetriedCommand:
+    """The open items of an input that was sent again or retried become `retried` (DL-93). System only."""
+
+    name: ClassVar[str] = "mark_unprocessed_retried"
+    document_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class DiscardDocumentFileCommand:
+    """A non-financial input is not kept (FR-CAP-4, DL-96): its document no longer points to a file. The caller
+    deletes the bytes afterwards. System only."""
+
+    name: ClassVar[str] = "discard_document_file"
+    document_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class SubmitPlanCommand:
     """A plan from Planning Mode, stored only; plan cards and execution arrive in Epic 10."""
 
