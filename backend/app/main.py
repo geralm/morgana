@@ -137,12 +137,14 @@ from app.application.operations.commands.intake_handlers import (
     SubmitPlanHandler,
 )
 from app.application.operations.commands.review import (
+    DecideReviewCommand,
     DismissReviewCommand,
     RecordReviewReminderCommand,
     ResolveBatchCommand,
     ResolveReviewCommand,
 )
 from app.application.operations.commands.review_handlers import (
+    DecideReviewHandler,
     DismissReviewHandler,
     RecordReviewReminderHandler,
     ResolveBatchHandler,
@@ -153,6 +155,7 @@ from app.application.operations.commands.undo_handlers import RevertRecordHandle
 from app.application.operations.instance_initializer import InstanceInitializer
 from app.application.catalog.catalog_seeder import CatalogSeeder
 from app.application.classification.classification_follow_ups import ClassificationFollowUps
+from app.application.automatic.agent_decider import AgentDecider
 from app.application.classification.category_suggester import CategorySuggester
 from app.application.classification.catalog_view import CatalogView
 from app.application.query.excel_exporter import ExcelExporter
@@ -299,6 +302,7 @@ class Container:
             (DiscardDocumentFileCommand, DiscardDocumentFileHandler()),
             (ResolveReviewCommand, resolve_review),
             (DismissReviewCommand, DismissReviewHandler()),
+            (DecideReviewCommand, DecideReviewHandler(resolve_review)),
             (ResolveBatchCommand, ResolveBatchHandler(resolve_review)),
             (RecordReviewReminderCommand, RecordReviewReminderHandler()),
         ):
@@ -308,6 +312,8 @@ class Container:
             self.command_serializer, self.event_bus, MovementValidator(), CardNumberMasker(), self.codec,
             self.clock, self.id_generator, self.review_queries, CardInvalidator(),
             RegistrationMatcher(self.text_normalizer, MatchWindow(), CurrencyCatalog()),
+            AgentDecider(self.agent_llm, (Path(__file__).resolve().parent / "agents" / "prompts" / "decide.md")
+                         .read_text(encoding="utf-8")),
         )
         self.instance_initializer = InstanceInitializer(self.operations)
         self.catalog_seeder = CatalogSeeder(self.operations)

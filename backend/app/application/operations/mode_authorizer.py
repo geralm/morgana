@@ -30,6 +30,7 @@ from app.application.operations.commands.intake import (
 )
 from app.application.operations.commands.movements import LinkCommand
 from app.application.operations.commands.review import (
+    DecideReviewCommand,
     DismissReviewCommand,
     RecordReviewReminderCommand,
     ResolveBatchCommand,
@@ -72,6 +73,11 @@ class ModeAuthorizer:
             if ctx.actor is Actor.AGENT and mode is not Mode.PLANNING:
                 return self._forbidden("Plans are submitted in Planning Mode only.")
             return Result.ok(Decision.EXECUTE)
+        if isinstance(command, DecideReviewCommand):
+            # DL-101: only the agent settles a card itself, and only in Automatic Mode (FR-DUP-4, FR-MOV-3).
+            if ctx.actor is Actor.AGENT and mode is Mode.AUTOMATIC:
+                return Result.ok(Decision.EXECUTE)
+            return self._forbidden("Only the agent decides a card itself, in Automatic Mode.")
         if getattr(command, "preview", False):
             return Result.ok(Decision.EXECUTE)          # a preview writes nothing (FR-EDT-4), in any mode
         if ctx.actor is not Actor.AGENT:

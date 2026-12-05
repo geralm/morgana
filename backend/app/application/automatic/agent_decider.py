@@ -39,6 +39,11 @@ class AgentDecider:
         self._agent_llm = agent_llm
         self._instructions = instructions
 
+    @staticmethod
+    def _one_line(text: str) -> str:
+        """Each question and option on one line, so the codes stay unambiguous."""
+        return " / ".join(part.strip() for part in text.splitlines() if part.strip())
+
     async def decide(self, questions: list[DecisionQuestion]) -> Result[dict[str, str], ErrorDetail]:
         if not questions:
             return Result.ok({})
@@ -50,8 +55,8 @@ class AgentDecider:
         for n, question in enumerate(questions, start=1):
             options = {f"o{k}": option_id for k, option_id in enumerate(question.options, start=1)}
             codes[f"q{n}"] = (question, options)
-            lines.append(f"q{n}: {question.about}")
-            lines += [f"  {code}: {question.options[option_id]}" for code, option_id in options.items()]
+            lines.append(f"q{n}: {self._one_line(question.about)}")
+            lines += [f"  {code}: {self._one_line(question.options[option_id])}" for code, option_id in options.items()]
         answer = await agent.value.structured(self._instructions, [ContentPart(text="\n".join(lines))], _Choices)
         if not answer.is_success:
             _logger.warning("decision_failed", extra={"fields": {"code": answer.error_details.code}})

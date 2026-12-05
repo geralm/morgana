@@ -323,6 +323,8 @@ class AttachEvidenceHandler:
         cleared = plan.add_items and bool(incoming.items) and before.category_id is not None
         if cleared:   # FR-CLS-3: products now carry the categories; the old value stays in the audit
             changes.update(category_id=None, category_source=None, category_status=None)
+        if hc.actor is Actor.AGENT and not hc.approved_proposal and before.decided_by is not DecidedBy.AGENT:
+            changes.update(decided_by=DecidedBy.AGENT)   # FR-DUP-4: "same purchase" was settled by the agent
         if changes:
             row = hc.codec.to_dict(before)
             row.update(changes)

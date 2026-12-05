@@ -19,6 +19,16 @@ class ResolveReviewCommand:
 
 
 @dataclass(frozen=True, kw_only=True)
+class DecideReviewCommand:
+    """Automatic Mode (FR-DUP-4, FR-MOV-3, DL-101): the agent settles an open card itself by choosing one of its
+    options. The chosen option and the closed card form one group, marked "decided by agent", undoable on its own."""
+
+    name: ClassVar[str] = "decide_review"
+    review_item_id: str
+    option_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class DismissReviewCommand:
     """Sets an open card aside without a decision (DL-53)."""
 

@@ -6,6 +6,7 @@ from typing import Any
 from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.command_serializer import CommandSerializer
 from app.application.operations.commands.review import (
+    DecideReviewCommand,
     DismissReviewCommand,
     RecordReviewReminderCommand,
     ResolveBatchCommand,
@@ -73,19 +74,23 @@ class ResolveReviewHandler:
         current = _Cards.check_version(item, command.card_version)
         if not current.is_success:
             return current
-        option = next((c for c in item.candidates_json if c.get("id") == command.option_id), None)
-        other = ClassifyOption.chosen(command.option_id) if item.kind is ReviewKind.CLASSIFICATION else None
-        if option is None and other is not None:   # DL-76: any other category; classify checks it (INV-7)
-            option = {"id": command.option_id, "operation": ClassifyOption.command(item.subject_json, other)}
-        if option is None:
-            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
-                "invalid_input", "This card has no such option.", {"option_id": command.option_id}))
-        applied = await self._apply(item, option.get("operation", "none"), hc)
+        applied = await self.apply_option(item, command.option_id, hc)
         if not applied.is_success:
             return applied
         resolution = {"option_id": command.option_id,
                       "decision": self.DECISIONS.get(command.option_id, "chosen")}
         return await _Cards.close(hc, item, ReviewStatus.RESOLVED, resolution)
+
+    async def apply_option(self, item: ReviewItem, option_id: str, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        """Runs the operation of one option of the card, inside the caller's unit of work."""
+        option = next((c for c in item.candidates_json if c.get("id") == option_id), None)
+        other = ClassifyOption.chosen(option_id) if item.kind is ReviewKind.CLASSIFICATION else None
+        if option is None and other is not None:   # DL-76: any other category; classify checks it (INV-7)
+            option = {"id": option_id, "operation": ClassifyOption.command(item.subject_json, other)}
+        if option is None:
+            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
+                "invalid_input", "This card has no such option.", {"option_id": option_id}))
+        return await self._apply(item, option.get("operation", "none"), hc)
 
     async def _apply(self, item: ReviewItem, operation: Any, hc: HandlerContext) -> Result[None, ErrorDetail]:
         if operation == "none":
@@ -107,6 +112,30 @@ class ResolveReviewHandler:
         if not stored.is_success:
             return stored
         return await self._dispatcher.run(stored.value, hc)
+
+
+class DecideReviewHandler:
+    """`decide_review` (DL-101): the agent's choice on an open card it may settle in Automatic Mode. The option runs
+    as the agent, so the records it writes are marked `decided_by=agent`; the card closes with that resolution."""
+
+    DECIDABLE = (ReviewKind.UNCERTAIN_MATCH, ReviewKind.AMBIGUOUS_REFERENCE)
+
+    def __init__(self, resolve: ResolveReviewHandler) -> None:
+        self._resolve = resolve
+
+    async def handle(self, command: DecideReviewCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        loaded = await _Cards.open_item(hc, command.review_item_id)
+        if not loaded.is_success:
+            return loaded
+        item = loaded.value
+        if item.kind not in self.DECIDABLE:   # DL-107: unclear types and proposals stay with the owner
+            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
+                "not_decidable", "The agent cannot settle this card.", {"kind": item.kind.value}))
+        applied = await self._resolve.apply_option(item, command.option_id, hc)
+        if not applied.is_success:
+            return applied
+        resolution = {"option_id": command.option_id, "decision": "chosen", "decided_by": "agent"}
+        return await _Cards.close(hc, item, ReviewStatus.RESOLVED, resolution)
 
 
 class DismissReviewHandler:

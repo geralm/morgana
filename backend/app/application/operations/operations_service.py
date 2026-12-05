@@ -3,11 +3,13 @@ from __future__ import annotations
 import dataclasses
 from typing import Any
 
+from app.application.automatic.agent_decider import AgentDecider, DecisionQuestion
 from app.application.matching.registration_matcher import RegistrationMatcher, RoutedRegistration
 from app.application.operations.audited_writer import AuditedWriter
 from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.command_serializer import CommandSerializer
 from app.application.operations.commands.movements import AttachEvidenceCommand, NewMovement, RegisterMovementsCommand
+from app.application.operations.commands.review import DecideReviewCommand
 from app.application.operations.context import Context, OperationResult, OperationStatus
 from app.application.operations.handler_context import HandlerContext
 from app.application.operations.mode_authorizer import Decision, ModeAuthorizer
@@ -41,9 +43,10 @@ class OperationsService:
         self, units: IUnitOfWorkFactory, dispatcher: CommandDispatcher, authorizer: ModeAuthorizer,
         review_items: ReviewItemFactory, serializer: CommandSerializer, events: IEventBus,
         validator: MovementValidator, masker: CardNumberMasker, codec: DataclassCodec, clock: Clock, ids: IdGenerator,
-        cards: ReviewQueries, invalidator: CardInvalidator, matcher: RegistrationMatcher,
+        cards: ReviewQueries, invalidator: CardInvalidator, matcher: RegistrationMatcher, decider: AgentDecider,
     ) -> None:
         self._matcher = matcher
+        self._decider = decider
         self._units = units
         self._dispatcher = dispatcher
         self._authorizer = authorizer
@@ -95,17 +98,53 @@ class OperationsService:
             if not done.is_success:
                 return done
         asked: list[str] = []
+        decisions: list[dict[str, str]] = []
         if plan.uncertain or ask_which or unclear:
             opened = await self._ask(plan, ask_which, ctx, mode, unclear)
             if not opened.is_success:
                 return opened
             asked = opened.value
-        report = {"matching": plan.report()}
+            if mode is Mode.AUTOMATIC and ctx.actor is Actor.AGENT:
+                # FR-DUP-4, FR-MOV-3, DL-101: Automatic settles the "which one?" cards itself (never unclear types)
+                decidable = asked[:len(plan.uncertain) + len(ask_which)]
+                decisions = await self._settle(decidable, ctx)
+                settled = {d["review_item_id"] for d in decisions}
+                asked = [i for i in asked if i not in settled]
+        report: dict[str, Any] = {"matching": plan.report()}
+        if decisions:
+            report["decisions"] = decisions
         if done is None:
-            status = OperationStatus.PROPOSED if asked else OperationStatus.NO_CHANGE
-            return Result.ok(OperationResult(status=status, mode=mode, review_item_ids=tuple(asked), details=report))
+            status = (OperationStatus.COMMITTED if decisions else
+                      OperationStatus.PROPOSED if asked else OperationStatus.NO_CHANGE)
+            group = decisions[0]["group_id"] if decisions else None
+            return Result.ok(OperationResult(status=status, mode=mode, group_id=group,
+                                             review_item_ids=tuple(asked), details=report))
         return Result.ok(dataclasses.replace(done.value, review_item_ids=done.value.review_item_ids + tuple(asked),
                                              details={**done.value.details, **report}))
+
+    async def _settle(self, review_item_ids: list[str], ctx: Context) -> list[dict[str, str]]:
+        """DL-101, DL-103: the agent chooses among the options of each card, seen as the owner would see it. Each
+        choice runs in its own group (one tap to undo it). A card without a usable choice stays open, as in Pilot."""
+        if not review_item_ids:
+            return []
+        cards = await self._cards.cards(review_item_ids)
+        if not cards.is_success:
+            return []
+        questions = [DecisionQuestion(c["id"], f"{c['title']} {c['body']}".strip(),
+                                      {o["id"]: o["label"] for o in c["options"]}) for c in cards.value]
+        chosen = await self._decider.decide(questions)
+        if not chosen.is_success:
+            return []
+        decisions: list[dict[str, str]] = []
+        for review_item_id in review_item_ids:
+            option_id = chosen.value.get(review_item_id)
+            if option_id is None:
+                continue
+            done = await self._execute(DecideReviewCommand(review_item_id=review_item_id, option_id=option_id), ctx)
+            if done.is_success and done.value.group_id:
+                decisions.append({"review_item_id": review_item_id, "option_id": option_id,
+                                  "group_id": done.value.group_id})
+        return decisions
 
     async def _ask(self, plan: RoutedRegistration, which: list[NewMovement], ctx: Context,
                    mode: Mode, unclear: list[NewMovement] | None = None) -> Result[list[str], ErrorDetail]:
