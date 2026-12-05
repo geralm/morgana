@@ -9,15 +9,16 @@ const PROVIDERS: ProviderKind[] = ["openai", "anthropic", "local"];
 
 /** One capability's provider (A22, AD-10). The key is sent once and only ever shown masked;
  * leaving it empty keeps the saved key (DL-45). */
-export function ProviderForm({ capability, current, onSaved, onSkip }: {
+export function ProviderForm({ capability, current, onSaved, onSkip, providers = PROVIDERS }: {
   capability: Capability;
+  providers?: ProviderKind[];
   current: CapabilityView | null;
   onSaved: () => void;
   onSkip?: () => void;
 }) {
   const i18n = useI18n();
   const services = useServices();
-  const [provider, setProvider] = useState<ProviderKind>(current?.provider ?? "openai");
+  const [provider, setProvider] = useState<ProviderKind>(current?.provider ?? providers[0] ?? "openai");
   const [model, setModel] = useState(current?.model ?? "");
   const [apiKey, setApiKey] = useState("");
   const [endpoint, setEndpoint] = useState(current?.endpoint ?? "");
@@ -54,7 +55,7 @@ export function ProviderForm({ capability, current, onSaved, onSkip }: {
     <form onSubmit={submit} className="form">
       <Field label={i18n.t("provider.kind")}>
         <select value={provider} onChange={(e) => setProvider(e.target.value as ProviderKind)}>
-          {PROVIDERS.map((kind) => (
+          {providers.map((kind) => (
             <option key={kind} value={kind}>
               {i18n.t(`provider.kind.${kind}`)}
             </option>

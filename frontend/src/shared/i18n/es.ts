@@ -77,6 +77,9 @@ export const es: Messages = {
   "settings.providerNone.agent": "Sin proveedor: el asistente no puede responder hasta que añadas uno.",
   "settings.providerNone.vision": "Sin proveedor: las fotos se guardan pero no se leen hasta que añadas uno.",
   "settings.providerRemove": "Quitar proveedor",
+  "settings.provider.embeddings": "Proveedor de IA para productos similares (opcional)",
+  "settings.providerNone.embeddings": "Sin proveedor: las sugerencias usan lo que confirmaste para el mismo producto o tienda.",
+  "settings.embeddingsHint": "Ayuda a sugerir categorías a partir de productos parecidos que confirmaste. Los textos de los productos se envían a este proveedor.",
   "settings.usage": "Uso y coste",
   "settings.usageMonth": "Mes",
   "settings.usageCapability": "Uso",
@@ -115,7 +118,7 @@ export const es: Messages = {
   "capability.agent": "Asistente",
   "capability.vision": "Fotos",
   "capability.transcription": "Voz",
-  "capability.embeddings": "Búsqueda",
+  "capability.embeddings": "Productos similares",
 
   "review.title": "Por revisar",
   "review.empty": "No hay nada por revisar.",

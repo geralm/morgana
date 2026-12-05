@@ -74,6 +74,9 @@ export const en = {
   "settings.providerNone.agent": "No provider: the assistant cannot answer until you add one.",
   "settings.providerNone.vision": "No provider: photos are kept but not read until you add one.",
   "settings.providerRemove": "Remove provider",
+  "settings.provider.embeddings": "AI provider for similar products (optional)",
+  "settings.providerNone.embeddings": "No provider: suggestions use what you confirmed for the exact same product or shop.",
+  "settings.embeddingsHint": "Helps suggest categories from products you confirmed that look alike. Product texts are sent to this provider.",
   "settings.usage": "Usage and cost",
   "settings.usageMonth": "Month",
   "settings.usageCapability": "Use",
@@ -112,7 +115,7 @@ export const en = {
   "capability.agent": "Assistant",
   "capability.vision": "Photos",
   "capability.transcription": "Voice",
-  "capability.embeddings": "Search",
+  "capability.embeddings": "Similar products",
 
   "review.title": "To review",
   "review.empty": "Nothing to review.",
