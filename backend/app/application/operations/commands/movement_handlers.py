@@ -36,6 +36,9 @@ from app.domain.models.filter import Filter
 from app.domain.models.movement import Item, ItemTag, Link, Movement, MovementTag, ReceiptDiscount
 from app.application.operations.commands.link_handlers import LinkHandler
 from app.domain.rules.field_merger import FieldMerger
+from app.domain.rules.hint_key import HintKey
+from app.application.classification.hint_recorder import HintRecorder
+from app.shared.text_normalizer import TextNormalizer
 from app.domain.rules.movement_validator import FollowUp, MovementDraft
 from app.shared.result import ErrorDetail, ErrorType, Result
 
@@ -300,9 +303,13 @@ class AttachEvidenceHandler:
         incoming = built.value
         plan = self._merger.merge(before, len(active_items), incoming.movement, len(incoming.items))
         after = before
-        if plan.changes:
+        changes = dict(plan.changes)
+        cleared = plan.add_items and bool(incoming.items) and before.category_id is not None
+        if cleared:   # FR-CLS-3: products now carry the categories; the old value stays in the audit
+            changes.update(category_id=None, category_source=None, category_status=None)
+        if changes:
             row = hc.codec.to_dict(before)
-            row.update(plan.changes)
+            row.update(changes)
             converted = hc.codec.from_dict(type(before), row)
             if not converted.is_success:
                 return converted
@@ -328,7 +335,8 @@ class AttachEvidenceHandler:
             hc.follow_ups.append(asked)
         hc.report.setdefault("attached", []).append({
             "movement_id": before.id, "filled": [k for k in plan.changes if not k.endswith(("_status", "_source"))],
-            "items_added": len(new_items), "differences": plan.differences})
+            "items_added": len(new_items), "differences": plan.differences,
+            **({"category_cleared": True} if cleared else {})})
         return _OK
 
 
@@ -343,6 +351,10 @@ class EditFieldsHandler:
                            "package_size_value", "package_size_unit", "category_id"}),
     }
     _TEXT = frozenset({"merchant", "note"})
+
+    def __init__(self, normalizer: TextNormalizer, hints: HintRecorder) -> None:
+        self._normalizer = normalizer
+        self._hints = hints
 
     async def handle(self, command: EditFieldsCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         editable = self._EDITABLE.get(command.record_type)
@@ -371,6 +383,14 @@ class EditFieldsHandler:
         updated = await hc.writer.update(repository, before, after.value)
         if not updated.is_success:
             return updated
+        category_id = command.changes.get("category_id")
+        if category_id is not None:   # a category the owner gave is a classification: the hint learns it (§5)
+            key = (HintKey.of_item(before.original_text, self._normalizer) if command.record_type == "item"
+                   else HintKey.of_merchant(after.value.merchant, self._normalizer))
+            if key is not None:
+                recorded = await self._hints.record(hc, key, str(category_id), before.id)
+                if not recorded.is_success:
+                    return recorded
         movement_id = before.id if command.record_type == "movement" else before.movement_id
         movement = await hc.require("movements", movement_id)
         return movement if not movement.is_success else await hc.validate(movement.value)
