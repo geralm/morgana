@@ -29,6 +29,9 @@ class CurrencyCatalog:
         """.split()
     )
 
+    def codes(self) -> frozenset[str]:
+        return self._EXPONENT_0 | self._EXPONENT_2 | self._EXPONENT_3 | self._EXPONENT_4
+
     def is_known(self, code: str) -> bool:
         return self.exponent(code).is_success
 

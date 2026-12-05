@@ -55,6 +55,9 @@ class LangChainVisionLLM:
     def __init__(self, model: BaseChatModel, who: ProviderIdentity) -> None:
         self._llm = LangChainAgentLLM(model, who)
 
+    def available(self) -> bool:
+        return True
+
     async def extract(self, image: bytes, mime_type: str, schema: type[BaseModel],
                       instructions: str) -> Result[BaseModel, ErrorDetail]:
         return await self._llm.structured(instructions, [ContentPart(image=image, mime_type=mime_type)], schema)
@@ -92,6 +95,9 @@ class DisabledCapability:
     async def structured(self, system: str, content: list[ContentPart],
                          schema: type[BaseModel]) -> Result[BaseModel, ErrorDetail]:
         return self._unavailable()
+
+    def available(self) -> bool:
+        return False
 
     async def extract(self, image: bytes, mime_type: str, schema: type[BaseModel],
                       instructions: str) -> Result[BaseModel, ErrorDetail]:

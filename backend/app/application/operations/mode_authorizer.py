@@ -9,7 +9,13 @@ from app.application.operations.commands.catalog import (
     CreateCategoryCommand,
     InitializeInstanceCommand,
 )
-from app.application.operations.commands.intake import RecordDocumentCommand, SubmitPlanCommand
+from app.application.operations.commands.intake import (
+    RecordDocumentCommand,
+    RecordDocumentResultCommand,
+    RecordFileCommand,
+    RecordUnprocessedCommand,
+    SubmitPlanCommand,
+)
 from app.application.operations.commands.movements import LinkCommand
 from app.application.operations.commands.review import (
     DismissReviewCommand,
@@ -34,7 +40,9 @@ class ModeAuthorizer:
     The agent graph binds tools per mode too (Epic 2); this is the second guard.
     """
 
-    _SYSTEM_ONLY = (InitializeInstanceCommand, RecordDocumentCommand, RecordReviewReminderCommand)
+    # Ingestion bookkeeping runs as the system in every mode (operations.md §2).
+    _SYSTEM_ONLY = (InitializeInstanceCommand, RecordDocumentCommand, RecordReviewReminderCommand, RecordFileCommand,
+                    RecordDocumentResultCommand, RecordUnprocessedCommand)
     _OWNER_ONLY = (DismissReviewCommand, ResolveBatchCommand)
 
     def before(self, command: Any, ctx: Context, mode: Mode) -> Result[Decision, ErrorDetail]:

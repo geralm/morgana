@@ -37,6 +37,10 @@ class IVisionLLM(Protocol):
     """The `vision` capability (ports.md, AD-20): reads a photo straight into `schema`.
     Unconfigured → `capability_unavailable` (A22). The photo leaves the instance unmasked (A24)."""
 
+    def available(self) -> bool:
+        """False when no provider is set: the photo is kept and not read (agents.md §2 `read`)."""
+        ...
+
     async def extract(self, image: bytes, mime_type: str, schema: type[BaseModel],
                       instructions: str) -> Result[BaseModel, ErrorDetail]: ...
 

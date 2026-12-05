@@ -34,6 +34,7 @@ from app.agents.assistant.chat_turn_runner import ChatTurnRunner
 from app.agents.assistant.conversation_memory import ConversationMemory
 from app.agents.assistant.prompt_builder import PromptBuilder
 from app.agents.binding import ToolBinder
+from app.agents.ingestion.ingestion_graph import IngestionGraph
 from app.agents.tools.plan_tools import PlanTools
 from app.agents.tools.propose_tools import ProposeTools
 from app.agents.tools.read_tools import ReadTools
@@ -95,8 +96,20 @@ from app.application.operations.commands.movements import (
     UnlinkCommand,
 )
 from app.application.operations.command_dispatcher import CommandDispatcher
-from app.application.operations.commands.intake import RecordDocumentCommand, SubmitPlanCommand
-from app.application.operations.commands.intake_handlers import RecordDocumentHandler, SubmitPlanHandler
+from app.application.operations.commands.intake import (
+    RecordDocumentCommand,
+    RecordDocumentResultCommand,
+    RecordFileCommand,
+    RecordUnprocessedCommand,
+    SubmitPlanCommand,
+)
+from app.application.operations.commands.intake_handlers import (
+    RecordDocumentHandler,
+    RecordDocumentResultHandler,
+    RecordFileHandler,
+    RecordUnprocessedHandler,
+    SubmitPlanHandler,
+)
 from app.application.operations.commands.review import (
     DismissReviewCommand,
     RecordReviewReminderCommand,
@@ -116,6 +129,7 @@ from app.application.operations.mode_authorizer import ModeAuthorizer
 from app.application.operations.undo_planner import UndoPlanner
 from app.application.operations.operations_service import OperationsService
 from app.application.review.review_item_factory import ReviewItemFactory
+from app.application.ingestion.extraction_checker import ExtractionChecker
 from app.application.settings.capabilities_service import CapabilitiesService
 from app.application.settings.ocr_language_source import OcrLanguageSource
 from app.application.settings.settings_service import SettingsService
@@ -126,6 +140,9 @@ from app.config.bootstrap_config import BootstrapConfig
 from app.config.json_logging import LoggingSetup
 from app.domain.models.enums import PersistenceKind
 from app.domain.rules.card_number_masker import CardNumberMasker
+from app.domain.rules.currency_detector import CurrencyDetector
+from app.domain.rules.number_text import NumberText
+from app.domain.rules.printed_date_reader import PrintedDateReader
 from app.domain.rules.movement_validator import MovementValidator
 from app.shared.clock import Clock, SystemClock
 from app.shared.currency_catalog import CurrencyCatalog
@@ -199,6 +216,9 @@ class Container:
             (RevertRecordCommand, RevertRecordHandler(UndoPlanner(self.codec))),
             (RecordDocumentCommand, RecordDocumentHandler(self.text_normalizer)),
             (SubmitPlanCommand, SubmitPlanHandler()),
+            (RecordFileCommand, RecordFileHandler()),
+            (RecordDocumentResultCommand, RecordDocumentResultHandler()),
+            (RecordUnprocessedCommand, RecordUnprocessedHandler()),
             (ResolveReviewCommand, resolve_review),
             (DismissReviewCommand, DismissReviewHandler()),
             (ResolveBatchCommand, ResolveBatchHandler(resolve_review)),
@@ -229,6 +249,12 @@ class Container:
                                                 self.result_http_mapper)
         self.auth_controller = AuthController(self.auth, self.session_cookie, self.result_http_mapper)
         self.event_log = EventLog(self.event_bus)
+        currencies = CurrencyCatalog()
+        self.ingestion = IngestionGraph(
+            self.unit_of_work_factory, self.operations, self.storage, self.document_parser, self.agent_llm,
+            self.vision_llm, ExtractionChecker(CardNumberMasker(), NumberText(), PrintedDateReader(),
+                                               CurrencyDetector(currencies.codes())),
+            CardNumberMasker(), currencies, self.event_bus, self.clock, self.id_generator)
         self.events_controller = EventsController(self.event_log, self.auth, self.session_cookie)
         self.settings = SettingsService(self.unit_of_work_factory, self.operations, self.capabilities, self.clock)
         self.settings_controller = SettingsController(self.settings, UsageReport(self.unit_of_work_factory),
