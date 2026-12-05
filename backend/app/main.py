@@ -47,7 +47,9 @@ from app.api.controllers.messages_controller import MessagesController
 from app.api.controllers.review_controller import ReviewController
 from app.application.conversation.conversation_store import ConversationStore
 from app.application.conversation.message_service import MessageService
+from app.application.query.candidate_finder import CandidateFinder
 from app.application.query.movement_queries import MovementQueries
+from app.application.query.query_engine import QueryEngine
 from app.application.review.card_builder import CardBuilder
 from app.application.review.card_invalidator import CardInvalidator
 from app.application.review.review_decisions import ReviewDecisions
@@ -274,7 +276,9 @@ class Container:
                                        self.id_generator)
         tool_results = ToolResult()
         self.tool_binder = ToolBinder(
-            ReadTools(MovementQueries(self.unit_of_work_factory), self.money, tool_results),
+            ReadTools(MovementQueries(self.unit_of_work_factory),
+                      QueryEngine(self.unit_of_work_factory, self.text_normalizer),
+                      CandidateFinder(self.unit_of_work_factory, self.text_normalizer), self.money, tool_results),
             WriteTools(self.operations, self.money, self.text_normalizer, tool_results),
             ProposeTools(self.operations, tool_results),
             PlanTools(self.operations, tool_results),
