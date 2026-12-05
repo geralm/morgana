@@ -71,12 +71,16 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
       setReviews((data as ReviewCountEvent).open);
     });
     const offCard = services.events.on("card_updated", (data) => onCard((data as CardEvent).card));
+    // api.md §3: a card born from a tap (e.g. the pending values after approving a receipt) has no message of its own
+    const offCreated = services.events.on("card_created",
+      (data) => setCards((tracker) => tracker.withCreated((data as CardEvent).card, lastMessage.current)));
     const offProgress = services.events.on("progress", (data) => {
       const { document_id, stage } = data as ProgressEvent;
       setProgress((current) => ({ ...current, [document_id]: stage }));
     });
     return () => {
       offProgress();
+      offCreated();
       offToken();
       offDone();
       offReviews();

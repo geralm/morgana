@@ -27,6 +27,7 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
     end.current?.scrollIntoView({ block: "end" });
   }, [messages, pending, cards, progress]);
 
+  const held = new Set(messages.flatMap((m) => m.cards.map((c) => c.id)));
   if (messages.length === 0 && pending.length === 0) {
     return <p className="muted empty">{i18n.t("chat.empty")}</p>;
   }
@@ -48,6 +49,11 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
                 onChanged={onCard} onAnswer={onAnswer} />
             ))}
           </li>
+          {cards.createdAfter(message.id, held).map((card) => (
+            <li key={`created-${card.id}`} className="entry assistant">
+              <Card card={card} source="chat" outdated={cards.isOutdated(card)} onChanged={onCard} onAnswer={onAnswer} />
+            </li>
+          ))}
           {cards.updatesAfter(message.id).map((card) => (
             <li key={`updated-${card.id}`} className="entry assistant">
               <Card card={card} source="chat" onChanged={onCard} onAnswer={onAnswer} />
