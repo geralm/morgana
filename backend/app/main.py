@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from pathlib import Path
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -140,6 +141,8 @@ from app.application.operations.commands.undo import RevertRecordCommand, UndoGr
 from app.application.operations.commands.undo_handlers import RevertRecordHandler, UndoGroupHandler
 from app.application.operations.instance_initializer import InstanceInitializer
 from app.application.catalog.catalog_seeder import CatalogSeeder
+from app.application.classification.classification_follow_ups import ClassificationFollowUps
+from app.application.classification.category_suggester import CategorySuggester
 from app.application.classification.hint_book import HintBook
 from app.application.classification.hint_recorder import HintRecorder
 from app.application.operations.commands.classification import ClassifyCommand, DeleteHintCommand, UpdateHintCommand
@@ -226,10 +229,11 @@ class Container:
             self.command_serializer.register(command_type)
         self.dispatcher = CommandDispatcher()
         resolve_review = ResolveReviewHandler(self.dispatcher, self.command_serializer)
+        classification_cards = ClassificationFollowUps(self.text_normalizer)
         self.review_queries = ReviewQueries(self.unit_of_work_factory, CardBuilder(), CurrencyCatalog())
         for command_type, handler in (
-            (RegisterMovementsCommand, RegisterMovementsHandler(LinkHandler())),
-            (AttachEvidenceCommand, AttachEvidenceHandler(FieldMerger())),
+            (RegisterMovementsCommand, RegisterMovementsHandler(LinkHandler(), classification_cards)),
+            (AttachEvidenceCommand, AttachEvidenceHandler(FieldMerger(), classification_cards)),
             (EditFieldsCommand, EditFieldsHandler(self.text_normalizer, HintRecorder())),
             (SetTypeCommand, SetTypeHandler()),
             (SoftDeleteCommand, SoftDeleteHandler()),
@@ -288,11 +292,14 @@ class Container:
         self.auth_controller = AuthController(self.auth, self.session_cookie, self.result_http_mapper)
         self.event_log = EventLog(self.event_bus)
         currencies = CurrencyCatalog()
+        self.category_suggester = CategorySuggester(
+            self.unit_of_work_factory, self.hint_book, self.agent_llm, self.text_normalizer,
+            (Path(__file__).resolve().parent / "agents" / "prompts" / "classification.md").read_text(encoding="utf-8"))
         self.ingestion = IngestionGraph(
             self.unit_of_work_factory, self.operations, self.storage, self.document_parser, self.agent_llm,
             self.vision_llm, ExtractionChecker(CardNumberMasker(), NumberText(), PrintedDateReader(),
                                                CurrencyDetector(currencies.codes())),
-            CardNumberMasker(), currencies, self.event_bus, self.clock)
+            CardNumberMasker(), currencies, self.event_bus, self.clock, self.category_suggester)
         self.events_controller = EventsController(self.event_log, self.auth, self.session_cookie)
         self.settings = SettingsService(self.unit_of_work_factory, self.operations, self.capabilities, self.clock)
         self.catalog_controller = CatalogController(CatalogService(self.unit_of_work_factory, self.operations),

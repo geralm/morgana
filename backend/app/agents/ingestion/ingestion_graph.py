@@ -9,6 +9,7 @@ from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from app.application.classification.category_suggester import CategorySuggester
 from app.application.ingestion.extraction_checker import CheckContext, CheckedExtraction, ExtractionChecker, PendingValue
 from app.application.ingestion.extraction_result import ExtractionBatch
 from app.application.ingestion.incoming_file import IncomingFile
@@ -108,7 +109,7 @@ class IngestionGraph:
 
     `store → route → read → mask → extract → check → split_failed → match → classify → handoff`.
     The LLM is used only in `extract`; it copies values as printed and `check` reads them (DL-62).
-    `match` and `classify` pass through until Epics 5–6; `decide` arrives in Epic 9. Bookkeeping runs as
+    `classify` adds the agent's category suggestions (DL-75); `decide` arrives in Epic 9. Bookkeeping runs as
     the system; the movements go through `register_movements` as the agent, so Pilot proposes them and
     Planning only returns the would-be command (operations.md §2). A `progress` event marks each stage
     (NFR-10). Logs carry stages and counts only (AD-21).
@@ -121,7 +122,7 @@ class IngestionGraph:
     def __init__(self, units: IUnitOfWorkFactory, operations: OperationsService, storage: IStorageProvider,
                  parser: IDocumentParser, agent_llm: IAgentLLMResolver, vision_llm: IVisionLLMResolver,
                  checker: ExtractionChecker, masker: CardNumberMasker, currencies: CurrencyCatalog,
-                 events: IEventBus, clock: Clock) -> None:
+                 events: IEventBus, clock: Clock, suggester: CategorySuggester) -> None:
         self._units = units
         self._operations = operations
         self._storage = storage
@@ -133,6 +134,7 @@ class IngestionGraph:
         self._currencies = currencies
         self._events = events
         self._clock = clock
+        self._suggester = suggester
         self._instructions = self.PROMPT.read_text(encoding="utf-8")
         self._pages = EvidencePages()
         self._graph = self._build()
@@ -346,8 +348,10 @@ class IngestionGraph:
         return {}
 
     async def _classify(self, state: _State) -> dict[str, Any]:
-        await self._progress(state["document_id"], "classifying", None)   # hints arrive in Epic 6
-        return {}
+        """Suggestions for products without a hint (DL-75). Hints themselves are looked up when the movements
+        are written, so a Pilot approval days later still uses the latest ones (operations.md §5)."""
+        await self._progress(state["document_id"], "classifying", None)
+        return {"movements": await self._suggester.suggest(state["movements"])}
 
     async def _handoff(self, state: _State) -> dict[str, Any]:
         """One `register_movements` as the agent: Automatic executes, Pilot proposes, Planning only returns it."""
