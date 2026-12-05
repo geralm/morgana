@@ -6,9 +6,10 @@ from typing import Any
 from app.application.review.card_text import CardText
 from app.domain.models.account import Account
 from app.domain.models.category import Category
+from app.domain.models.classification import Hint
 from app.domain.models.document import Document, Evidence
 from app.domain.models.enums import EvidenceKind, ReviewKind, ReviewStatus
-from app.domain.models.movement import Movement
+from app.domain.models.movement import Item, Movement
 from app.domain.models.review import ReviewItem
 
 
@@ -19,6 +20,8 @@ class CardContext:
     text: CardText
     accounts: dict[str, Account] = field(default_factory=dict)
     categories: dict[str, Category] = field(default_factory=dict)
+    items: dict[str, Item] = field(default_factory=dict)                  # products named by classify cards
+    hints: dict[str, Hint] = field(default_factory=dict)
     movements: dict[str, Movement] = field(default_factory=dict)
     evidence: dict[str, list[Evidence]] = field(default_factory=dict)      # by movement id
     documents: dict[str, Document] = field(default_factory=dict)          # by message id
@@ -149,6 +152,26 @@ class CardBuilder:
                                         "to": self._known(op.get("to_movement_id"), ctx)})]
         if command == "unlink":
             return [t.t("cmd.unlink")]
+        if command == "classify":   # FR-CLS-7, FR-CLS-8
+            lines = []
+            for entry in op.get("classifications") or []:
+                record = (self._product(entry.get("record_id"), ctx) if entry.get("record_type") == "item"
+                          else self._known(entry.get("record_id"), ctx))
+                if entry.get("category_id"):
+                    lines.append(t.t("cmd.classify", record=record, category=self._category(entry["category_id"], ctx)))
+                if entry.get("tag_ids") is not None:
+                    tags = ", ".join(self._category(i, ctx) for i in entry["tag_ids"]) or t.t("cmd.no_tags")
+                    lines.append(t.t("cmd.tags", record=record, tags=tags))
+            return lines
+        if command == "update_hint":   # FR-CLS-4, FR-CLS-6
+            category = self._category(op.get("category_id"), ctx)
+            if op.get("merchant"):
+                return [t.t("cmd.merchant_hint", merchant=str(op["merchant"]), category=category)]
+            hint = ctx.hints.get(str(op.get("hint_id")))
+            return [t.t("cmd.update_hint", text=hint.key_norm if hint else "?", category=category)]
+        if command == "delete_hint":
+            hint = ctx.hints.get(str(op.get("hint_id")))
+            return [t.t("cmd.delete_hint", text=hint.key_norm if hint else "?")]
         if command == "rename_category":   # FR-CLS-1
             return [t.t("cmd.rename_category", old=self._category(op.get("category_id"), ctx),
                         new=str(op.get("new_name", "")))]
@@ -186,6 +209,11 @@ class CardBuilder:
             return ctx.text.t("category.unknown")
         parent = ctx.categories.get(category.parent_id) if category.parent_id else None
         return f"{parent.name} › {category.name}" if parent is not None else category.name
+
+    @staticmethod
+    def _product(item_id: Any, ctx: CardContext) -> str:
+        item = ctx.items.get(str(item_id))
+        return f"“{item.original_text}”" if item is not None else ctx.text.t("item.unknown")
 
     def _known(self, movement_id: Any, ctx: CardContext) -> str:
         return self._movement_text(ctx.movements.get(str(movement_id)), ctx)

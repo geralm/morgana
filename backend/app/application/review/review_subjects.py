@@ -10,7 +10,8 @@ class ReviewSubjects:
     New records a command would create are not subjects: approval validates them again (DL-9).
     """
 
-    _SINGLE = ("record_id", "movement_id", "from_movement_id", "to_movement_id", "link_id", "review_item_id")
+    _SINGLE = ("record_id", "movement_id", "from_movement_id", "to_movement_id", "link_id", "review_item_id",
+               "category_id", "hint_id")
     _LISTS = ("movement_ids",)
 
     def of_command(self, command_json: dict[str, Any]) -> list[str]:
@@ -23,6 +24,9 @@ class ReviewSubjects:
                 ids.append(value)
         for key in self._LISTS:
             ids.extend(v for v in command_json.get(key) or [] if isinstance(v, str))
+        for entry in command_json.get("classifications") or []:   # classify (Epic 6)
+            if isinstance(entry.get("record_id"), str):
+                ids.append(entry["record_id"])
         for movement in command_json.get("movements") or []:   # the expense a new refund is for (FR-MOV-2)
             ids.extend(v for v in movement.get("links_to") or [] if isinstance(v, str))
         return list(dict.fromkeys(ids))
