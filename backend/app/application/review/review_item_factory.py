@@ -38,6 +38,12 @@ class ReviewItemFactory:
     def follow_up(self, follow_up: FollowUp, data_version: int, trigger_id: str | None) -> ReviewItem:
         """`date_check` (VAL-3, DL-6), `total_mismatch` (VAL-4), `pending_field` (FR-EXT-4, DL-62) or
         `foreign_currency` (FR-EXT-7)."""
+        if follow_up.kind is ReviewKind.PROPOSED_CHANGE:   # VAL-2 over the limit: the link waits for the owner
+            command = follow_up.subject["command"]
+            subject = {k: v for k, v in follow_up.subject.items() if k != "command"}
+            subject["record_ids"] = self._subjects.of_command(command)
+            return self._item(ReviewKind.PROPOSED_CHANGE, {**subject, "command": command.get("command")},
+                              list(_APPROVE_OPTIONS), command, data_version, trigger_id)
         if follow_up.kind is ReviewKind.FOREIGN_CURRENCY:
             options = self._currency_options(follow_up.subject)
         elif follow_up.kind is ReviewKind.PENDING_FIELD:
@@ -56,6 +62,14 @@ class ReviewItemFactory:
         subject = {"incoming": incoming, "candidate_ids": candidate_ids, "rule": "FR-DUP-4",
                    "record_ids": list(candidate_ids)}
         return self._item(ReviewKind.UNCERTAIN_MATCH, subject, options, None, data_version, trigger_id)
+
+    def ambiguous_reference(self, incoming: dict[str, Any], candidate_ids: list[str], options: list[dict[str, Any]],
+                            data_version: int, trigger_id: str | None) -> ReviewItem:
+        """FR-MOV-3: a new refund or reimbursement that may belong to several expenses; each option registers
+        it linked to one of them, or unlinked ("none of these")."""
+        subject = {"incoming": incoming, "candidate_ids": candidate_ids, "rule": "FR-MOV-3",
+                   "record_ids": list(candidate_ids)}
+        return self._item(ReviewKind.AMBIGUOUS_REFERENCE, subject, options, None, data_version, trigger_id)
 
     @staticmethod
     def _currency_options(subject: dict[str, Any]) -> list[dict[str, Any]]:

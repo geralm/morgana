@@ -10,16 +10,18 @@ from app.agents.tools.tool_result import ToolResult
 from app.agents.tools.turn_context import TurnContext
 from app.application.operations.commands.movements import (
     EditFieldsCommand,
+    LinkCommand,
     NewEvidence,
     NewMovement,
     RegisterMovementsCommand,
     RestoreCommand,
     SoftDeleteCommand,
+    UnlinkCommand,
 )
 from app.application.operations.commands.undo import UndoGroupCommand
 from app.application.operations.operations_service import OperationsService
 from app.domain.rules.number_text import NumberText
-from app.domain.models.enums import AccountSource, EvidenceKind, MovementType, ValueStatus
+from app.domain.models.enums import AccountSource, EvidenceKind, LinkKind, MovementType, ValueStatus
 from app.shared.money_parser import MoneyParser
 from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.text_normalizer import TextNormalizer
@@ -37,6 +39,9 @@ class MovementArg(BaseModel):
     separate_from: list[str] = Field(default_factory=list, max_length=10, description=(
         "Ids of movements the owner said this is NOT the same purchase as (e.g. 'those are two different "
         "lunches'). It is registered separately and never matched with them again."))
+    links_to: list[str] = Field(default_factory=list, max_length=10, description=(
+        "Refunds and reimbursements only: ids of the expense(s) it is for, from find_candidates. One id links "
+        "it; several ids make a card asking the owner which one."))
 
 
 class RegisterArgs(BaseModel):
@@ -64,6 +69,16 @@ class IdsArgs(BaseModel):
 
 class UndoArgs(BaseModel):
     group_id: str
+
+
+class LinkArgs(BaseModel):
+    kind: LinkKind = Field(description="refund_of or reimbursement_of")
+    from_movement_id: str = Field(description="The refund or reimbursement (already registered).")
+    to_movement_id: str = Field(description="The expense it belongs to.")
+
+
+class UnlinkArgs(BaseModel):
+    link_id: str
 
 
 class WriteTools:
@@ -142,6 +157,16 @@ class WriteTools:
             return self._results.operation(await self._operations.execute(
                 UndoGroupCommand(group_id=group_id), turn.operation_context()))
 
+        async def link(kind: LinkKind, from_movement_id: str, to_movement_id: str) -> str:
+            # VAL-2: over the expense's amount becomes a proposal for the owner (DL-8)
+            return self._results.operation(await self._operations.execute(
+                LinkCommand(kind=kind, from_movement_id=from_movement_id, to_movement_id=to_movement_id),
+                turn.operation_context()))
+
+        async def unlink(link_id: str) -> str:
+            return self._results.operation(await self._operations.execute(
+                UnlinkCommand(link_id=link_id), turn.operation_context()))
+
         return [
             StructuredTool.from_function(
                 coroutine=register_movements, name="register_movements", args_schema=RegisterArgs,
@@ -164,6 +189,13 @@ class WriteTools:
             StructuredTool.from_function(
                 coroutine=undo_group, name="undo_group", args_schema=UndoArgs,
                 description="Undo a whole earlier change by its group_id."),
+            StructuredTool.from_function(
+                coroutine=link, name="link", args_schema=LinkArgs,
+                description="Link an already registered refund or reimbursement to its expense. For a new one, "
+                            "use register_movements with links_to instead."),
+            StructuredTool.from_function(
+                coroutine=unlink, name="unlink", args_schema=UnlinkArgs,
+                description="Remove a link between a refund or reimbursement and an expense (get_record shows links)."),
         ]
 
     def _movement(self, arg: MovementArg, turn: TurnContext) -> Result[NewMovement, ErrorDetail]:
@@ -194,6 +226,7 @@ class WriteTools:
             counter_account_id=counter_id, merchant=arg.merchant,
             merchant_status=ValueStatus.CONFIRMED if arg.merchant else None, note=arg.note,
             separate_override=bool(arg.separate_from), separate_from=list(arg.separate_from),   # FR-DUP-3, DL-65
+            links_to=list(arg.links_to),                                                         # FR-MOV-2/3
             evidence=[NewEvidence(document_id=turn.document_id, kind=EvidenceKind.MESSAGE, field="*",
                                   source_text=turn.text)] if turn.document_id else []))
 

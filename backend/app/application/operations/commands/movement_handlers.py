@@ -7,6 +7,7 @@ from typing import Any
 
 from app.application.operations.commands.movements import (
     AttachEvidenceCommand,
+    LinkCommand,
     EditFieldsCommand,
     NewMovement,
     RegisterMovementsCommand,
@@ -24,6 +25,7 @@ from app.domain.models.enums import (
     DecidedBy,
     EvidenceKind,
     Lifecycle,
+    LinkKind,
     Mode,
     MovementType,
     ReviewKind,
@@ -32,6 +34,7 @@ from app.domain.models.enums import (
 )
 from app.domain.models.filter import Filter
 from app.domain.models.movement import Item, ItemTag, Link, Movement, MovementTag, ReceiptDiscount
+from app.application.operations.commands.link_handlers import LinkHandler
 from app.domain.rules.field_merger import FieldMerger
 from app.domain.rules.movement_validator import FollowUp, MovementDraft
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -103,10 +106,51 @@ class _PendingFromDocument:
         return FollowUp(ReviewKind.PENDING_FIELD, "FR-EXT-4", {"movement_id": movement.id, "fields": fields})
 
 
+class _LinksOnRegister:
+    """FR-MOV-2/3, VAL-2: a new refund or reimbursement and the expense(s) it may belong to.
+
+    One candidate → linked now (the original stays unchanged). Over the VAL-2 limit without the owner's
+    confirmation → registered unlinked, and a card asks to link anyway (DL-8). Several candidates never get
+    here: the operations layer turns them into a "which one?" card first (DL-67)."""
+
+    _KINDS = {MovementType.REFUND: LinkKind.REFUND_OF, MovementType.REIMBURSEMENT: LinkKind.REIMBURSEMENT_OF}
+
+    def __init__(self, links: LinkHandler) -> None:
+        self._links = links
+
+    async def link(self, movement: Movement, candidates: list[str], hc: HandlerContext) -> Result[None, ErrorDetail]:
+        kind = self._KINDS.get(movement.type)
+        if kind is None:
+            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
+                "FR-MOV-2", "Only a refund or a reimbursement links to an expense.", {"rule": "FR-MOV-2"}))
+        candidates = list(dict.fromkeys(candidates))
+        if len(candidates) > 1:
+            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
+                "FR-MOV-3", "Several expenses: the owner chooses one on a card.", {"rule": "FR-MOV-3"}))
+        linked = await self._links.handle(LinkCommand(kind=kind, from_movement_id=movement.id,
+                                                      to_movement_id=candidates[0]), hc)
+        if linked.is_success or linked.error_details is None or linked.error_details.code != "VAL-2":
+            return linked
+        # VAL-2: more than the expense. Kept unlinked; the owner confirms the link on a card (DL-8).
+        hc.follow_ups.append(FollowUp(ReviewKind.PROPOSED_CHANGE, "VAL-2", {
+            "movement_id": movement.id, "reason": "VAL-2",
+            "command": self._command(kind, movement.id, candidates[0], True)}))
+        return _OK
+
+    @staticmethod
+    def _command(kind: LinkKind, source: str, expense: str, confirmed: bool) -> dict[str, Any]:
+        return {"command": "link", "kind": kind.value, "from_movement_id": source, "to_movement_id": expense,
+                "confirmed_over_limit": confirmed}
+
+
 class RegisterMovementsHandler:
-    """Creates movements with items, discounts, tags and evidence (FR-MOV-1). Matching arrives in Epic 5."""
+    """Creates movements with items, discounts, tags and evidence (FR-MOV-1). Matching runs before, in the
+    operations layer (operations.md §4); a refund or reimbursement may be linked here (FR-MOV-2)."""
 
     _pending = _PendingFromDocument()
+
+    def __init__(self, links: LinkHandler) -> None:
+        self._links = _LinksOnRegister(links)
 
     async def handle(self, command: RegisterMovementsCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         for new in command.movements:
@@ -134,8 +178,11 @@ class RegisterMovementsHandler:
             hc.follow_ups.append(FollowUp(ReviewKind.FOREIGN_CURRENCY, "FR-EXT-7", {
                 "movement_id": parts.movement.id, "currency": new.foreign_currency,
                 "printed": parts.movement.original_amount_text, "as_is_minor": new.foreign_as_is_minor}))
-        return await _MovementParts.write(hc, [parts.movement], parts.items, parts.discounts, parts.item_tags,
-                                          parts.movement_tags, evidence.value)
+        written = await _MovementParts.write(hc, [parts.movement], parts.items, parts.discounts, parts.item_tags,
+                                             parts.movement_tags, evidence.value)
+        if not written.is_success or not new.links_to:
+            return written
+        return await self._links.link(parts.movement, new.links_to, hc)
 
 
 @dataclass(frozen=True)

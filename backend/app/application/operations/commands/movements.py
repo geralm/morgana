@@ -78,6 +78,9 @@ class NewMovement:
     category_status: ValueStatus | None = None
     separate_override: bool = False
     separate_from: list[str] = field(default_factory=list)   # DL-65: movements this must never be matched with
+    # FR-MOV-2/3: a refund or reimbursement names the expense(s) it may belong to. One → linked;
+    # several → an `ambiguous_reference` card asks which (DL-67).
+    links_to: list[str] = field(default_factory=list)
     note: str | None = None
     items: list[NewItem] = field(default_factory=list)
     receipt_discounts: list[NewReceiptDiscount] = field(default_factory=list)

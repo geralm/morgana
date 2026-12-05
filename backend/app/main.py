@@ -208,7 +208,7 @@ class Container:
         resolve_review = ResolveReviewHandler(self.dispatcher, self.command_serializer)
         self.review_queries = ReviewQueries(self.unit_of_work_factory, CardBuilder(), CurrencyCatalog())
         for command_type, handler in (
-            (RegisterMovementsCommand, RegisterMovementsHandler()),
+            (RegisterMovementsCommand, RegisterMovementsHandler(LinkHandler())),
             (AttachEvidenceCommand, AttachEvidenceHandler(FieldMerger())),
             (EditFieldsCommand, EditFieldsHandler()),
             (SetTypeCommand, SetTypeHandler()),

@@ -23,6 +23,8 @@ class ReviewSubjects:
                 ids.append(value)
         for key in self._LISTS:
             ids.extend(v for v in command_json.get(key) or [] if isinstance(v, str))
+        for movement in command_json.get("movements") or []:   # the expense a new refund is for (FR-MOV-2)
+            ids.extend(v for v in movement.get("links_to") or [] if isinstance(v, str))
         return list(dict.fromkeys(ids))
 
     def of_follow_up(self, subject: dict[str, Any]) -> list[str]:

@@ -7,7 +7,7 @@ from app.application.matching.registration_matcher import RegistrationMatcher, R
 from app.application.operations.audited_writer import AuditedWriter
 from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.command_serializer import CommandSerializer
-from app.application.operations.commands.movements import AttachEvidenceCommand, RegisterMovementsCommand
+from app.application.operations.commands.movements import AttachEvidenceCommand, NewMovement, RegisterMovementsCommand
 from app.application.operations.context import Context, OperationResult, OperationStatus
 from app.application.operations.handler_context import HandlerContext
 from app.application.operations.mode_authorizer import Decision, ModeAuthorizer
@@ -77,7 +77,11 @@ class OperationsService:
             decision = self._authorizer.before(command, ctx, mode)
             if not decision.is_success:
                 return decision
-            routed = await self._matcher.route(command, uow, settings.value)
+            # FR-MOV-3, DL-67: a refund or reimbursement that may belong to several expenses is one card
+            # (which one?) in every mode; it is registered when the owner chooses.
+            ask_which = [m for m in command.movements if len(set(m.links_to)) > 1]
+            rest = [m for m in command.movements if len(set(m.links_to)) <= 1]
+            routed = await self._matcher.route(RegisterMovementsCommand(movements=rest), uow, settings.value)
         if not routed.is_success:
             return routed
         plan = routed.value
@@ -88,8 +92,8 @@ class OperationsService:
             if not done.is_success:
                 return done
         asked: list[str] = []
-        if plan.uncertain:
-            opened = await self._ask(plan, ctx, mode)
+        if plan.uncertain or ask_which:
+            opened = await self._ask(plan, ask_which, ctx, mode)
             if not opened.is_success:
                 return opened
             asked = opened.value
@@ -100,7 +104,8 @@ class OperationsService:
         return Result.ok(dataclasses.replace(done.value, review_item_ids=done.value.review_item_ids + tuple(asked),
                                              details={**done.value.details, **report}))
 
-    async def _ask(self, plan: RoutedRegistration, ctx: Context, mode: Mode) -> Result[list[str], ErrorDetail]:
+    async def _ask(self, plan: RoutedRegistration, which: list[NewMovement], ctx: Context,
+                   mode: Mode) -> Result[list[str], ErrorDetail]:
         """One `uncertain_match` card per uncertain movement: "same purchase as …" (attach) per candidate,
         and "separate purchase" (register with `separate_override`, never matched with them again, DL-65)."""
         async with self._units.begin() as uow:
@@ -126,6 +131,20 @@ class OperationsService:
                 item = self._review_items.uncertain_match(incoming, candidates, options,
                                                           meta.value.data_version + 1, ctx.trigger_id)
                 added = await writer.add("review_items", item)   # DL-10: system record, audited
+                if not added.is_success:
+                    return added
+                ids.append(item.id)
+            for movement in which:
+                candidates = list(dict.fromkeys(movement.links_to))
+                register = lambda links: self._mask_json(self._serializer.to_json(  # noqa: E731
+                    RegisterMovementsCommand(movements=[dataclasses.replace(movement, links_to=links)])))
+                options = [{"id": f"link_{n}", "label": "For this one", "movement_id": candidate,
+                            "operation": register([candidate])} for n, candidate in enumerate(candidates, start=1)]
+                options.append({"id": "none", "label": "None of these", "operation": register([])})
+                incoming = register([])["movements"][0]
+                item = self._review_items.ambiguous_reference(incoming, candidates, options,
+                                                              meta.value.data_version + 1, ctx.trigger_id)
+                added = await writer.add("review_items", item)
                 if not added.is_success:
                     return added
                 ids.append(item.id)
