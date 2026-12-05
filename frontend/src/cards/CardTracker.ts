@@ -3,23 +3,24 @@ import type { ReviewCard } from "../types/api";
 /** Which version of each card the chat shows (frontend.md §5, FR-REV-5, FR-DSH-5).
  *
  * A card stays where it first appeared, in the version first seen. When a newer version arrives
- * (an event, a 409 answer) the first one becomes read-only "Updated below" and the newest is
- * appended at the end of the chat. Same-version updates (a decision) replace it in place.
+ * (an event, a 409 answer) the first one becomes read-only "Updated below" and the newest is shown
+ * after the message that was last at that moment (`anchor`), so later messages come after it.
+ * Same-version updates (a decision) replace it in place.
  * Immutable: every change returns a new tracker.
  */
 export class CardTracker {
   constructor(
     private readonly shown: Readonly<Record<string, ReviewCard>> = {},
     private readonly latest: Readonly<Record<string, ReviewCard>> = {},
-    readonly updated: readonly string[] = [],
+    readonly updated: readonly { id: string; anchor: string | null }[] = [],
   ) {}
 
   /** History cards: kept as first seen; newer versions count as updates. */
-  withHistory(cards: ReviewCard[]): CardTracker {
-    return cards.reduce<CardTracker>((tracker, card) => tracker.with(card), this);
+  withHistory(cards: ReviewCard[], anchor: string | null): CardTracker {
+    return cards.reduce<CardTracker>((tracker, card) => tracker.with(card, anchor), this);
   }
 
-  with(card: ReviewCard): CardTracker {
+  with(card: ReviewCard, anchor: string | null): CardTracker {
     const first = this.shown[card.id];
     const known = this.latest[card.id];
     if (known && known.version > card.version) {
@@ -32,7 +33,7 @@ export class CardTracker {
     if (first.version === card.version) {
       return new CardTracker({ ...this.shown, [card.id]: card }, latest, this.updated);
     }
-    const updated = this.updated.includes(card.id) ? this.updated : [...this.updated, card.id];
+    const updated = this.updated.some((u) => u.id === card.id) ? this.updated : [...this.updated, { id: card.id, anchor }];
     return new CardTracker(this.shown, latest, updated);
   }
 
@@ -46,7 +47,8 @@ export class CardTracker {
     return latest !== undefined && latest.version > this.first(card).version;
   }
 
-  newest(id: string): ReviewCard | undefined {
-    return this.latest[id];
+  /** Newer versions to show after the message `anchor` (null: before any message). */
+  updatesAfter(anchor: string | null): ReviewCard[] {
+    return this.updated.filter((u) => u.anchor === anchor).map((u) => this.latest[u.id]).filter((c): c is ReviewCard => !!c);
   }
 }

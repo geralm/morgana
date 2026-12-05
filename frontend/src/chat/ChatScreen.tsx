@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useServices } from "../shell/AppServices";
 import { ErrorText } from "../shell/ErrorText";
 import { useI18n } from "../shared/i18n/I18n";
@@ -35,13 +35,18 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
   const [error, setError] = useState<ApiError | null>(null);
   const [cards, setCards] = useState(new CardTracker());
   const [answering, setAnswering] = useState<ReviewCard | null>(null);
-  const onCard = useCallback((card: ReviewCard) => setCards((tracker) => tracker.with(card)), []);
+  const lastMessage = useRef<string | null>(null);
+  lastMessage.current = messages.length > 0 ? messages[messages.length - 1]!.id : null;
+  const onCard = useCallback((card: ReviewCard) => setCards((tracker) => tracker.with(card, lastMessage.current)), []);
 
   const reload = useCallback(async () => {
     const page = await services.messages.page(PAGE);
     if (page.ok) {
-      setMessages([...page.data.messages].reverse());
-      setCards((tracker) => tracker.withHistory(page.data.messages.flatMap((m) => m.cards)));
+      const ordered = [...page.data.messages].reverse();
+      setMessages(ordered);
+      // A newer version found in history is an update this window missed: it goes after the latest message.
+      const anchor = ordered.length > 0 ? ordered[ordered.length - 1]!.id : null;
+      setCards((tracker) => tracker.withHistory(ordered.flatMap((m) => m.cards), anchor));
     }
   }, [services]);
 
