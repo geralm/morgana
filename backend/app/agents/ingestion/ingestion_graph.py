@@ -28,6 +28,7 @@ from app.domain.models.enums import (
     Mode,
     ProcessingStatus,
     TriggerType,
+    UnprocessedStatus,
 )
 from app.domain.models.events import DomainEvent, EventType
 from app.domain.models.filter import Filter
@@ -50,7 +51,7 @@ class IngestionOutcome:
     document_id: str
     filename: str
     kind: str                                   # photo | pdf
-    status: str                                 # registered | proposed | planned | not_registered | failed
+    status: str                                 # registered | proposed | planned | not_registered | failed | duplicate
     document_type: str | None = None
     movements: int = 0
     items: int = 0
@@ -60,6 +61,9 @@ class IngestionOutcome:
     unprocessed: list[dict[str, str]] = field(default_factory=list)
     review_item_ids: list[str] = field(default_factory=list)
     planned_commands: list[Any] = field(default_factory=list)
+    duplicate_of: str | None = None             # FR-DUP-2: the file was already processed (its filename)
+    retried_pages: list[int] = field(default_factory=list)   # FR-DUP-5: only these pages were read again
+    matching: dict[str, int] = field(default_factory=dict)   # FR-DUP-2–4: duplicates, attached, uncertain
 
 
 class EvidencePages:
@@ -96,6 +100,7 @@ class _State(TypedDict, total=False):
     movements: list[NewMovement]
     outcome: IngestionOutcome
     stop: bool
+    only_pages: set[int] | None                 # FR-DUP-5: a resend of a partly processed PDF
 
 
 class IngestionGraph:
@@ -176,20 +181,54 @@ class IngestionGraph:
         extension = self.PHOTO_TYPES.get(file.mime_type) or self.PDF_TYPES[file.mime_type]
         outcome = IngestionOutcome(document_id, file.filename, kind.value, "failed")
         await self._progress(document_id, "storing", None)
-        now = self._clock.now()
-        key = f"documents/{now:%Y}/{now:%m}/{document_id}{extension}"
-        stored = await self._storage.put(key, file.data, file.mime_type)
-        if not stored.is_success:
-            outcome.unprocessed.append({"part": "whole", "reason_code": "storage_failed"})
-            return {"outcome": outcome, "stop": True}
+        digest = hashlib.sha256(file.data).hexdigest()
+        earlier = await self._earlier(digest)
+        if earlier is not None and earlier.storage_key:
+            key = earlier.storage_key        # DL-66: the same bytes are stored once
+        else:
+            now = self._clock.now()
+            key = f"documents/{now:%Y}/{now:%m}/{document_id}{extension}"
+            stored = await self._storage.put(key, file.data, file.mime_type)
+            if not stored.is_success:
+                outcome.unprocessed.append({"part": "whole", "reason_code": "storage_failed"})
+                return {"outcome": outcome, "stop": True}
         recorded = await self._operations.execute(RecordFileCommand(
             document_id=document_id, kind=kind, message_id=state["message_id"], storage_key=key,
-            mime_type=file.mime_type, size_bytes=len(file.data), filename=file.filename,
-            sha256=hashlib.sha256(file.data).hexdigest()), self._system(state))
+            mime_type=file.mime_type, size_bytes=len(file.data), filename=file.filename, sha256=digest),
+            self._system(state))
         if not recorded.is_success:
             outcome.unprocessed.append({"part": "whole", "reason_code": "storage_failed"})
             return {"outcome": outcome, "stop": True}
-        return {"document_id": document_id, "kind": kind, "outcome": outcome}
+        found = {"document_id": document_id, "kind": kind, "outcome": outcome}
+        if earlier is None or earlier.processing_status is ProcessingStatus.FAILED:
+            return found                     # never read, or failed whole: read it again
+        failed_pages = await self._failed_pages(earlier.id) if earlier.processing_status is ProcessingStatus.PARTIAL else set()
+        if failed_pages:                     # FR-DUP-5, rule 6: only the pages that failed before
+            outcome.retried_pages = sorted(failed_pages)
+            return {**found, "only_pages": failed_pages}
+        # FR-DUP-2, rule 1: already processed → nothing is registered again, and the owner is told.
+        outcome.status, outcome.duplicate_of = "duplicate", earlier.filename or earlier.id
+        await self._operations.execute(RecordDocumentResultCommand(
+            document_id=document_id, processing_status=ProcessingStatus.PROCESSED,
+            document_type=earlier.document_type, report={"duplicate_of": earlier.id}), self._system(state))
+        return {**found, "stop": True}
+
+    async def _earlier(self, digest: str) -> Any:
+        """The latest earlier file with the same bytes, if any (photos and PDFs; text has its own rule)."""
+        async with self._units.read() as uow:
+            found = await uow.documents.find(Filter.where(sha256=digest))
+        files = [d for d in (found.value if found.is_success else [])
+                 if d.kind in (DocumentKind.PHOTO, DocumentKind.PDF)]
+        return max(files, key=lambda d: d.received_at, default=None)
+
+    async def _failed_pages(self, document_id: str) -> set[int]:
+        async with self._units.read() as uow:
+            found = await uow.unprocessed.find(Filter.where(document_id=document_id))
+        pages: set[int] = set()
+        for item in (found.value if found.is_success else []):
+            if item.status is UnprocessedStatus.OPEN and item.part.startswith("page "):
+                pages.add(int(item.part.removeprefix("page ")))
+        return pages
 
     async def _read(self, state: _State) -> dict[str, Any]:
         """PDF → docingest (AD-7). Photo → no reading step (AD-20); without a vision provider it stops here."""
@@ -235,7 +274,13 @@ class IngestionGraph:
                                                 self._instructions) if vision.is_success else vision
         else:
             agent = await self._agent_llm.resolve()
-            text = state["parsed"].markdown() if state.get("parsed") else ""
+            parsed = state.get("parsed")
+            only = state.get("only_pages")
+            if parsed is not None and only:   # FR-DUP-5: the pages already registered are not read again
+                parsed = ParsedDocument([a for a in parsed.artifacts if a.page in only], parsed.status,
+                                        parsed.page_count, [p for p in parsed.pages if p.page in only],
+                                        parsed.sha256, parsed.warnings)
+            text = parsed.markdown() if parsed else ""
             result = await agent.value.structured(self._instructions, [ContentPart(text=text)], ExtractionBatch) \
                 if agent.is_success else agent
         if not result.is_success:
@@ -266,8 +311,9 @@ class IngestionGraph:
         """Failed pages → unprocessed (FR-ERR-1). Statements and non-financial documents register nothing (DL-58)."""
         outcome, checked = state["outcome"], state["checked"]
         parsed = state.get("parsed")
+        only = state.get("only_pages")
         for page in (parsed.pages if parsed else []):
-            if page.status == "failed":
+            if page.status == "failed" and (not only or page.page in only):
                 await self._record_unprocessed(state, f"page {page.page}", "page_unreadable",
                                                "This page could not be read.")
         movements = [c.movement for c in checked if c.movement is not None]
@@ -318,8 +364,17 @@ class IngestionGraph:
                 _logger.warning("ingestion_handoff_failed", extra={"fields": {"code": result.error_details.code}})
                 return await self._unprocessed(state, "whole", result.error_details.code,
                                                "The receipt could not be registered.", ProcessingStatus.FAILED)
-            outcome.status = "proposed" if result.value.status is OperationStatus.PROPOSED else "registered"
             outcome.review_item_ids = list(result.value.review_item_ids)
+            matching = result.value.details.get("matching", {})
+            outcome.matching = {"duplicates": len(matching.get("duplicates", [])),
+                                "attached": len(matching.get("attached_to", [])),
+                                "uncertain": len(matching.get("uncertain", []))}
+            if result.value.status is OperationStatus.PROPOSED:
+                outcome.status = "proposed"
+            elif result.value.status is OperationStatus.NO_CHANGE and outcome.matching["duplicates"]:
+                outcome.status = "duplicate"     # FR-DUP-2: the same receipt content is registered already
+            else:
+                outcome.status = "registered"
         await self._operations.execute(RecordDocumentResultCommand(
             document_id=state["document_id"],
             processing_status=ProcessingStatus.PARTIAL if partial else ProcessingStatus.PROCESSED,

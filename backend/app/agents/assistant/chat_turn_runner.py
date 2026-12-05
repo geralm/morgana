@@ -51,7 +51,10 @@ class ChatTurnRunner:
                 "document_type": outcome.document_type, "movements": outcome.movements, "items": outcome.items,
                 "values_not_read": outcome.pending, "account_from_printed_card": outcome.account_from_card,
                 "foreign_currency": outcome.foreign_currency, "not_processed": outcome.unprocessed,
-                "review_cards": len(outcome.review_item_ids)}
+                "review_cards": len(outcome.review_item_ids),
+                # FR-DUP-2–5: already received, attached to an existing movement, or waiting for "same purchase?"
+                "already_received_as": outcome.duplicate_of, "pages_read_again": outcome.retried_pages,
+                "matching": outcome.matching}
 
     async def wait_idle(self) -> None:
         """For shutdown and checks: waits for running turns."""
@@ -87,6 +90,8 @@ class ChatTurnRunner:
                 # Without the assistant, files that were not processed still say why (FR-ERR-3).
                 lines = [f"{o.filename}: {u['reason_text']}" for o in outcomes for u in o.unprocessed
                          if u.get("reason_text")]
+                lines += [f"{o.filename}: already received; nothing new was registered."   # FR-DUP-2
+                          for o in outcomes if o.status == "duplicate"]
                 reply = "\n".join([*lines, reply])
                 await on_token(reply)
                 await self._events.publish(DomainEvent(EventType.ERROR, {"code": outcome_code, "message": reply}))
