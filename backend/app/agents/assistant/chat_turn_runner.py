@@ -10,6 +10,7 @@ from app.agents.ingestion.ingestion_graph import IngestionGraph, IngestionOutcom
 from app.agents.tools.turn_context import TurnContext
 from app.application.ingestion.incoming_file import UploadPolicy
 from app.application.ingestion.voice_intake import VoiceIntake, VoiceOutcome
+from app.application.reports.completion_report import CompletionReport
 from app.application.unprocessed.unprocessed_queries import UnprocessedQueries
 from app.application.conversation.conversation_store import ConversationStore
 from app.application.conversation.message_service import AcceptedMessage, MessageService
@@ -31,8 +32,10 @@ class ChatTurnRunner:
 
     def __init__(self, graph: AssistantGraph, messages: MessageService, store: ConversationStore,
                  memory: ConversationMemory, events: IEventBus, cards: ReviewQueries,
-                 ingestion: IngestionGraph, voice: VoiceIntake, unprocessed: UnprocessedQueries) -> None:
+                 ingestion: IngestionGraph, voice: VoiceIntake, unprocessed: UnprocessedQueries,
+                 report: CompletionReport) -> None:
         self._graph = graph
+        self._report = report
         self._unprocessed = unprocessed
         self._voice = voice
         self._ingestion = ingestion
@@ -125,6 +128,10 @@ class ChatTurnRunner:
                 reply = "\n".join([*lines, reply])
                 await on_token(reply)
                 await self._events.publish(DomainEvent(EventType.ERROR, {"code": outcome_code, "message": reply}))
+            # FR-MOD-5, DL-104: after the agent acted on its own in Automatic, the report, read from the records.
+            report = await self._report.build(accepted.message_id)
+            if report.is_success and report.value is not None:
+                attachments = [*attachments, report.value]
             # FR-ERR-3: what was not processed is always shown under the reply, whatever the model wrote.
             notice = await self._unprocessed.notice([f.document_id for f in accepted.files])
             if notice.is_success and notice.value is not None:

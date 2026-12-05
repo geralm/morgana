@@ -69,6 +69,20 @@ class MovementQueries:
         names = {a.id: a.name for a in accounts.value}
         return Result.ok([self._row(m, names) for m in found.value])
 
+    async def ids_matching(self, date_from: dt.date | None, date_to: dt.date | None,
+                           type: MovementType | None) -> Result[list[str], ErrorDetail]:
+        """Every active movement in the period (and of the type), for one bulk operation (FR-EDT-6, DL-105)."""
+        where = Filter.all().and_("lifecycle", FilterOp.EQ, Lifecycle.ACTIVE)
+        if date_from:
+            where = where.and_("date", FilterOp.GE, date_from)
+        if date_to:
+            where = where.and_("date", FilterOp.LE, date_to)
+        if type:
+            where = where.and_("type", FilterOp.EQ, type)
+        async with self._units.read() as uow:
+            found = await uow.movements.find(where)
+        return found if not found.is_success else Result.ok([m.id for m in found.value])
+
     async def get(self, movement_id: str) -> Result[MovementDetail, ErrorDetail]:
         async with self._units.read() as uow:
             movement = await uow.movements.get(movement_id)

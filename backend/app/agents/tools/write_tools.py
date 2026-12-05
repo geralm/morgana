@@ -21,6 +21,7 @@ from app.application.operations.commands.movements import (
 from app.application.operations.commands.classification import Classification, ClassifyCommand
 from app.application.operations.commands.undo import UndoGroupCommand
 from app.application.operations.operations_service import OperationsService
+from app.application.query.movement_queries import MovementQueries
 from app.domain.rules.number_text import NumberText
 from app.domain.models.enums import AccountSource, EvidenceKind, LinkKind, MovementType, ValueSource, ValueStatus
 from app.shared.money_parser import MoneyParser
@@ -89,6 +90,12 @@ class IdsArgs(BaseModel):
     movement_ids: list[str] = Field(min_length=1, max_length=100)
 
 
+class MatchingArgs(BaseModel):
+    date_from: dt.date | None = Field(default=None, description="First day included, YYYY-MM-DD.")
+    date_to: dt.date | None = Field(default=None, description="Last day included, YYYY-MM-DD.")
+    type: MovementType | None = Field(default=None, description="Only this type; null = every type.")
+
+
 class UndoArgs(BaseModel):
     group_id: str
 
@@ -111,7 +118,8 @@ class WriteTools:
     """
 
     def __init__(self, operations: OperationsService, money: MoneyParser, normalizer: TextNormalizer,
-                 results: ToolResult) -> None:
+                 results: ToolResult, movements: MovementQueries) -> None:
+        self._movements = movements
         self._operations = operations
         self._money = money
         self._normalizer = normalizer
@@ -180,6 +188,19 @@ class WriteTools:
             return self._results.operation(await self._operations.execute(
                 SoftDeleteCommand(movement_ids=movement_ids), turn.operation_context()))
 
+        async def delete_matching(date_from: dt.date | None = None, date_to: dt.date | None = None,
+                                  type: MovementType | None = None) -> str:
+            # FR-EDT-6, DL-105: every match in one soft delete, so it is one group with one summary and one undo
+            if date_from is None and date_to is None:
+                return self._results.failure(ErrorDetail("invalid_input", "Give the period to delete.", {}))
+            ids = await self._movements.ids_matching(date_from, date_to, type)
+            if not ids.is_success:
+                return self._results.failure(ids.error_details)
+            if not ids.value:
+                return self._results.dump({"status": "no_change", "matched": 0})
+            return self._results.operation(await self._operations.execute(
+                SoftDeleteCommand(movement_ids=ids.value), turn.operation_context()))
+
         async def restore(movement_ids: list[str]) -> str:
             return self._results.operation(await self._operations.execute(
                 RestoreCommand(movement_ids=movement_ids), turn.operation_context()))
@@ -218,6 +239,11 @@ class WriteTools:
             StructuredTool.from_function(
                 coroutine=soft_delete, name="soft_delete", args_schema=IdsArgs,
                 description="Delete movements (they can be restored or undone)."),
+            StructuredTool.from_function(
+                coroutine=delete_matching, name="delete_matching", args_schema=MatchingArgs,
+                description=("Delete every movement in a period (optionally of one type) as one operation, e.g. "
+                             "'delete everything from March'. The result has the count, total, user-reviewed count "
+                             "and links removed; one undo restores them all.")),
             StructuredTool.from_function(
                 coroutine=restore, name="restore", args_schema=IdsArgs,
                 description="Restore deleted movements."),

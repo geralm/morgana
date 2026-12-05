@@ -159,6 +159,7 @@ from app.application.operations.instance_initializer import InstanceInitializer
 from app.application.catalog.catalog_seeder import CatalogSeeder
 from app.application.classification.classification_follow_ups import ClassificationFollowUps
 from app.application.automatic.agent_decider import AgentDecider
+from app.application.reports.completion_report import CompletionReport
 from app.application.classification.category_suggester import CategorySuggester
 from app.application.classification.catalog_view import CatalogView
 from app.application.query.excel_exporter import ExcelExporter
@@ -370,11 +371,12 @@ class Container:
         self.analysis_controller = AnalysisController(self.query_engine, self.excel_exporter, self.messages,
                                                       self.result_http_mapper)
         tool_results = ToolResult()
+        self.movement_queries = MovementQueries(self.unit_of_work_factory)
         self.tool_binder = ToolBinder(
-            ReadTools(MovementQueries(self.unit_of_work_factory),
+            ReadTools(self.movement_queries,
                       CandidateFinder(self.unit_of_work_factory, self.text_normalizer), self.money, tool_results,
                       CatalogView(self.unit_of_work_factory)),
-            WriteTools(self.operations, self.money, self.text_normalizer, tool_results),
+            WriteTools(self.operations, self.money, self.text_normalizer, tool_results, self.movement_queries),
             ProposeTools(self.operations, tool_results),
             PlanTools(self.operations, tool_results),
             ReviewTools(self.review_queries, self.operations, tool_results),
@@ -384,7 +386,8 @@ class Container:
                                          self.event_bus, self.review_queries, self.ingestion,
                                          VoiceIntake(self.unit_of_work_factory, self.operations, self.storage,
                                                      self.transcriber, CardNumberMasker(), self.event_bus, self.clock),
-                                         UnprocessedQueries(self.unit_of_work_factory))
+                                         UnprocessedQueries(self.unit_of_work_factory),
+                                         CompletionReport(self.unit_of_work_factory, self.review_queries))
         document_files = DocumentFiles(self.unit_of_work_factory, self.storage)
         self.documents_controller = DocumentsController(document_files, self.result_http_mapper)
         self.messages_controller = MessagesController(self.messages, self.chat_turns, self.review_queries,

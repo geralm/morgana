@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import json
 from typing import Any
 
@@ -28,6 +29,11 @@ class ToolResult:
                                "group_id": value.group_id}
         if "matching" in value.details:   # FR-DUP-2–4: what matching did, so the reply can say it
             out["matching"] = value.details["matching"]
+        if value.summary.links_removed or value.summary.records_affected > 1:
+            # FR-EDT-6 (DL-20): the figures of a bulk change come from the operation, never from the model
+            out["summary"] = {k: v for k, v in dataclasses.asdict(value.summary).items() if k != "removed_link_ids"}
+        if value.details.get("decisions"):   # FR-MOD-5: Automatic settled these itself; the report lists them
+            out["decided_by_agent"] = len(value.details["decisions"])
         if "attached" in value.details:
             out["attached"] = [{k: v for k, v in a.items() if k != "items_added"} for a in value.details["attached"]]
         return self.dump(out)
