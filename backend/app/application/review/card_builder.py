@@ -91,6 +91,14 @@ class CardBuilder:
             return t.t("date_check.title"), t.t(f"date_check.{reason}", movement=movement)
         if item.kind is ReviewKind.TOTAL_MISMATCH:
             return t.t("total_mismatch.title"), t.t("total_mismatch.body", movement=movement)
+        if item.kind is ReviewKind.PENDING_FIELD:
+            lines = [t.t("pending_field.body", movement=movement)]
+            for f in subject.get("fields", []):
+                name = t.field(str(f.get("field")))
+                if f.get("position"):
+                    name = t.t("pending_field.item", position=str(f["position"]), field=name)
+                lines.append("• " + t.t("pending_field.line", field=name, printed=str(f.get("printed") or "—")))
+            return t.t("pending_field.title"), "\n".join(lines)
         return t.t("generic.title"), ""
 
     def _describe(self, op: dict[str, Any], ctx: CardContext) -> list[str]:
@@ -168,7 +176,8 @@ class CardBuilder:
     def _options(self, item: ReviewItem, text: CardText) -> list[dict[str, Any]]:
         # Proposals and checks have the standard options, worded in the owner's language; other cards
         # (classification, candidates) keep each candidate's own label, e.g. a category name.
-        standard = item.kind in self._PROPOSALS or item.kind in (ReviewKind.DATE_CHECK, ReviewKind.TOTAL_MISMATCH)
+        standard = item.kind in self._PROPOSALS or item.kind in (ReviewKind.DATE_CHECK, ReviewKind.TOTAL_MISMATCH,
+                                                                 ReviewKind.PENDING_FIELD)
         options = []
         for index, candidate in enumerate(item.candidates_json):
             key = f"option.{candidate.get('id')}"
@@ -183,13 +192,19 @@ class CardBuilder:
             for e in movement.get("evidence", []):
                 found.append({"document_id": e.get("document_id"), "page": e.get("page"),
                               "source_text": e.get("source_text"), "thumbnail": False})
+        sums = {"total", "line_total", "receipt_discount", "discount", "*"}
         for record_id in item.subject_json.get("record_ids", []):     # records the card is about
             for e in ctx.evidence.get(record_id, []):
+                if item.kind is ReviewKind.TOTAL_MISMATCH and e.field not in sums:
+                    continue                                          # VAL-4: only the figures that must add up
                 found.append({"document_id": e.document_id, "page": e.page, "source_text": e.source_text,
                               "thumbnail": False})
         if not found and item.message_id in ctx.documents:            # the message that led to it
             document = ctx.documents[item.message_id]
             found.append({"document_id": document.id, "page": None, "source_text": document.text,
                           "thumbnail": False})
+        if item.kind is ReviewKind.PENDING_FIELD:   # only the lines that could not be read
+            printed = {f.get("printed") for f in item.subject_json.get("fields", [])}
+            found = [e for e in found if e["source_text"] in printed]
         unique = {(e["document_id"], e["source_text"]): e for e in found}
         return list(unique.values())

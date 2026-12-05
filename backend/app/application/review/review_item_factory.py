@@ -36,8 +36,10 @@ class ReviewItemFactory:
         return self._item(kind, subject, list(_APPROVE_OPTIONS), command_json, data_version, trigger_id)
 
     def follow_up(self, follow_up: FollowUp, data_version: int, trigger_id: str | None) -> ReviewItem:
-        """`date_check` (VAL-3, DL-6) or `total_mismatch` (VAL-4)."""
-        options = [{"id": "confirm", "label": "Keep as is", "operation": "none"}]
+        """`date_check` (VAL-3, DL-6), `total_mismatch` (VAL-4) or `pending_field` (FR-EXT-4, DL-62)."""
+        options = ([{"id": "keep_pending", "label": "Keep pending", "operation": "none"}]
+                   if follow_up.kind is ReviewKind.PENDING_FIELD else
+                   [{"id": "confirm", "label": "Keep as is", "operation": "none"}])
         subject = {**follow_up.subject, "rule": follow_up.rule,
                    "record_ids": self._subjects.of_follow_up(follow_up.subject)}
         return self._item(follow_up.kind, subject, options, None,

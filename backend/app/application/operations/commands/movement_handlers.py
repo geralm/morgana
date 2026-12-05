@@ -19,14 +19,16 @@ from app.domain.models.enums import (
     Actor,
     AuditAction,
     DecidedBy,
+    EvidenceKind,
     Lifecycle,
     MovementType,
+    ReviewKind,
     ValueSource,
     ValueStatus,
 )
 from app.domain.models.filter import Filter
 from app.domain.models.movement import Item, ItemTag, Link, Movement, MovementTag, ReceiptDiscount
-from app.domain.rules.movement_validator import MovementDraft
+from app.domain.rules.movement_validator import FollowUp, MovementDraft
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 _OK: Result[None, ErrorDetail] = Result.ok(None)
@@ -67,8 +69,38 @@ class _LinkCleanup:
         return _OK
 
 
+class _PendingFromDocument:
+    """FR-EXT-4, DL-62: values a document printed but that could not be read are asked in one
+    `pending_field` card per movement, with the text as printed (masked). Values not printed are not asked."""
+
+    _MOVEMENT = {"total": "amount_status", "date": "date_status", "merchant": "merchant_status"}
+    _ITEM = {"line_total": "line_total_status", "unit_price": "unit_price_status", "quantity": "quantity_status"}
+    _KINDS = (EvidenceKind.DOCUMENT_TEXT, EvidenceKind.PHOTO)
+    _MONEY = {"total", "line_total", "unit_price"}
+
+    def follow_up(self, movement: Movement, items: list[Item], evidence: list[Evidence]) -> FollowUp | None:
+        by_id = {i.id: i for i in items}
+        fields: list[dict[str, Any]] = []
+        for row in evidence:
+            if row.kind not in self._KINDS:
+                continue
+            if movement.original_amount_text is not None and row.field in self._MONEY:
+                continue   # a foreign amount is asked by its `foreign_currency` card (FR-EXT-7)
+            item = by_id.get(row.item_id) if row.item_id else None
+            status_field = (self._ITEM if item else self._MOVEMENT).get(row.field)
+            record = item if item else movement
+            if status_field and getattr(record, status_field) is ValueStatus.PENDING:
+                fields.append({"field": row.field, "item_id": item.id if item else None,
+                               "position": item.position if item else None, "printed": row.source_text})
+        if not fields:
+            return None
+        return FollowUp(ReviewKind.PENDING_FIELD, "FR-EXT-4", {"movement_id": movement.id, "fields": fields})
+
+
 class RegisterMovementsHandler:
     """Creates movements with items, discounts, tags and evidence (FR-MOV-1). Matching arrives in Epic 5."""
+
+    _pending = _PendingFromDocument()
 
     async def handle(self, command: RegisterMovementsCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         for new in command.movements:
@@ -132,6 +164,9 @@ class RegisterMovementsHandler:
                 id=hc.ids.new_id(), document_id=e.document_id, movement_id=movement.id,
                 item_id=items[e.item_position - 1].id if e.item_position else None, kind=e.kind, page=e.page,
                 field=e.field, source_text=hc.mask(e.source_text), created_at=now))
+        asked = self._pending.follow_up(movement, items, evidence)
+        if asked is not None:
+            hc.follow_ups.append(asked)
 
         for repository, records in (("movements", [movement]), ("items", items), ("receipt_discounts", discounts),
                                     ("item_tags", item_tags), ("movement_tags", movement_tags),

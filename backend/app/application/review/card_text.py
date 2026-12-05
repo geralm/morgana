@@ -24,6 +24,11 @@ class CardText:
             "date_check.too_old": "{movement} is dated more than a year ago.",
             "total_mismatch.title": "The items don't add up",
             "total_mismatch.body": "The lines of {movement} don't match its total.",
+            "pending_field.title": "Some values couldn't be read",
+            "pending_field.body": "{movement}. Tell me the right values, or keep them pending:",
+            "pending_field.line": "{field}: printed “{printed}”",
+            "pending_field.item": "line {position}, {field}",
+            "option.keep_pending": "Keep pending",
             "generic.title": "Needs your review",
             "cmd.register": "Register {movement}", "cmd.edit": "Change {fields} of {movement}",
             "cmd.set_type": "Make {movement} a {type}", "cmd.delete": "Delete {movement}",
@@ -50,6 +55,11 @@ class CardText:
             "date_check.too_old": "{movement} tiene una fecha de hace más de un año.",
             "total_mismatch.title": "Las líneas no suman el total",
             "total_mismatch.body": "Las líneas de {movement} no coinciden con su total.",
+            "pending_field.title": "Hay valores que no se pudieron leer",
+            "pending_field.body": "{movement}. Dime los valores correctos o déjalos pendientes:",
+            "pending_field.line": "{field}: impreso «{printed}»",
+            "pending_field.item": "línea {position}, {field}",
+            "option.keep_pending": "Dejar pendiente",
             "generic.title": "Necesita tu revisión",
             "cmd.register": "Registrar {movement}", "cmd.edit": "Cambiar {fields} de {movement}",
             "cmd.set_type": "Convertir {movement} en {type}", "cmd.delete": "Borrar {movement}",
@@ -69,9 +79,11 @@ class CardText:
     }
     FIELDS: dict[str, dict[str, str]] = {
         "en": {"amount_minor": "the amount", "date": "the date", "merchant": "the merchant", "note": "the note",
-               "account_id": "the account", "category_id": "the category"},
+               "account_id": "the account", "category_id": "the category", "total": "total",
+               "line_total": "price", "unit_price": "unit price", "quantity": "quantity"},
         "es": {"amount_minor": "el importe", "date": "la fecha", "merchant": "el comercio", "note": "la nota",
-               "account_id": "la cuenta", "category_id": "la categoría"},
+               "account_id": "la cuenta", "category_id": "la categoría", "total": "total",
+               "line_total": "precio", "unit_price": "precio unitario", "quantity": "cantidad"},
     }
     MONTHS = {
         "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],

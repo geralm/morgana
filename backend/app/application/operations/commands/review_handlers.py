@@ -58,7 +58,7 @@ class ResolveReviewHandler:
     - a command (JSON): that command, as the owner's choice (candidate cards, Epics 4–6).
     """
 
-    DECISIONS = {"approve": "approved", "reject": "rejected", "confirm": "kept"}
+    DECISIONS = {"approve": "approved", "reject": "rejected", "confirm": "kept", "keep_pending": "kept"}
 
     def __init__(self, dispatcher: CommandDispatcher, serializer: CommandSerializer) -> None:
         self._dispatcher = dispatcher
