@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import datetime as dt
 from datetime import datetime
 from decimal import Decimal
@@ -46,6 +46,7 @@ class Movement:
     category_status: ValueStatus | None = None
     decided_by: DecidedBy | None = None
     separate_override: bool = False              # FR-DUP-3
+    separate_from_json: list[str] = field(default_factory=list)   # DL-65: movements it must never be matched with
     note: str | None = None
     lifecycle: Lifecycle = Lifecycle.ACTIVE
     version: int = 1

@@ -67,6 +67,13 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-05 | DL-61 | The `reader` extra adds `onnxruntime>=1.7,<2` (approved by the owner) so RapidOCR runs its provisioned ONNX models; without it scanned pages come back empty. torch and torchvision come from the PyTorch CPU index (no GPU libraries). Verified offline (`--network none`) on the owner's sample PDFs. | Epic 4, AD-7, DL-54 |
 | 2026-12-05 | DL-62 | Printed numbers are normalized, never guessed (owner's `NumberText` rule): one mark followed by exactly three digits (`1,234`, `1.234`) is ambiguous and refused; several numbers in one value (`2 x 2,89`) are refused; thousands groups must be three digits. A refused value is stored empty and `pending` with the reason, and the owner is asked: a `pending_field` card shows the text as printed and asks for the value, and the chat summary points it out. Inconsistencies between values (items vs total, VAL-4) are asked the same way (`total_mismatch`). | Epic 4, FR-EXT-4, VAL-4, owner |
 | 2026-12-05 | DL-63 | A card born from a tap (e.g. the pending values after approving a receipt in Pilot) belongs to the chat message that shows the tapped card: its `message_id` is the tapped card's, and its id is added to that message's `cards_json`, so the history keeps it there. Live, it appears after the latest message (`card_created`). In a batch decision, the first card's message. | Epic 4, api.md §3, data-schema.md |
+| 2026-12-05 | DL-64 | Matching thresholds confirmed: uncertain match = same type, amount within 10% or 2.00 in the home currency (whichever is larger), dates within 3 days; text resend = identical normalized text within 10 minutes. Like VAL-3 (DL-6) they are constants of the domain rule (`MatchWindow`), not stored settings. | Epic 5, operations.md §4 |
+| 2026-12-05 | DL-65 | "Separate purchase" is remembered per pair: a movement keeps `separate_override=true` and a new field `separate_from_json` (ids it must never be matched with); matching skips those pairs in both directions. | Epic 5, FR-DUP-3, data-schema.md `movement` |
+| 2026-12-05 | DL-66 | A file sent again (same `sha256`, already processed) is recorded as a new document that points to the stored original (no second copy), registers nothing and is reported as a duplicate. Permanent deletion (Epic 13) must account for documents sharing a file. | Epic 5, FR-DUP-2, FR-CAP-3 |
+| 2026-12-05 | DL-67 | Until Epic 9, Automatic creates review cards like Pilot for uncertain matches and for references with several candidates (e.g. two dinners). | Epic 5, FR-DUP-4, FR-MOV-3 |
+| 2026-12-05 | DL-68 | Rule 2 (same receipt content) compares only with movements that have evidence of kind `photo` or `document_text`. | Epic 5, operations.md §4 |
+| 2026-12-05 | DL-69 | An exact-match attach fills only fields of the existing movement that are empty or `pending`, and adds items only if it has none; a value already set (any source) is never replaced; differences are listed in the operation report. | Epic 5, FR-DUP-3 |
+| 2026-12-05 | DL-70 | First version of `spending()` filters: period, account, and text contained in merchant, note or item text. Category filters arrive with Epic 6. | Epic 5, operations.md §8 |
 
 ## Proposed values awaiting the owner's confirmation
 
@@ -74,8 +81,8 @@ These were set by the handoff package to make the spec implementable. They are s
 
 | Item | Proposed default | Where | Epic |
 | --- | --- | --- | --- |
-| Uncertain match window | Amount within 10% or 2.00 (larger), dates within 3 days | operations.md §4 | 5 |
-| Text resend detection | Identical normalized text within 10 minutes | operations.md §4 | 5 |
+| Uncertain match window | Amount within 10% or 2.00 (larger), dates within 3 days (confirmed, DL-64) | operations.md §4 | 5 |
+| Text resend detection | Identical normalized text within 10 minutes (confirmed, DL-64) | operations.md §4 | 5 |
 | Date check thresholds (VAL-3) | Future dates, or older than 365 days → `date_check` review item | operations.md §3 | 1 |
 | Session lifetime | 90 days, sliding | architecture.md §5 | 2 |
 | Sandbox limits | CPU 10 s, memory 512 MB, wall 20 s; import allowlist as listed | architecture.md §6 | 12 |
