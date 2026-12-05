@@ -11,7 +11,8 @@ from app.agents.tools.turn_context import TurnContext
 from app.application.classification.catalog_view import CatalogView
 from app.application.query.candidate_finder import CandidateFinder
 from app.application.query.movement_queries import MovementQueries
-from app.application.query.query_engine import QueryEngine, SpendingFilters
+from app.application.query.analysis_filters import AnalysisFilters
+from app.application.query.query_engine import QueryEngine
 from app.domain.models.enums import MovementType
 from app.shared.money_parser import MoneyParser
 
@@ -80,7 +81,7 @@ class ReadTools:
         async def query_spending(date_from: dt.date | None = None, date_to: dt.date | None = None,
                                  text: str | None = None, account: str | None = None,
                                  group_by: str | None = None, net: bool = True) -> str:
-            result = await self._engine.spending(date_from, date_to, SpendingFilters(account, text), group_by, net)
+            result = await self._engine.spending(date_from, date_to, AnalysisFilters(account=account, text=text), group_by, net)
             if not result.is_success:
                 return self._results.failure(result.error_details)
             q = result.value

@@ -4,7 +4,8 @@ from __future__ import annotations
 from datetime import timedelta
 
 from app.application.operations.commands.catalog import CreateAccountCommand
-from app.application.query.query_engine import QueryEngine, SpendingFilters
+from app.application.query.analysis_filters import AnalysisFilters
+from app.application.query.query_engine import QueryEngine
 from app.domain.models.enums import AccountKind, MovementType
 from conftest import TODAY
 
@@ -24,5 +25,5 @@ def test_net_gross_and_what_is_never_spending(harness):
     assert (gross.basis, gross.totals["amount_minor"]) == ("gross", 4000)
     assert net.excluded_pending["count"] == 1
 
-    by_words = harness.sync(engine.spending(None, None, SpendingFilters(text="DINNER"))).value
+    by_words = harness.sync(engine.spending(None, None, AnalysisFilters(text="DINNER"))).value
     assert by_words.totals["amount_minor"] == 2000
