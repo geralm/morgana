@@ -9,6 +9,7 @@ from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
+from app.agents.assistant.conversation_memory import ConversationMemory
 from app.agents.assistant.prompt_builder import PromptBuilder
 from app.agents.binding import ToolBinder
 from app.agents.tools.turn_context import TurnContext
@@ -59,7 +60,7 @@ class AssistantGraph:
         builder.add_edge("tools", "agent")
         graph = builder.compile()
 
-        messages = [SystemMessage(content=self._prompts.system_prompt(turn)), *history, HumanMessage(content=turn.text)]
+        messages = [SystemMessage(content=self._prompts.system_prompt(turn)), *history, HumanMessage(content=turn.text or ConversationMemory.FILES_ONLY)]
         streamed: list[str] = []
         final: list[BaseMessage] = []
         try:

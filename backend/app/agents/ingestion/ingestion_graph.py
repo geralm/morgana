@@ -10,6 +10,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.application.ingestion.extraction_checker import CheckContext, CheckedExtraction, ExtractionChecker, PendingValue
 from app.application.ingestion.extraction_result import ExtractionBatch
+from app.application.ingestion.incoming_file import IncomingFile
 from app.application.operations.commands.intake import (
     RecordDocumentResultCommand,
     RecordFileCommand,
@@ -37,16 +38,8 @@ from app.ports.persistence import IUnitOfWorkFactory
 from app.ports.storage import IStorageProvider
 from app.shared.clock import Clock
 from app.shared.currency_catalog import CurrencyCatalog
-from app.shared.id_generator import IdGenerator
 
 _logger = logging.getLogger("app.ingestion")
-
-
-@dataclass(frozen=True)
-class IncomingFile:
-    filename: str
-    mime_type: str
-    data: bytes
 
 
 @dataclass
@@ -101,7 +94,7 @@ class IngestionGraph:
     def __init__(self, units: IUnitOfWorkFactory, operations: OperationsService, storage: IStorageProvider,
                  parser: IDocumentParser, agent_llm: IAgentLLMResolver, vision_llm: IVisionLLMResolver,
                  checker: ExtractionChecker, masker: CardNumberMasker, currencies: CurrencyCatalog,
-                 events: IEventBus, clock: Clock, ids: IdGenerator) -> None:
+                 events: IEventBus, clock: Clock) -> None:
         self._units = units
         self._operations = operations
         self._storage = storage
@@ -113,12 +106,8 @@ class IngestionGraph:
         self._currencies = currencies
         self._events = events
         self._clock = clock
-        self._ids = ids
         self._instructions = self.PROMPT.read_text(encoding="utf-8")
         self._graph = self._build()
-
-    def accepts(self, mime_type: str) -> bool:
-        return mime_type in self.PHOTO_TYPES or mime_type in self.PDF_TYPES
 
     async def run(self, file: IncomingFile, message_id: str) -> IngestionOutcome:
         async with self._units.read() as uow:
@@ -158,7 +147,8 @@ class IngestionGraph:
     async def _store(self, state: _State) -> dict[str, Any]:
         """FR-CAP-3: the file is stored as received (encrypted at rest), then its document row. `route` is here:
         the kind follows the MIME type (agents.md §2)."""
-        file, document_id = state["file"], self._ids.new_id()
+        file = state["file"]
+        document_id = file.document_id   # chosen when the message was accepted, so the message lists it
         kind = DocumentKind.PHOTO if file.mime_type in self.PHOTO_TYPES else DocumentKind.PDF
         extension = self.PHOTO_TYPES.get(file.mime_type) or self.PDF_TYPES[file.mime_type]
         outcome = IngestionOutcome(document_id, file.filename, kind.value, "failed")

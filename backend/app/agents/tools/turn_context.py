@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from app.application.conversation.message_service import TurnFacts
 from app.application.operations.context import Context
@@ -12,10 +13,11 @@ class TurnContext:
     """One assistant turn: the message being answered, its document (evidence) and the turn facts."""
 
     message_id: str
-    document_id: str
+    document_id: str | None   # the text's document (evidence); None for a message with files only
     text: str            # the user's message, masked
     facts: TurnFacts
     answering: str | None = None   # id of the open card the message answers in words (FR-REV-4)
+    documents: tuple[dict[str, Any], ...] = ()   # ingestion facts for the files of this message (DL-59)
 
     def operation_context(self) -> Context:
         """Every tool write is an agent write triggered by this message (audit: actor, trigger)."""

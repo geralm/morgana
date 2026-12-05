@@ -18,6 +18,7 @@ from app.application.operations.commands.movements import (
 )
 from app.application.operations.commands.undo import UndoGroupCommand
 from app.application.operations.operations_service import OperationsService
+from app.domain.rules.number_text import NumberText
 from app.domain.models.enums import AccountSource, EvidenceKind, MovementType, ValueStatus
 from app.shared.money_parser import MoneyParser
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -45,6 +46,13 @@ class EditArgs(BaseModel):
     date: dt.date | None = None
     merchant: str | None = Field(default=None, max_length=200)
     note: str | None = Field(default=None, max_length=500)
+
+
+class EditItemArgs(BaseModel):
+    item_id: str
+    line_total: str | None = Field(default=None, description="The line's price as digits, e.g. '2.50'.")
+    unit_price: str | None = None
+    quantity: str | None = Field(default=None, description="As digits, e.g. '2' or '0.5'.")
 
 
 class IdsArgs(BaseModel):
@@ -99,6 +107,26 @@ class WriteTools:
                 EditFieldsCommand(record_type="movement", record_id=movement_id, changes=changes),
                 turn.operation_context()))
 
+        async def edit_item(item_id: str, line_total: str | None = None, unit_price: str | None = None,
+                            quantity: str | None = None) -> str:
+            """A product line's price or quantity the owner states, e.g. for a value a receipt left pending."""
+            changes: dict[str, object] = {}
+            for name, value in (("line_total_minor", line_total), ("unit_price_minor", unit_price)):
+                if value is not None:
+                    minor = self._money.to_minor(value, turn.facts.home_currency)
+                    if not minor.is_success:
+                        return self._results.failure(minor.error_details)
+                    changes[name] = minor.value
+            if quantity is not None:
+                parsed = NumberText().read(quantity)
+                if parsed.value is None or parsed.value <= 0:
+                    return self._results.failure(ErrorDetail("invalid_input", "Write the quantity as digits, e.g. 2."))
+                changes["quantity"] = str(parsed.value)
+            if not changes:
+                return self._results.failure(ErrorDetail("invalid_input", "Say which value changes."))
+            return self._results.operation(await self._operations.execute(
+                EditFieldsCommand(record_type="item", record_id=item_id, changes=changes), turn.operation_context()))
+
         async def soft_delete(movement_ids: list[str]) -> str:
             return self._results.operation(await self._operations.execute(
                 SoftDeleteCommand(movement_ids=movement_ids), turn.operation_context()))
@@ -120,6 +148,10 @@ class WriteTools:
             StructuredTool.from_function(
                 coroutine=edit_fields, name="edit_fields", args_schema=EditArgs,
                 description="Correct a movement's amount, date, merchant or note."),
+            StructuredTool.from_function(
+                coroutine=edit_item, name="edit_item", args_schema=EditItemArgs,
+                description="Set a product line's price, unit price or quantity the owner states (e.g. a value "
+                            "a receipt left pending). Find the item id with get_record."),
             StructuredTool.from_function(
                 coroutine=soft_delete, name="soft_delete", args_schema=IdsArgs,
                 description="Delete movements (they can be restored or undone)."),
@@ -159,7 +191,7 @@ class WriteTools:
             counter_account_id=counter_id, merchant=arg.merchant,
             merchant_status=ValueStatus.CONFIRMED if arg.merchant else None, note=arg.note,
             evidence=[NewEvidence(document_id=turn.document_id, kind=EvidenceKind.MESSAGE, field="*",
-                                  source_text=turn.text)]))
+                                  source_text=turn.text)] if turn.document_id else []))
 
     def _account(self, name: str, turn: TurnContext) -> Result[str, ErrorDetail]:
         wanted = self._normalizer.normalize(name)

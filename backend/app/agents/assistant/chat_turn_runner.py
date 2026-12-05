@@ -6,6 +6,7 @@ import time
 
 from app.agents.assistant.assistant_graph import AssistantGraph
 from app.agents.assistant.conversation_memory import ConversationMemory
+from app.agents.ingestion.ingestion_graph import IngestionGraph, IngestionOutcome
 from app.agents.tools.turn_context import TurnContext
 from app.application.conversation.conversation_store import ConversationStore
 from app.application.conversation.message_service import AcceptedMessage, MessageService
@@ -26,8 +27,10 @@ class ChatTurnRunner:
     """
 
     def __init__(self, graph: AssistantGraph, messages: MessageService, store: ConversationStore,
-                 memory: ConversationMemory, events: IEventBus, cards: ReviewQueries) -> None:
+                 memory: ConversationMemory, events: IEventBus, cards: ReviewQueries,
+                 ingestion: IngestionGraph) -> None:
         self._graph = graph
+        self._ingestion = ingestion
         self._messages = messages
         self._store = store
         self._memory = memory
@@ -40,6 +43,15 @@ class ChatTurnRunner:
         task = asyncio.create_task(self._run(accepted))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+
+    @staticmethod
+    def _facts(outcome: IngestionOutcome) -> dict[str, object]:
+        """What the assistant may say about a file (DL-59): states and counts, never computed figures."""
+        return {"filename": outcome.filename, "kind": outcome.kind, "status": outcome.status,
+                "document_type": outcome.document_type, "movements": outcome.movements, "items": outcome.items,
+                "values_not_read": outcome.pending, "account_from_printed_card": outcome.account_from_card,
+                "foreign_currency": outcome.foreign_currency, "not_processed": outcome.unprocessed,
+                "review_cards": len(outcome.review_item_ids)}
 
     async def wait_idle(self) -> None:
         """For shutdown and checks: waits for running turns."""
@@ -55,6 +67,8 @@ class ChatTurnRunner:
                 await self._events.publish(DomainEvent(EventType.TOKEN, {"message_id": reply_id, "delta": delta}))
 
             outcome_code, tool_calls = "ok", 0
+            # Files first, one at a time; then the assistant answers with their results (agents.md §1).
+            outcomes = [await self._ingestion.run(file, accepted.message_id) for file in accepted.files]
             facts = await self._messages.turn_facts()
             history = await self._store.recent(ConversationMemory.TURNS + 1)
             if not facts.is_success or not history.is_success:
@@ -62,7 +76,7 @@ class ChatTurnRunner:
                 reply, outcome_code = failed.error_details.message, failed.error_details.code
             else:
                 turn = TurnContext(accepted.message_id, accepted.document_id, accepted.text, facts.value,
-                                   accepted.review_item_id)
+                                   accepted.review_item_id, tuple(self._facts(o) for o in outcomes))
                 result = await self._graph.run(turn, self._memory.messages(history.value, accepted.message_id),
                                                on_token)
                 if result.is_success:
@@ -70,6 +84,10 @@ class ChatTurnRunner:
                 else:
                     reply, outcome_code = result.error_details.message, result.error_details.code
             if outcome_code != "ok":
+                # Without the assistant, files that were not processed still say why (FR-ERR-3).
+                lines = [f"{o.filename}: {u['reason_text']}" for o in outcomes for u in o.unprocessed
+                         if u.get("reason_text")]
+                reply = "\n".join([*lines, reply])
                 await on_token(reply)
                 await self._events.publish(DomainEvent(EventType.ERROR, {"code": outcome_code, "message": reply}))
             # The cards this message led to go under the reply (data-schema.md `cards_json`, FR-REV-1).
@@ -81,5 +99,5 @@ class ChatTurnRunner:
                 "message_id": reply_id, "cards": cards.value if cards.is_success else []}))
             _logger.info("turn_finished", extra={"fields": {
                 "message_id": accepted.message_id, "reply_id": reply_id, "outcome": outcome_code,
-                "tool_calls": tool_calls, "cards": len(card_ids), "duration_ms": int((time.monotonic() - started) * 1000),
+                "tool_calls": tool_calls, "cards": len(card_ids), "files": len(outcomes), "duration_ms": int((time.monotonic() - started) * 1000),
                 "reply_stored": stored.is_success}})

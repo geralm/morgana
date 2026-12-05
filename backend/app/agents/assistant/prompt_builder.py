@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from string import Template
 
@@ -22,6 +23,13 @@ class PromptBuilder:
                         "Say briefly what you saved.",
     }
 
+    DOCUMENTS = ("The owner's files in this message were just processed. Facts, one per file (JSON):\n$facts\n"
+                 "Summarize each file from these facts only (DL-59): what was registered, proposed or planned, "
+                 "how many items, which values could not be read (quote `printed` and say why: `ambiguous` means the "
+                 "number could be read two ways, `several_numbers` means more than one number was printed), and "
+                 "what the owner should do next. A file that was not processed: give its `reason_text`. The "
+                 "facts hold no totals: do not state amounts. The review cards appear under your reply.")
+
     def __init__(self) -> None:
         self._template = Template(self.TEMPLATE.read_text(encoding="utf-8"))
 
@@ -33,4 +41,6 @@ class PromptBuilder:
             accounts=", ".join(facts.accounts) or "none", default_account=default,
             mode_rules=self.MODE_RULES[facts.mode],
             answering=Template(self.ANSWERING).substitute(id=turn.answering)
-            if turn.answering and facts.mode is not Mode.PLANNING else "")
+            if turn.answering and facts.mode is not Mode.PLANNING else "",
+            documents=Template(self.DOCUMENTS).substitute(facts=json.dumps(list(turn.documents), ensure_ascii=False))
+            if turn.documents else "")

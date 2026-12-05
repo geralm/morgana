@@ -5,6 +5,7 @@ import zoneinfo
 from dataclasses import dataclass, field
 
 from app.application.conversation.conversation_store import ConversationStore
+from app.application.ingestion.incoming_file import IncomingFile, UploadPolicy
 from app.application.operations.commands.intake import RecordDocumentCommand
 from app.application.operations.context import Context
 from app.application.operations.operations_service import OperationsService
@@ -23,9 +24,10 @@ class AcceptedMessage:
 
     message_id: str
     reply_id: str
-    document_id: str
+    document_id: str | None  # the text's document; None for a message with files only
     text: str             # masked, as stored
     review_item_id: str | None = None   # the open card this message answers in words (FR-REV-4)
+    files: tuple[IncomingFile, ...] = ()   # read by ingestion before the assistant answers (agents.md §1)
 
 
 @dataclass(frozen=True)
@@ -46,7 +48,8 @@ class MessageService:
     MAX_LENGTH = 4000
 
     def __init__(self, units: IUnitOfWorkFactory, operations: OperationsService, store: ConversationStore,
-                 clock: Clock, ids: IdGenerator) -> None:
+                 clock: Clock, ids: IdGenerator, uploads: UploadPolicy | None = None) -> None:
+        self._uploads = uploads or UploadPolicy()
         self._units = units
         self._operations = operations
         self._store = store
@@ -54,23 +57,43 @@ class MessageService:
         self._ids = ids
 
     async def accept_text(self, text: str, review_item_id: str | None = None) -> Result[AcceptedMessage, ErrorDetail]:
-        if not text.strip() or len(text) > self.MAX_LENGTH:
+        return await self.accept(text, [], review_item_id)
+
+    async def accept(self, text: str, files: list[tuple[str, bytes]],
+                     review_item_id: str | None = None) -> Result[AcceptedMessage, ErrorDetail]:
+        """Text and/or files (FR-CAP-1, DL-57). Files are checked here and stored by ingestion."""
+        if (not text.strip() and not files) or len(text) > self.MAX_LENGTH:
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
-                "invalid_input", f"A message needs 1 to {self.MAX_LENGTH} characters.", {"fields": ["text"]}))
+                "invalid_input", f"Write a message (up to {self.MAX_LENGTH} characters) or attach a file.",
+                {"fields": ["text"]}))
+        counted = self._uploads.check_count(len(files))
+        if not counted.is_success:
+            return counted
+        incoming: list[IncomingFile] = []
+        for filename, data in files:
+            mime = self._uploads.check_file(filename, data)
+            if not mime.is_success:
+                return mime
+            name = (filename or "file").rsplit("/", 1)[-1][:UploadPolicy.MAX_NAME]
+            incoming.append(IncomingFile(self._ids.new_id(), name, mime.value, data))
         if review_item_id is not None:
             answerable = await self._open_card(review_item_id)
             if not answerable.is_success:
                 return answerable
         message_id, reply_id = self._ids.new_id(), self._ids.new_id()
-        recorded = await self._operations.execute(RecordDocumentCommand(message_id=message_id, text=text),
-                                                  Context(Actor.SYSTEM, TriggerType.MESSAGE, message_id))
-        if not recorded.is_success:
-            return recorded
-        document_id = recorded.value.created_ids[0]
-        stored = await self._store.add(message_id, MessageRole.USER, text, document_ids=[document_id])
+        document_id: str | None = None
+        if text.strip():
+            recorded = await self._operations.execute(RecordDocumentCommand(message_id=message_id, text=text),
+                                                      Context(Actor.SYSTEM, TriggerType.MESSAGE, message_id))
+            if not recorded.is_success:
+                return recorded
+            document_id = recorded.value.created_ids[0]
+        ids = ([document_id] if document_id else []) + [f.document_id for f in incoming]
+        stored = await self._store.add(message_id, MessageRole.USER, text, document_ids=ids)
         if not stored.is_success:
             return stored
-        return Result.ok(AcceptedMessage(message_id, reply_id, document_id, stored.value.content, review_item_id))
+        return Result.ok(AcceptedMessage(message_id, reply_id, document_id, stored.value.content, review_item_id,
+                                         tuple(incoming)))
 
     async def _open_card(self, review_item_id: str) -> Result[None, ErrorDetail]:
         """Only an open card can be answered in words."""

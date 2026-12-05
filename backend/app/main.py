@@ -41,6 +41,7 @@ from app.agents.tools.read_tools import ReadTools
 from app.agents.tools.review_tools import ReviewTools
 from app.agents.tools.tool_result import ToolResult
 from app.agents.tools.write_tools import WriteTools
+from app.api.controllers.documents_controller import DocumentsController
 from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.messages_controller import MessagesController
 from app.api.controllers.review_controller import ReviewController
@@ -129,6 +130,7 @@ from app.application.operations.mode_authorizer import ModeAuthorizer
 from app.application.operations.undo_planner import UndoPlanner
 from app.application.operations.operations_service import OperationsService
 from app.application.review.review_item_factory import ReviewItemFactory
+from app.application.ingestion.document_files import DocumentFiles
 from app.application.ingestion.extraction_checker import ExtractionChecker
 from app.application.settings.capabilities_service import CapabilitiesService
 from app.application.settings.ocr_language_source import OcrLanguageSource
@@ -254,7 +256,7 @@ class Container:
             self.unit_of_work_factory, self.operations, self.storage, self.document_parser, self.agent_llm,
             self.vision_llm, ExtractionChecker(CardNumberMasker(), NumberText(), PrintedDateReader(),
                                                CurrencyDetector(currencies.codes())),
-            CardNumberMasker(), currencies, self.event_bus, self.clock, self.id_generator)
+            CardNumberMasker(), currencies, self.event_bus, self.clock)
         self.events_controller = EventsController(self.event_log, self.auth, self.session_cookie)
         self.settings = SettingsService(self.unit_of_work_factory, self.operations, self.capabilities, self.clock)
         self.settings_controller = SettingsController(self.settings, UsageReport(self.unit_of_work_factory),
@@ -272,7 +274,9 @@ class Container:
             ReviewTools(self.review_queries, self.operations, tool_results))
         self.assistant = AssistantGraph(self.agent_llm, self.tool_binder, PromptBuilder())
         self.chat_turns = ChatTurnRunner(self.assistant, self.messages, self.conversation, ConversationMemory(),
-                                         self.event_bus, self.review_queries)
+                                         self.event_bus, self.review_queries, self.ingestion)
+        self.documents_controller = DocumentsController(DocumentFiles(self.unit_of_work_factory, self.storage),
+                                                        self.result_http_mapper)
         self.messages_controller = MessagesController(self.messages, self.chat_turns, self.review_queries,
                                                       self.result_http_mapper)
         self.review_controller = ReviewController(self.review_queries,
@@ -339,6 +343,7 @@ def create_app() -> FastAPI:
     app.include_router(container.events_controller.router)
     app.include_router(container.messages_controller.router)
     app.include_router(container.review_controller.router)
+    app.include_router(container.documents_controller.router)
     # Starlette runs the last-added middleware first: the setup gate, then the session guard.
     app.middleware("http")(container.session_guard)
     app.middleware("http")(container.setup_gate)

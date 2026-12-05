@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import datetime as dt
 
-from fastapi import APIRouter, Form, Query
+from fastapi import APIRouter, File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.agents.assistant.chat_turn_runner import ChatTurnRunner
 from app.api.result_http_mapper import ResultHttpMapper
 from app.application.conversation.message_service import MessageService
+from app.application.ingestion.incoming_file import UploadPolicy
 from app.application.review.review_queries import ReviewQueries
 from app.shared.result import Result
 
@@ -16,7 +17,7 @@ class MessagesController:
     """`POST /api/messages` (multipart `text`, optional `review_item_id` → 202 {message_id, reply_id})
     and `GET /api/messages` with each message's cards
     (api.md §2). The reply streams as `token` events and ends with `message_done` (api.md §3).
-    Files arrive in Epic 3."""
+    Files (photos, PDFs) are stored and read before the reply (Epic 4)."""
 
     def __init__(self, messages: MessageService, turns: ChatTurnRunner, cards: ReviewQueries,
                  mapper: ResultHttpMapper) -> None:
@@ -29,8 +30,17 @@ class MessagesController:
         self.router.add_api_route("", self.list, methods=["GET"])
 
     async def post(self, text: str = Form(default=""),
-                   review_item_id: str | None = Form(default=None, max_length=64)) -> JSONResponse:
-        accepted = await self._messages.accept_text(text, review_item_id or None)
+                   review_item_id: str | None = Form(default=None, max_length=64),
+                   files: list[UploadFile] = File(default=[])) -> JSONResponse:
+        """Text and/or `files[]` (FR-CAP-1, DL-57): files are checked here, then read in the background."""
+        counted = UploadPolicy().check_count(len(files))
+        if not counted.is_success:
+            return self._mapper.to_response(counted)
+        received: list[tuple[str, bytes]] = []
+        for upload in files:
+            data = await upload.read(UploadPolicy.MAX_BYTES + 1)   # never more than the limit in memory
+            received.append((upload.filename or "file", data))
+        accepted = await self._messages.accept(text, received, review_item_id or None)
         if not accepted.is_success:
             return self._mapper.to_response(accepted)
         self._turns.start(accepted.value)

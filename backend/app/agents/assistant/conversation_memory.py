@@ -14,7 +14,9 @@ class ConversationMemory:
 
     TURNS = 20
 
+    FILES_ONLY = "(The owner sent files without text.)"
+
     def messages(self, history: list[ConversationMessage], current_message_id: str) -> list[BaseMessage]:
         earlier = [m for m in history if m.id != current_message_id][-self.TURNS:]
-        return [HumanMessage(content=m.content) if m.role is MessageRole.USER else AIMessage(content=m.content)
-                for m in earlier]
+        return [HumanMessage(content=m.content or self.FILES_ONLY) if m.role is MessageRole.USER
+                else AIMessage(content=m.content) for m in earlier]

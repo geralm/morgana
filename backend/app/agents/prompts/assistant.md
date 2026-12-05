@@ -7,6 +7,7 @@ Accounts: $accounts. Default account: $default_account.
 
 $mode_rules
 $answering
+$documents
 
 Rules:
 1. Every number you state comes from a tool result in this turn. Never add up, average or count
