@@ -19,12 +19,14 @@ export function CompletionReport({ report }: { report: Report }) {
   const money = useMemo(() => new MoneyFormatter(i18n.language), [i18n]);
   const dates = useMemo(() => new DateFormatter(i18n.language, null), [i18n]);
   const currency = report.currency ?? "EUR";
-  const [standing, setStanding] = useState<Set<string> | null>(null);
+  // group → the cards of it the assistant's choice still holds (the others the owner changed)
+  const [standing, setStanding] = useState<Map<string, Set<string>> | null>(null);
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (report.decisions.length === 0) return;
-    void services.review.agentDecisions().then((r) => r.ok && setStanding(new Set(r.data.decisions.map((d) => d.group_id))));
+    void services.review.agentDecisions().then((r) => r.ok && setStanding(new Map(r.data.decisions.map((d) =>
+      [d.group_id, new Set(d.cards.map((c) => c.review_item_id))]))));
   }, [services, report.decisions.length]);
 
   const amount = (minor: number | null) => minor === null ? i18n.t("report.pendingAmount") : money.fromMinor(minor, currency);
@@ -68,7 +70,7 @@ export function CompletionReport({ report }: { report: Report }) {
         <>
           <p className="report-heading">{i18n.t("report.decisions")}</p>
           {report.decisions.map((d) => (
-            <Decision key={d.group_id} decision={d} currency={currency}
+            <Decision key={d.group_id} decision={d} currency={currency} holding={standing?.get(d.group_id) ?? null}
               initial={standing === null ? "standing" : standing.has(d.group_id) ? "standing" : "gone"} />
           ))}
         </>
@@ -78,7 +80,9 @@ export function CompletionReport({ report }: { report: Report }) {
 }
 
 /** One decision: its question(s) and the option chosen, with Review and Undo while it still stands. */
-function Decision({ decision, currency, initial }: { decision: AgentDecision; currency: string; initial: DecisionState }) {
+function Decision({ decision, currency, initial, holding }: {
+  decision: AgentDecision; currency: string; initial: DecisionState; holding: Set<string> | null;
+}) {
   const i18n = useI18n();
   const [state, setState] = useState<DecisionState>(initial);
   const [reviewing, setReviewing] = useState(false);
@@ -91,6 +95,9 @@ function Decision({ decision, currency, initial }: { decision: AgentDecision; cu
           <li key={c.review_item_id}>
             <span>{c.title}</span>{c.body && <small className="muted"> {c.body}</small>}
             <span className="card-state"> → {c.chosen ?? "—"}</span>
+            {state === "standing" && holding !== null && !holding.has(c.review_item_id) && (
+              <small className="muted"> · {i18n.t("report.cardChanged")}</small>
+            )}
           </li>
         ))}
       </ul>
