@@ -54,6 +54,18 @@ class ConversationStore:
             self._last = at
         return Result.ok(message)
 
+    async def add_transcript(self, message_id: str, transcript: str) -> Result[None, ErrorDetail]:
+        """A voice note's transcript becomes what the owner's message says (FR-CAP-2), so the chat shows it and the
+        conversation memory holds it like typed text. Typed text, if any, comes first. Already masked."""
+        async with self._units.begin() as uow:
+            found = await uow.messages.get(message_id)
+            if not found.is_success or found.value is None:
+                return found if not found.is_success else Result.ok(None)
+            content = "\n".join(t for t in (found.value.content, transcript) if t)
+            updated = await uow.messages.update(dataclasses.replace(found.value, content=content))
+            committed = await uow.commit() if updated.is_success else updated
+        return committed if not committed.is_success else Result.ok(None)
+
     async def attach_cards(self, holder_card_id: str, card_ids: list[str]) -> Result[str | None, ErrorDetail]:
         """DL-63: cards born from a tap go under the message that shows the tapped card, so the chat history
         keeps them with it. Returns that message's id, or None when no message shows the card."""

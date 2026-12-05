@@ -8,10 +8,12 @@ from app.agents.assistant.assistant_graph import AssistantGraph
 from app.agents.assistant.conversation_memory import ConversationMemory
 from app.agents.ingestion.ingestion_graph import IngestionGraph, IngestionOutcome
 from app.agents.tools.turn_context import TurnContext
+from app.application.ingestion.incoming_file import UploadPolicy
+from app.application.ingestion.voice_intake import VoiceIntake, VoiceOutcome
 from app.application.conversation.conversation_store import ConversationStore
 from app.application.conversation.message_service import AcceptedMessage, MessageService
 from app.application.review.review_queries import ReviewQueries
-from app.domain.models.enums import MessageRole
+from app.domain.models.enums import EvidenceKind, MessageRole
 from app.domain.models.events import DomainEvent, EventType
 from app.ports.events import IEventBus
 
@@ -28,8 +30,9 @@ class ChatTurnRunner:
 
     def __init__(self, graph: AssistantGraph, messages: MessageService, store: ConversationStore,
                  memory: ConversationMemory, events: IEventBus, cards: ReviewQueries,
-                 ingestion: IngestionGraph) -> None:
+                 ingestion: IngestionGraph, voice: VoiceIntake) -> None:
         self._graph = graph
+        self._voice = voice
         self._ingestion = ingestion
         self._messages = messages
         self._store = store
@@ -56,6 +59,24 @@ class ChatTurnRunner:
                 "already_received_as": outcome.duplicate_of, "pages_read_again": outcome.retried_pages,
                 "matching": outcome.matching}
 
+    @staticmethod
+    def _note(note: VoiceOutcome) -> dict[str, object]:
+        """A voice note that could not be transcribed; a transcribed one is the message's text, not a file."""
+        return {"filename": note.filename, "kind": "voice", "status": note.status,
+                "not_processed": note.unprocessed}
+
+    async def _spoken(self, accepted: AcceptedMessage,
+                      notes: list[VoiceOutcome]) -> tuple[str, str | None, EvidenceKind]:
+        """The turn's text and evidence: typed text plus transcripts. A message that is only a voice note has the
+        note itself as evidence (`transcript`); with typed text, the text's document stays the evidence."""
+        heard = [n for n in notes if n.transcript]
+        for note in heard:
+            await self._store.add_transcript(accepted.message_id, note.transcript or "")
+        text = "\n".join(t for t in (accepted.text, *(n.transcript or "" for n in heard)) if t)
+        if accepted.document_id is None and heard:
+            return text, heard[0].document_id, EvidenceKind.TRANSCRIPT
+        return text, accepted.document_id, EvidenceKind.MESSAGE
+
     async def wait_idle(self) -> None:
         """For shutdown and checks: waits for running turns."""
         while self._tasks:
@@ -72,15 +93,20 @@ class ChatTurnRunner:
             outcome_code, tool_calls = "ok", 0
             attachments: list[dict] = []
             # Files first, one at a time; then the assistant answers with their results (agents.md §1).
-            outcomes = [await self._ingestion.run(file, accepted.message_id) for file in accepted.files]
+            # A voice note is transcribed and its transcript handled like typed text (FR-CAP-2).
+            notes = [await self._voice.run(f, accepted.message_id) for f in accepted.files if UploadPolicy.is_audio(f.mime_type)]
+            outcomes = [await self._ingestion.run(file, accepted.message_id) for file in accepted.files
+                        if not UploadPolicy.is_audio(file.mime_type)]
+            text, document_id, evidence_kind = await self._spoken(accepted, notes)
             facts = await self._messages.turn_facts()
             history = await self._store.recent(ConversationMemory.TURNS + 1)
             if not facts.is_success or not history.is_success:
                 failed = facts if not facts.is_success else history
                 reply, outcome_code = failed.error_details.message, failed.error_details.code
             else:
-                turn = TurnContext(accepted.message_id, accepted.document_id, accepted.text, facts.value,
-                                   accepted.review_item_id, tuple(self._facts(o) for o in outcomes))
+                turn = TurnContext(accepted.message_id, document_id, text, facts.value, accepted.review_item_id,
+                                   tuple([*(self._facts(o) for o in outcomes), *(self._note(n) for n in notes if not n.transcript)]),
+                                   evidence_kind=evidence_kind)
                 result = await self._graph.run(turn, self._memory.messages(history.value, accepted.message_id),
                                                on_token)
                 attachments = turn.outputs.attachments   # charts and export links of this reply (DL-83)
@@ -90,7 +116,7 @@ class ChatTurnRunner:
                     reply, outcome_code = result.error_details.message, result.error_details.code
             if outcome_code != "ok":
                 # Without the assistant, files that were not processed still say why (FR-ERR-3).
-                lines = [f"{o.filename}: {u['reason_text']}" for o in outcomes for u in o.unprocessed
+                lines = [f"{o.filename}: {u['reason_text']}" for o in [*outcomes, *notes] for u in o.unprocessed
                          if u.get("reason_text")]
                 lines += [f"{o.filename}: already received; nothing new was registered."   # FR-DUP-2
                           for o in outcomes if o.status == "duplicate"]

@@ -56,7 +56,8 @@ class RecordDocumentResultHandler:
             return found
         after = dataclasses.replace(found.value, processing_status=command.processing_status,
                                     document_type=command.document_type or found.value.document_type,
-                                    report_json=command.report if command.report is not None else found.value.report_json)
+                                    report_json=command.report if command.report is not None else found.value.report_json,
+                                    text=hc.mask(command.text) if command.text is not None else found.value.text)
         updated = await hc.writer.update("documents", found.value, after)
         return updated if not updated.is_success else Result.ok(None)
 

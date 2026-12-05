@@ -178,6 +178,7 @@ from app.application.operations.undo_planner import UndoPlanner
 from app.application.operations.operations_service import OperationsService
 from app.application.review.review_item_factory import ReviewItemFactory
 from app.application.ingestion.document_files import DocumentFiles
+from app.application.ingestion.voice_intake import VoiceIntake
 from app.application.ingestion.extraction_checker import ExtractionChecker
 from app.application.settings.capabilities_service import CapabilitiesService
 from app.application.settings.ocr_language_source import OcrLanguageSource
@@ -356,7 +357,9 @@ class Container:
             AnalysisTools(self.query_engine, self.excel_exporter, ChartSeries(), self.money, tool_results))
         self.assistant = AssistantGraph(self.agent_llm, self.tool_binder, PromptBuilder())
         self.chat_turns = ChatTurnRunner(self.assistant, self.messages, self.conversation, ConversationMemory(),
-                                         self.event_bus, self.review_queries, self.ingestion)
+                                         self.event_bus, self.review_queries, self.ingestion,
+                                         VoiceIntake(self.unit_of_work_factory, self.operations, self.storage,
+                                                     self.transcriber, CardNumberMasker(), self.event_bus, self.clock))
         document_files = DocumentFiles(self.unit_of_work_factory, self.storage)
         self.documents_controller = DocumentsController(document_files, self.result_http_mapper)
         self.messages_controller = MessagesController(self.messages, self.chat_turns, self.review_queries,

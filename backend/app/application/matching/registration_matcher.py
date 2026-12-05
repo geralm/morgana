@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -64,6 +65,9 @@ class RegistrationMatcher:
     is written. Rules 2–5 come from `MovementMatcher`; rule 1 for text (the same normalized message within
     10 minutes, DL-64) is checked here on the message documents. Reads only."""
 
+    _TEXT_KINDS = (DocumentKind.TEXT, DocumentKind.VOICE)
+    _SPOKEN_OR_TYPED = (EvidenceKind.MESSAGE, EvidenceKind.TRANSCRIPT)
+
     def __init__(self, normalizer: TextNormalizer, window: MatchWindow, currencies: CurrencyCatalog) -> None:
         self._normalizer = normalizer
         self._window = window
@@ -112,19 +116,31 @@ class RegistrationMatcher:
                 routed.register.append(new)
         return Result.ok(routed)
 
+    def _text_key(self, document: Any) -> str | None:
+        """The hash of the normalized text: a text document's `sha256` already is; a voice note's `sha256` is of
+        its audio, so the key is computed from its transcript."""
+        if document is None or document.kind not in self._TEXT_KINDS:
+            return None
+        if document.kind is DocumentKind.TEXT:
+            return document.sha256
+        text = getattr(document, "text", None)
+        return hashlib.sha256(self._normalizer.normalize(text).encode()).hexdigest() if text else None
+
     def _text_resend(self, new: NewMovement, docs: dict[str, Any], evidence: list[Any],
                      active: set[str]) -> str | None:
         """Rule 1 for text: the same normalized message sent again within the window, whose earlier copy
-        already registered a movement → that movement."""
+        already registered a movement → that movement. A voice note's transcript counts as text (DL-97), so
+        "lunch 12 euros" typed and then said is the same message."""
         window = dt.timedelta(minutes=self._window.text_resend_minutes)
         for row in new.evidence:
-            if row.kind is not EvidenceKind.MESSAGE:
+            if row.kind not in self._SPOKEN_OR_TYPED:
                 continue
             this = docs.get(row.document_id)
-            if this is None or this.kind is not DocumentKind.TEXT:
+            key = self._text_key(this)
+            if key is None:
                 continue
             for earlier in docs.values():
-                if (earlier.id == this.id or earlier.kind is not DocumentKind.TEXT or earlier.sha256 != this.sha256
+                if (earlier.id == this.id or self._text_key(earlier) != key
                         or not dt.timedelta(0) <= this.received_at - earlier.received_at <= window):
                     continue
                 registered = next((e.movement_id for e in evidence

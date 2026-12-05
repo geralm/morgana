@@ -43,6 +43,7 @@ class RecordDocumentResultCommand:
     processing_status: ProcessingStatus
     document_type: DocumentType | None = None
     report: dict[str, Any] | None = None
+    text: str | None = None        # a voice note's transcript, masked by the handler (FR-CAP-2, INV-10)
 
 
 @dataclass(frozen=True, kw_only=True)

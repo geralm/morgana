@@ -261,7 +261,7 @@ class WriteTools:
             suggested_category_id=arg.category_id if arg.type is MovementType.EXPENSE else None,   # DL-75
             separate_override=bool(arg.separate_from), separate_from=list(arg.separate_from),   # FR-DUP-3, DL-65
             links_to=list(arg.links_to),                                                         # FR-MOV-2/3
-            evidence=[NewEvidence(document_id=turn.document_id, kind=EvidenceKind.MESSAGE, field="*",
+            evidence=[NewEvidence(document_id=turn.document_id, kind=turn.evidence_kind, field="*",
                                   source_text=turn.text)] if turn.document_id else []))
 
     def _account(self, name: str, turn: TurnContext) -> Result[str, ErrorDetail]:
