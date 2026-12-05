@@ -145,6 +145,8 @@ from app.application.catalog.catalog_seeder import CatalogSeeder
 from app.application.classification.classification_follow_ups import ClassificationFollowUps
 from app.application.classification.category_suggester import CategorySuggester
 from app.application.classification.catalog_view import CatalogView
+from app.application.query.excel_exporter import ExcelExporter
+from app.adapters.export.openpyxl_writer import OpenpyxlWriter
 from app.application.classification.hint_book import HintBook
 from app.application.classification.similar_items import SimilarItems
 from app.adapters.llm.langchain_embedder import LangChainEmbedder
@@ -332,6 +334,8 @@ class Container:
         self.conversation = ConversationStore(self.unit_of_work_factory, CardNumberMasker(), self.clock)
         self.messages = MessageService(self.unit_of_work_factory, self.operations, self.conversation, self.clock,
                                        self.id_generator)
+        self.excel_exporter = ExcelExporter(self.unit_of_work_factory, self.text_normalizer, OpenpyxlWriter(),
+                                            self.storage, CurrencyCatalog(), self.id_generator, self.clock)
         tool_results = ToolResult()
         self.tool_binder = ToolBinder(
             ReadTools(MovementQueries(self.unit_of_work_factory),

@@ -13,6 +13,7 @@ dependencies = [
     "argon2-cffi>=23",
     "cryptography>=42",
     "python-multipart>=0.0.9",
+    "openpyxl>=3.1",   # Excel export (operations.md §8, Epic 7)
 ]
 
 [project.optional-dependencies]
