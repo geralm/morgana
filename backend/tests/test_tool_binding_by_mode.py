@@ -9,7 +9,7 @@ from app.agents.tools.turn_context import TurnContext
 from app.application.conversation.message_service import TurnFacts
 from app.domain.models.enums import Mode
 
-READ = {"list_movements", "get_record", "list_review_items", "find_candidates", "list_catalog"}
+READ = {"list_movements", "get_record", "list_review_items", "find_candidates", "list_catalog", "list_agent_decisions"}
 ANALYSE = {"query_spending", "compare_periods", "rank", "price_history", "make_chart", "export_excel"}
 WRITE = {"register_movements", "edit_fields", "edit_item", "classify", "soft_delete", "delete_matching", "restore", "undo_group", "link",
          "unlink"}

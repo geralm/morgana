@@ -54,6 +54,35 @@ class ReviewQueries:
             found = await uow.review_items.find(Filter.where(message_id=message_id), order_by=["created_at"])
         return found if not found.is_success else Result.ok([r.id for r in found.value])
 
+    async def agent_decisions(self, ids: list[str] | None = None,
+                              limit: int = 50) -> Result[list[dict[str, Any]], ErrorDetail]:
+        """FR-MOD-5/6, DL-106: the cards the agent settled in Automatic, newest first, one entry per decision (its
+        operation group) with each card's title and chosen option, for Review and Undo. Listed whatever the current
+        mode; an undone decision's card is dismissed (DL-73), so it is no longer listed."""
+        where = Filter.where(status=ReviewStatus.RESOLVED)
+        if ids is not None:
+            where = where.and_("id", FilterOp.IN, list(ids)) if ids else None
+        if where is None:
+            return Result.ok([])
+        async with self._units.read() as uow:
+            found = await uow.review_items.find(where, order_by=["-resolved_at"])
+            if not found.is_success:
+                return found
+            mine = [i for i in found.value if (i.resolution_json or {}).get("decided_by") == "agent"]
+            cards = await self._render(uow, mine)
+        if not cards.is_success:
+            return cards
+        decisions: dict[str, dict[str, Any]] = {}
+        for item, card in zip(mine, cards.value):
+            group_id = (item.resolution_json or {}).get("group_id")
+            entry = decisions.setdefault(group_id, {"group_id": group_id, "kind": card["kind"],
+                                                    "decided_at": item.resolved_at, "cards": []})
+            entry["cards"].append({"review_item_id": card["id"], "version": card["version"], "title": card["title"],
+                                   "body": card["body"] if card["kind"] != "classification" else None,
+                                   "chosen": (card.get("resolution") or {}).get("label"),
+                                   "options": [{"id": o["id"], "label": o["label"]} for o in card["options"]]})
+        return Result.ok(list(decisions.values())[:max(1, limit)])
+
     async def open_count(self) -> Result[int, ErrorDetail]:
         async with self._units.read() as uow:
             found = await uow.review_items.find(Filter.where(status=ReviewStatus.OPEN))

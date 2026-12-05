@@ -99,14 +99,5 @@ class CompletionReport:
         """One entry per decision (a group): its cards' titles and the chosen options, for Review and Undo."""
         if not decided:
             return []
-        cards = await self._cards.cards(sorted({i for i, _ in decided}))
-        found = {c["id"]: c for c in cards.value} if cards.is_success else {}
-        grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        for review_item_id, group_id in decided:
-            if review_item_id in found:
-                grouped[group_id].append(found[review_item_id])
-        return [{"group_id": group_id, "kind": items[0]["kind"],
-                 "cards": [{"review_item_id": c["id"], "title": c["title"],
-                            "body": c["body"] if c["kind"] != "classification" else None,
-                            "chosen": (c.get("resolution") or {}).get("label")} for c in items]}
-                for group_id, items in grouped.items()]
+        found = await self._cards.agent_decisions(sorted({i for i, _ in decided}))
+        return found.value if found.is_success else []

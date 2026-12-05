@@ -22,7 +22,7 @@ class ProposeResolutionArgs(BaseModel):
 
 
 class ReviewTools:
-    """`list_review_items` (read, every mode) and `propose_resolution` (Pilot and Automatic, agents.md §3).
+    """`list_review_items` and `list_agent_decisions` (read, every mode) and `propose_resolution` (Pilot and Automatic, agents.md §3).
 
     A resolution from words is never applied directly: it always becomes a confirmation card the
     owner taps (FR-REV-4, DL-51). The tool reads the card's current version itself.
@@ -43,9 +43,20 @@ class ReviewTools:
             cards = found.value[-self.MAX_CARDS:]
             return self._results.dump({"open": len(found.value), "cards": [self._compact(c) for c in cards]})
 
+        async def list_agent_decisions() -> str:
+            found = await self._queries.agent_decisions(limit=self.MAX_CARDS)
+            if not found.is_success:
+                return self._results.failure(found.error_details)
+            return self._results.dump({"decisions": [{**d, "cards": [{k: v for k, v in c.items() if k != "version"}
+                                                                     for c in d["cards"]]} for d in found.value]})
+
         return [StructuredTool.from_function(
             coroutine=list_review_items, name="list_review_items", args_schema=NoArgs,
-            description="The open review cards (newest last): id, kind, title, body and options.")]
+            description="The open review cards (newest last): id, kind, title, body and options."),
+            StructuredTool.from_function(
+                coroutine=list_agent_decisions, name="list_agent_decisions", args_schema=NoArgs,
+                description=("What you decided on your own in Automatic Mode, newest first: each decision's group_id, "
+                             "the question and the option chosen. The owner can review or undo each one."))]
 
     def resolve(self, turn: TurnContext) -> list[BaseTool]:
         async def propose_resolution(review_item_id: str, option_id: str) -> str:

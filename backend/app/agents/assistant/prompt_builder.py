@@ -20,7 +20,11 @@ class PromptBuilder:
         Mode.PILOT: "Pilot Mode: your changes become proposals the owner approves one by one. "
                     "After a write, say it is waiting for approval.",
         Mode.AUTOMATIC: "Automatic Mode: your changes are saved directly and can be undone. "
-                        "Say briefly what you saved.",
+                        "Say briefly what you saved. When a reference has several candidates, still pass all their "
+                        "ids: the app picks one and the tool result says `decided_by_agent`; say which one was "
+                        "chosen and that the owner can review it. A report of everything done is shown under your "
+                        "reply: do not repeat it item by item. To delete a whole period ('everything from March') "
+                        "call delete_matching once and repeat its summary.",
     }
 
     DOCUMENTS = ("The owner's files in this message were just processed. Facts, one per file (JSON):\n$facts\n"

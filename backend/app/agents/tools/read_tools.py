@@ -11,7 +11,7 @@ from app.agents.tools.turn_context import TurnContext
 from app.application.classification.catalog_view import CatalogView
 from app.application.query.candidate_finder import CandidateFinder
 from app.application.query.movement_queries import MovementQueries
-from app.domain.models.enums import MovementType
+from app.domain.models.enums import DecidedBy, MovementType
 from app.shared.money_parser import MoneyParser
 
 
@@ -20,6 +20,7 @@ class ListMovementsArgs(BaseModel):
     date_to: dt.date | None = Field(default=None, description="Last day, YYYY-MM-DD")
     type: MovementType | None = None
     limit: int = Field(default=20, ge=1, le=50)
+    decided_by: DecidedBy | None = Field(default=None, description="'agent': only what Automatic decided on its own.")
 
 
 class GetRecordArgs(BaseModel):
@@ -50,8 +51,9 @@ class ReadTools:
         currency = turn.facts.home_currency
 
         async def list_movements(date_from: dt.date | None = None, date_to: dt.date | None = None,
-                                 type: MovementType | None = None, limit: int = 20) -> str:
-            rows = await self._queries.list(date_from, date_to, type, limit=limit)
+                                 type: MovementType | None = None, limit: int = 20,
+                                 decided_by: DecidedBy | None = None) -> str:
+            rows = await self._queries.list(date_from, date_to, type, limit=limit, decided_by=decided_by)
             if not rows.is_success:
                 return self._results.failure(rows.error_details)
             return self._results.dump({"currency": currency, "movements": [

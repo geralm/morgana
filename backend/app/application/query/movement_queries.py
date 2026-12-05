@@ -4,7 +4,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.domain.models.enums import AuditAction, Lifecycle, MovementType
+from app.domain.models.enums import AuditAction, DecidedBy, Lifecycle, MovementType
 from app.domain.models.filter import Filter, FilterOp
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -26,6 +26,8 @@ class MovementRow:
     note: str | None
     lifecycle: str
     category_id: str | None = None   # a movement without products (FR-CLS-3)
+    category_source: str | None = None
+    decided_by: str | None = None    # FR-MOD-5: "agent" when Automatic settled it on its own
 
 
 @dataclass(frozen=True)
@@ -48,8 +50,10 @@ class MovementQueries:
 
     async def list(self, date_from: dt.date | None = None, date_to: dt.date | None = None,
                    type: MovementType | None = None, include_deleted: bool = False,
-                   limit: int = 20) -> Result[list[MovementRow], ErrorDetail]:
+                   limit: int = 20, decided_by: DecidedBy | None = None) -> Result[list[MovementRow], ErrorDetail]:
         where = Filter.all()
+        if decided_by:
+            where = where.and_("decided_by", FilterOp.EQ, decided_by)
         if not include_deleted:
             where = where.and_("lifecycle", FilterOp.EQ, Lifecycle.ACTIVE)
         if date_from:
@@ -111,7 +115,10 @@ class MovementQueries:
             movement=self._row(m, names),
             items=[{"id": i.id, "position": i.position, "text": i.original_text, "line_total_minor": i.line_total_minor,
                     "line_total_status": i.line_total_status.value if i.line_total_status else None,
-                    "category_id": i.category_id} for i in items.value],
+                    "category_id": i.category_id,
+                    # FR-ANA-6: how the category was set (hint, agent_judgment, user_confirmed...) and by whom
+                    "category_source": i.category_source.value if i.category_source else None,
+                    "decided_by": i.decided_by.value if i.decided_by else None} for i in items.value],
             links=[{"id": l.id, "kind": l.kind.value, "from": l.from_movement_id, "to": l.to_movement_id}
                    for l in links_from.value + links_to.value],
             evidence=[{"document_id": e.document_id, "kind": e.kind.value, "field": e.field,
@@ -123,4 +130,6 @@ class MovementQueries:
         return MovementRow(id=m.id, type=m.type.value, date=m.date, date_status=m.date_status.value,
                            amount_minor=m.amount_minor, amount_status=m.amount_status.value, merchant=m.merchant,
                            account=names.get(m.account_id), counter_account=names.get(m.counter_account_id),
-                           note=m.note, lifecycle=m.lifecycle.value, category_id=m.category_id)
+                           note=m.note, lifecycle=m.lifecycle.value, category_id=m.category_id,
+                           category_source=m.category_source.value if m.category_source else None,
+                           decided_by=m.decided_by.value if m.decided_by else None)
