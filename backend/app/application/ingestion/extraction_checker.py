@@ -234,7 +234,8 @@ class _Run:
         text = read.source_text or read.value
         if text:
             self.rows.append(NewEvidence(document_id=self.ctx.document_id, kind=self.ctx.evidence_kind,
-                                         item_position=position, page=self.page, field=name, source_text=text))
+                                         item_position=position, page=self.page, field=name,
+                                         source_text=self._masker.mask(text)))   # INV-10: a photo is read unmasked
 
     def pending(self, name: str, position: int | None, read: Read, problem: str) -> None:
         printed = read.value or read.source_text

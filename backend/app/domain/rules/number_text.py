@@ -26,13 +26,16 @@ class NumberText:
       - One mark used several times groups thousands ('1,234,567', '1.234.567').
       - One mark once followed by exactly three digits → `ambiguous`; otherwise it is the decimal mark.
       - Spaces and apostrophes group thousands; signs, letters and currency marks around it are ignored.
+      - A digit the reader marked unreadable ('?,?9', '4,1?', '4,1\ufffd') makes the whole number `unreadable`:
+        the digits left are never read as a smaller number (FR-EXT-4).
     """
 
     _CANDIDATE = re.compile(r"(?<![\d.,])[-−–+]?\s?\d(?:[\d.,' ]*\d)?(?:\s?-(?!\d))?")
     _NUMBER = re.compile(r"[-+]?\d+(?:\.\d+)?")
+    _UNREAD_DIGIT = re.compile(r"[?\ufffd][\d.,]|[\d.,][?\ufffd]")   # touching the number
 
     def read(self, text: str | None) -> NumberReading:
-        if not text or not text.strip():
+        if not text or not text.strip() or self._UNREAD_DIGIT.search(text):
             return NumberReading(None, "unreadable")
         found = self._CANDIDATE.findall(text.replace(" ", " "))
         if not found:
