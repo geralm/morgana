@@ -84,6 +84,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-05 | DL-78 | Similar-item suggestions (`IEmbedder`) are built now: an `embeddings` capability in Settings (OpenAI or a local OpenAI-compatible endpoint, through `langchain-openai`); without it, suggestions use exact and merchant hints and the agent only. Vectors are stored on hints (`embedding_json`), similarity computed in Python. | Epic 6, ports.md, AD-6 |
 | 2026-12-05 | DL-79 | A deactivated category stays on the records that have it, is no longer offered or assignable (INV-7), and hints pointing to it stop suggesting until it is reactivated. | Epic 6, FR-CLS-1, INV-7 |
 | 2026-12-05 | DL-80 | Hints are listed in Settings ("Learned categories": text, category, confirmations) where the owner changes or deletes them; neither touches any record (INV-6). | Epic 6, FR-CLS-6, INV-6 |
+| 2026-12-05 | DL-81 | Fix, decided by the owner during Epic 6: on amount lines a currency counts only next to a number. Symbols (`€`, `$`, `£`) on either side; codes and letter signs (`EUR`, `kr`, `lei`) after the number on any line, before it only on the total line. The printed currency field is read whole as before. Product names that are currency codes ("GEL DUCHA") no longer make a receipt foreign. | Epic 4 bug found in Epic 6, FR-EXT-7 |
 
 ## Proposed values awaiting the owner's confirmation
 
