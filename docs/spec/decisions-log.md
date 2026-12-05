@@ -93,6 +93,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-05 | DL-87 | Ranking products: normalized product texts by number of purchase lines (also total quantity and spend); texts in an active equivalence group count as one product under the group's name. `rank` also ranks merchants and categories, by count or amount. | Epic 7 Q6, FR-CLS-9 |
 | 2026-12-05 | DL-88 | "Last N months" means the last N calendar months including the current one, which is labeled partial. The agent turns words into explicit periods; the engine accepts a list of periods or N months. | Epic 7 Q7 |
 | 2026-12-05 | DL-89 | Excel export: sheets Movements, Products and Notes (filters, data_version, records with pending values); every active record in the filter; unreadable values empty with their status; no formulas and no totals the engine did not compute. Files kept under `exports/`; Epic 13's delete-everything removes them. | Epic 7 Q8, FR-ANA-1 |
+| 2026-12-05 | DL-90 | Price basis `per_package` = price per piece: the paid unit price divided by the number of pieces in the pack, for packs sized in `unit` ("YOGUR NATURAL X4" at 2.00 → 0.50). Lines without a piece count are excluded and counted. | Epic 7, operations.md §8, FR-ANA-7 |
 
 ## Proposed values awaiting the owner's confirmation
 
