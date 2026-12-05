@@ -8,6 +8,7 @@ from app.application.operations.commands.catalog import (
     CreateAccountCommand,
     CreateCategoryCommand,
     InitializeInstanceCommand,
+    SeedCatalogCommand,
 )
 from app.application.operations.commands.intake import (
     RecordDocumentCommand,
@@ -41,8 +42,8 @@ class ModeAuthorizer:
     """
 
     # Ingestion bookkeeping runs as the system in every mode (operations.md §2).
-    _SYSTEM_ONLY = (InitializeInstanceCommand, RecordDocumentCommand, RecordReviewReminderCommand, RecordFileCommand,
-                    RecordDocumentResultCommand, RecordUnprocessedCommand)
+    _SYSTEM_ONLY = (InitializeInstanceCommand, SeedCatalogCommand, RecordDocumentCommand, RecordReviewReminderCommand,
+                    RecordFileCommand, RecordDocumentResultCommand, RecordUnprocessedCommand)
     _OWNER_ONLY = (DismissReviewCommand, ResolveBatchCommand)
 
     def before(self, command: Any, ctx: Context, mode: Mode) -> Result[Decision, ErrorDetail]:

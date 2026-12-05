@@ -72,12 +72,14 @@ from app.application.operations.commands.catalog import (
     CreateAccountCommand,
     CreateCategoryCommand,
     InitializeInstanceCommand,
+    SeedCatalogCommand,
     UpdateSettingsCommand,
 )
 from app.application.operations.commands.catalog_handlers import (
     CreateAccountHandler,
     CreateCategoryHandler,
     InitializeInstanceHandler,
+    SeedCatalogHandler,
     UpdateSettingsHandler,
 )
 from app.application.matching.registration_matcher import RegistrationMatcher
@@ -131,6 +133,8 @@ from app.application.operations.commands.review_handlers import (
 from app.application.operations.commands.undo import RevertRecordCommand, UndoGroupCommand
 from app.application.operations.commands.undo_handlers import RevertRecordHandler, UndoGroupHandler
 from app.application.operations.instance_initializer import InstanceInitializer
+from app.application.catalog.catalog_seeder import CatalogSeeder
+from app.domain.rules.standard_catalog import StandardCatalog
 from app.application.operations.mode_authorizer import ModeAuthorizer
 from app.application.operations.undo_planner import UndoPlanner
 from app.application.operations.operations_service import OperationsService
@@ -222,6 +226,7 @@ class Container:
             (CreateCategoryCommand, CreateCategoryHandler(self.text_normalizer)),
             (UpdateSettingsCommand, UpdateSettingsHandler(CurrencyCatalog(), TimezoneCatalog())),
             (InitializeInstanceCommand, InitializeInstanceHandler()),
+            (SeedCatalogCommand, SeedCatalogHandler(StandardCatalog())),
             (UndoGroupCommand, UndoGroupHandler(UndoPlanner(self.codec))),
             (RevertRecordCommand, RevertRecordHandler(UndoPlanner(self.codec))),
             (RecordDocumentCommand, RecordDocumentHandler(self.text_normalizer)),
@@ -242,8 +247,10 @@ class Container:
             RegistrationMatcher(self.text_normalizer, MatchWindow(), CurrencyCatalog()),
         )
         self.instance_initializer = InstanceInitializer(self.operations)
+        self.catalog_seeder = CatalogSeeder(self.operations)
 
         self.setup = SetupService(self.instance_store, self.unit_of_work_factory, self.instance_initializer,
+                                  self.catalog_seeder,
                                   self.operations, self.password_hasher, CurrencyCatalog(), TimezoneCatalog(),
                                   self.clock, self.id_generator)
 
@@ -334,6 +341,11 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await container.event_log.start()   # before any request can publish (api.md §3 replay)
+        if await container.setup.is_complete():
+            seeded = await container.catalog_seeder.ensure_seeded()   # instances set up before Epic 6 (DL-74)
+            if not seeded.is_success:
+                _logger.error("startup_refused", extra={"fields": {"code": seeded.error_details.code}})
+                raise RuntimeError(seeded.error_details.message)
         if container.config.models_dir is not None:
             # Fail at startup, not on the first document (AD-7): missing package or model refuses to start.
             reader = await container.document_parser.start()

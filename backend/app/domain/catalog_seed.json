@@ -1,0 +1,324 @@
+{
+  "_comment": "Standard catalog (FR-CLS-1, DL-74). Seeded once in the setup language; names are renamable.",
+  "categories": [
+    {
+      "name": {
+        "en": "Food",
+        "es": "Comida"
+      },
+      "children": [
+        {
+          "name": {
+            "en": "Groceries",
+            "es": "Supermercado"
+          }
+        },
+        {
+          "name": {
+            "en": "Restaurants",
+            "es": "Restaurantes"
+          }
+        },
+        {
+          "name": {
+            "en": "Cafés and snacks",
+            "es": "Cafeterías y snacks"
+          }
+        },
+        {
+          "name": {
+            "en": "Delivery",
+            "es": "Comida a domicilio"
+          }
+        }
+      ]
+    },
+    {
+      "name": {
+        "en": "Home",
+        "es": "Hogar"
+      },
+      "children": [
+        {
+          "name": {
+            "en": "Rent or mortgage",
+            "es": "Alquiler o hipoteca"
+          }
+        },
+        {
+          "name": {
+            "en": "Furniture and household",
+            "es": "Muebles y hogar"
+          }
+        },
+        {
+          "name": {
+            "en": "Cleaning",
+            "es": "Limpieza"
+          }
+        },
+        {
+          "name": {
+            "en": "Repairs",
+            "es": "Reparaciones"
+          }
+        }
+      ]
+    },
+    {
+      "name": {
+        "en": "Transport",
+        "es": "Transporte"
+      },
+      "children": [
+        {
+          "name": {
+            "en": "Fuel",
+            "es": "Combustible"
+          }
+        },
+        {
+          "name": {
+            "en": "Public transport",
+            "es": "Transporte público"
+          }
+        },
+        {
+          "name": {
+            "en": "Taxi",
+            "es": "Taxi"
+          }
+        },
+        {
+          "name": {
+            "en": "Parking and tolls",
+            "es": "Aparcamiento y peajes"
+          }
+        },
+        {
+          "name": {
+            "en": "Vehicle upkeep",
+            "es": "Mantenimiento del vehículo"
+          }
+        }
+      ]
+    },
+    {
+      "name": {
+        "en": "Health",
+        "es": "Salud"
+      },
+      "children": [
+        {
+          "name": {
+            "en": "Pharmacy",
+            "es": "Farmacia"
+          }
+        },
+        {
+          "name": {
+            "en": "Doctor and dentist",
+            "es": "Médico y dentista"
+          }
+        },
+        {
+          "name": {
+            "en": "Health insurance",
+            "es": "Seguro médico"
+          }
+        }
+      ]
+    },
+    {
+      "name": {
+        "en": "Personal care",
+        "es": "Cuidado personal"
+      },
+      "children": [
+        {
+          "name": {
+            "en": "Hair and beauty",
+            "es": "Peluquería y belleza"
+          }
+        },
+        {
+          "name": {
+            "en": "Toiletries",
+            "es": "Higiene personal"
+          }
+        }
+      ]
+    },
+    {
+      "name": {
+        "en": "Leisure",
+        "es": "Ocio"
+      },
+      "children": [
+        {
+          "name": {
+            "en": "Entertainment",
+            "es": "Entretenimiento"
+          }
+        },
+        {
+          "name": {
+            "en": "Travel",
+            "es": "Viajes"
+          }
+        },
+        {
+          "name": {
+            "en": "Sports",
+            "es": "Deporte"
+          }
+        },
+        {
+          "name": {
+            "en": "Subscriptions",
+            "es": "Suscripciones"
+          }
+        }
+      ]
+    },
+    {
+      "name": {
+        "en": "Education",
+        "es": "Educación"
+      },
+      "children": [
+        {
+          "name": {
+            "en": "Courses",
+            "es": "Cursos"
+          }
+        },
+        {
+          "name": {
+            "en": "Books and supplies",
+            "es": "Libros y material"
+          }
+        }
+      ]
+    },
+    {
+      "name": {
+        "en": "Utilities",
+        "es": "Suministros"
+      },
+      "children": [
+        {
+          "name": {
+            "en": "Electricity",
+            "es": "Electricidad"
+          }
+        },
+        {
+          "name": {
+            "en": "Water",
+            "es": "Agua"
+          }
+        },
+        {
+          "name": {
+            "en": "Gas",
+            "es": "Gas"
+          }
+        },
+        {
+          "name": {
+            "en": "Internet and phone",
+            "es": "Internet y teléfono"
+          }
+        }
+      ]
+    },
+    {
+      "name": {
+        "en": "Clothing",
+        "es": "Ropa"
+      },
+      "children": [
+        {
+          "name": {
+            "en": "Clothes",
+            "es": "Prendas"
+          }
+        },
+        {
+          "name": {
+            "en": "Shoes",
+            "es": "Calzado"
+          }
+        }
+      ]
+    },
+    {
+      "name": {
+        "en": "Gifts and donations",
+        "es": "Regalos y donaciones"
+      },
+      "children": [
+        {
+          "name": {
+            "en": "Gifts",
+            "es": "Regalos"
+          }
+        },
+        {
+          "name": {
+            "en": "Donations",
+            "es": "Donaciones"
+          }
+        }
+      ]
+    },
+    {
+      "name": {
+        "en": "Fees and taxes",
+        "es": "Comisiones e impuestos"
+      },
+      "children": [
+        {
+          "name": {
+            "en": "Bank fees",
+            "es": "Comisiones bancarias"
+          }
+        },
+        {
+          "name": {
+            "en": "Taxes",
+            "es": "Impuestos"
+          }
+        }
+      ]
+    },
+    {
+      "name": {
+        "en": "Other",
+        "es": "Otros"
+      },
+      "children": []
+    }
+  ],
+  "tags": [
+    {
+      "name": {
+        "en": "work",
+        "es": "trabajo"
+      }
+    },
+    {
+      "name": {
+        "en": "shared",
+        "es": "compartido"
+      }
+    },
+    {
+      "name": {
+        "en": "recurring",
+        "es": "recurrente"
+      }
+    }
+  ]
+}

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 
+from app.application.catalog.catalog_seeder import CatalogSeeder
 from app.application.operations.commands.catalog import UpdateSettingsCommand
 from app.application.operations.context import Context
 from app.application.operations.instance_initializer import InstanceInitializer
@@ -45,17 +46,18 @@ class SetupService:
     """Instance setup (A22, architecture.md §4, DL-37).
 
     `create_owner` records the store choice, opens it, seeds settings and "Main", applies the
-    currency and time zone, then creates the owner last, so a failure part-way can be retried.
+    currency, time zone and language, seeds the standard catalog, then creates the owner last, so a failure part-way can be retried.
     """
 
     MIN_PASSWORD_LENGTH = 8   # DL-44
 
     def __init__(self, instance: IInstanceStore, units: IUnitOfWorkFactory, initializer: InstanceInitializer,
-                 operations: OperationsService, hasher: IPasswordHasher, currencies: CurrencyCatalog,
+                 seeder: CatalogSeeder, operations: OperationsService, hasher: IPasswordHasher, currencies: CurrencyCatalog,
                  timezones: TimezoneCatalog, clock: Clock, ids: IdGenerator) -> None:
         self._instance = instance
         self._units = units
         self._initializer = initializer
+        self._seeder = seeder
         self._operations = operations
         self._hasher = hasher
         self._currencies = currencies
@@ -109,6 +111,9 @@ class SetupService:
                 Context(Actor.USER_DASHBOARD, TriggerType.DASHBOARD))
             if not settings.is_success:
                 return settings
+            catalog = await self._seeder.ensure_seeded()   # in the language just chosen (DL-74)
+            if not catalog.is_success:
+                return catalog
             password_hash = await asyncio.to_thread(self._hasher.hash, request.password)
             async with self._units.begin() as uow:   # DL-41: not financial data, not audited
                 added = await uow.owner.add(Owner(id=self._ids.new_id(), password_hash=password_hash,

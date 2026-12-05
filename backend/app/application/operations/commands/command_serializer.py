@@ -7,6 +7,7 @@ from app.application.operations.commands.catalog import (
     CreateAccountCommand,
     CreateCategoryCommand,
     InitializeInstanceCommand,
+    SeedCatalogCommand,
     UpdateSettingsCommand,
 )
 from app.application.operations.commands.movements import (
@@ -37,6 +38,7 @@ COMMAND_TYPES: dict[str, type] = {
         CreateCategoryCommand,
         UpdateSettingsCommand,
         InitializeInstanceCommand,
+        SeedCatalogCommand,
     )
 }
 

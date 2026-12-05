@@ -9,6 +9,7 @@ from app.application.operations.commands.catalog import (
     CreateAccountCommand,
     CreateCategoryCommand,
     InitializeInstanceCommand,
+    SeedCatalogCommand,
     UpdateSettingsCommand,
 )
 from app.application.operations.handler_context import HandlerContext
@@ -23,6 +24,7 @@ from app.domain.models.enums import (
     Mode,
 )
 from app.domain.models.settings import Settings
+from app.domain.rules.standard_catalog import StandardCatalog
 from app.shared.currency_catalog import CurrencyCatalog
 from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.text_normalizer import TextNormalizer
@@ -167,3 +169,30 @@ class InitializeInstanceHandler:
         settings = Settings(default_account_id=main.id, mode=Mode.PILOT, persistence=command.persistence)
         saved = await hc.writer.save_settings(None, settings)
         return saved if not saved.is_success else Result.ok(None)
+
+
+class SeedCatalogHandler:
+    """Writes the standard categories, subcategories and tags once (FR-CLS-1, DL-74), audited like every write."""
+
+    def __init__(self, catalog: StandardCatalog) -> None:
+        self._catalog = catalog
+
+    async def handle(self, command: SeedCatalogCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        if hc.settings is None:
+            return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "The instance is not initialized."))
+        existing = await hc.categories()
+        if not existing.is_success:
+            return existing
+        if any(c.origin is CategoryOrigin.STANDARD for c in existing.value.values()):
+            return Result.ok(None)   # seeded before: never again, so renames and deactivations stay
+        now = hc.clock.now()
+        for entry in self._catalog.entries(hc.settings.language):
+            parent = Category(id=hc.ids.new_id(), name=entry.name, kind=entry.kind, origin=CategoryOrigin.STANDARD,
+                              created_at=now, updated_at=now)
+            rows = [parent] + [Category(id=hc.ids.new_id(), name=child, parent_id=parent.id, origin=CategoryOrigin.STANDARD,
+                                        created_at=now, updated_at=now) for child in entry.children]
+            for row in rows:
+                added = await hc.writer.add("categories", row)
+                if not added.is_success:
+                    return added
+        return Result.ok(None)

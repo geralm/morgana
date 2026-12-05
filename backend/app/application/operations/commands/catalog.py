@@ -49,3 +49,11 @@ class InitializeInstanceCommand:
     name: ClassVar[str] = "initialize_instance"
     persistence: PersistenceKind = PersistenceKind.CSV   # the store chosen at setup (DL-37)
     default_account_name: str = "Main"
+
+
+@dataclass(frozen=True, kw_only=True)
+class SeedCatalogCommand:
+    """Seeds the standard catalog once, in the settings language (FR-CLS-1, DL-74). System actor only;
+    does nothing when any standard category exists, even an inactive or renamed one."""
+
+    name: ClassVar[str] = "seed_catalog"
