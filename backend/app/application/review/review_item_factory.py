@@ -74,6 +74,13 @@ class ReviewItemFactory:
                    "record_ids": list(candidate_ids)}
         return self._item(ReviewKind.AMBIGUOUS_REFERENCE, subject, options, None, data_version, trigger_id)
 
+    def unclear_type(self, incoming: dict[str, Any], options: list[dict[str, Any]], data_version: int,
+                     trigger_id: str | None) -> ReviewItem:
+        """FR-EXT-5, DL-94: a fragment whose type is unclear ("twenty… yesterday"). Each option registers it with
+        that type; refunds, reimbursements and transfers are answered in words. Nothing is registered before."""
+        subject = {"incoming": incoming, "rule": "FR-EXT-5", "record_ids": []}
+        return self._item(ReviewKind.UNCLEAR_TYPE, subject, options, None, data_version, trigger_id)
+
     @staticmethod
     def classification_options(subject: dict[str, Any]) -> list[dict[str, Any]]:
         """FR-REV-6, DL-76: confirm the pre-selected suggestion, or leave it unclassified. Any other active

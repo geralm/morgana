@@ -134,6 +134,9 @@ class CardBuilder:
             return t.t("foreign.title"), t.t("foreign.body", movement=movement,
                                              printed=str(subject.get("printed") or "?"),
                                              currency=str(subject.get("currency") or "?"))
+        if item.kind is ReviewKind.UNCLEAR_TYPE:   # FR-EXT-5, DL-94: nothing is registered until the owner says
+            about = self._new_movement_text({**(subject.get("incoming") or {}), "type": "unclear"}, ctx)
+            return t.t("unclear.title"), t.t("unclear.body", movement=about)
         if item.kind is ReviewKind.AMBIGUOUS_REFERENCE:   # FR-MOV-3: the new refund or reimbursement
             about = self._new_movement_text(subject.get("incoming") or {}, ctx)
             return t.t("reference.title"), t.t("reference.body", movement=about)
@@ -281,7 +284,8 @@ class CardBuilder:
         # (classification, candidates) keep each candidate's own label, e.g. a category name.
         standard = item.kind in self._PROPOSALS or item.kind in (ReviewKind.DATE_CHECK, ReviewKind.TOTAL_MISMATCH,
                                                                  ReviewKind.PENDING_FIELD, ReviewKind.FOREIGN_CURRENCY,
-                                                                 ReviewKind.UNCERTAIN_MATCH, ReviewKind.AMBIGUOUS_REFERENCE)
+                                                                 ReviewKind.UNCERTAIN_MATCH, ReviewKind.AMBIGUOUS_REFERENCE,
+                                                                 ReviewKind.UNCLEAR_TYPE)
         options = []
         for index, candidate in enumerate(item.candidates_json):
             key = f"option.{candidate.get('id')}"

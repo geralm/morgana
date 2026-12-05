@@ -15,7 +15,7 @@ from app.application.review.review_item_factory import ReviewItemFactory
 from app.application.review.card_invalidator import CardInvalidator
 from app.application.review.review_queries import ReviewQueries
 from app.domain.models.audit import OperationGroup
-from app.domain.models.enums import Actor, AuditAction, Mode, ReviewStatus, TriggerType
+from app.domain.models.enums import Actor, AuditAction, Mode, MovementType, ReviewStatus, TriggerType, ValueStatus
 from app.domain.models.events import DomainEvent, EventType
 from app.domain.models.filter import Filter
 from app.domain.rules.card_number_masker import CardNumberMasker
@@ -79,8 +79,11 @@ class OperationsService:
                 return decision
             # FR-MOV-3, DL-67: a refund or reimbursement that may belong to several expenses is one card
             # (which one?) in every mode; it is registered when the owner chooses.
-            ask_which = [m for m in command.movements if len(set(m.links_to)) > 1]
-            rest = [m for m in command.movements if len(set(m.links_to)) <= 1]
+            # FR-EXT-5, DL-94: a movement whose type is unclear is never registered; a card asks which type.
+            unclear = [m for m in command.movements if m.type_status is ValueStatus.PENDING]
+            known = [m for m in command.movements if m.type_status is not ValueStatus.PENDING]
+            ask_which = [m for m in known if len(set(m.links_to)) > 1]
+            rest = [m for m in known if len(set(m.links_to)) <= 1]
             routed = await self._matcher.route(RegisterMovementsCommand(movements=rest), uow, settings.value)
         if not routed.is_success:
             return routed
@@ -92,8 +95,8 @@ class OperationsService:
             if not done.is_success:
                 return done
         asked: list[str] = []
-        if plan.uncertain or ask_which:
-            opened = await self._ask(plan, ask_which, ctx, mode)
+        if plan.uncertain or ask_which or unclear:
+            opened = await self._ask(plan, ask_which, ctx, mode, unclear)
             if not opened.is_success:
                 return opened
             asked = opened.value
@@ -105,7 +108,7 @@ class OperationsService:
                                              details={**done.value.details, **report}))
 
     async def _ask(self, plan: RoutedRegistration, which: list[NewMovement], ctx: Context,
-                   mode: Mode) -> Result[list[str], ErrorDetail]:
+                   mode: Mode, unclear: list[NewMovement] | None = None) -> Result[list[str], ErrorDetail]:
         """One `uncertain_match` card per uncertain movement: "same purchase as …" (attach) per candidate,
         and "separate purchase" (register with `separate_override`, never matched with them again, DL-65)."""
         async with self._units.begin() as uow:
@@ -144,6 +147,21 @@ class OperationsService:
                 incoming = register([])["movements"][0]
                 item = self._review_items.ambiguous_reference(incoming, candidates, options,
                                                               meta.value.data_version + 1, ctx.trigger_id)
+                added = await writer.add("review_items", item)
+                if not added.is_success:
+                    return added
+                ids.append(item.id)
+            for movement in unclear or []:
+                def as_type(kind: MovementType) -> dict[str, Any]:
+                    chosen = dataclasses.replace(movement, type=kind, type_status=ValueStatus.CONFIRMED,
+                                                 suggested_category_id=movement.suggested_category_id
+                                                 if kind is MovementType.EXPENSE else None)
+                    return self._mask_json(self._serializer.to_json(RegisterMovementsCommand(movements=[chosen])))
+                options = [{"id": "as_expense", "label": "Expense", "operation": as_type(MovementType.EXPENSE)},
+                           {"id": "as_income", "label": "Income", "operation": as_type(MovementType.INCOME)}]
+                incoming = self._mask_json(self._serializer.to_json(
+                    RegisterMovementsCommand(movements=[movement])))["movements"][0]
+                item = self._review_items.unclear_type(incoming, options, meta.value.data_version + 1, ctx.trigger_id)
                 added = await writer.add("review_items", item)
                 if not added.is_success:
                     return added

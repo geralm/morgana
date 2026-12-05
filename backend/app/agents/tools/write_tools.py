@@ -29,7 +29,9 @@ from app.shared.text_normalizer import TextNormalizer
 
 
 class MovementArg(BaseModel):
-    type: MovementType = Field(description="expense, income, transfer, refund or reimbursement")
+    type: MovementType | Literal["unclear"] = Field(description=(
+        "expense, income, transfer, refund or reimbursement; 'unclear' when the message does not say whether money "
+        "was spent or received (e.g. 'twenty… yesterday'): a card asks the owner and nothing is registered yet"))
     amount: str | None = Field(default=None, description="Amount in the home currency as digits, e.g. '12' or "
                                                          "'12.50'. Null if the user did not say it.")
     date: dt.date | None = Field(default=None, description="YYYY-MM-DD. Null means the day of the message.")
@@ -245,20 +247,22 @@ class WriteTools:
                 return found
             account_id, account_source = found.value, AccountSource.USER_STATED
         counter_id: str | None = None
-        if arg.type is MovementType.TRANSFER and arg.counter_account:
+        unclear = arg.type == "unclear"
+        kind = MovementType.EXPENSE if unclear else arg.type   # FR-EXT-5: never stored; the card asks the type
+        if kind is MovementType.TRANSFER and arg.counter_account:
             found = self._account(arg.counter_account, turn)
             if not found.is_success:
                 return found
             counter_id = found.value
         return Result.ok(NewMovement(
-            type=arg.type, type_status=ValueStatus.CONFIRMED,
+            type=kind, type_status=ValueStatus.PENDING if unclear else ValueStatus.CONFIRMED,
             date=arg.date or turn.facts.today, date_status=ValueStatus.CONFIRMED,   # DL-46
             amount_minor=amount_minor,
             amount_status=ValueStatus.CONFIRMED if amount_minor is not None else ValueStatus.PENDING,   # FR-EXT-4
             original_amount_text=arg.amount, account_id=account_id, account_source=account_source,
             counter_account_id=counter_id, merchant=arg.merchant,
             merchant_status=ValueStatus.CONFIRMED if arg.merchant else None, note=arg.note,
-            suggested_category_id=arg.category_id if arg.type is MovementType.EXPENSE else None,   # DL-75
+            suggested_category_id=arg.category_id if kind is MovementType.EXPENSE else None,   # DL-75
             separate_override=bool(arg.separate_from), separate_from=list(arg.separate_from),   # FR-DUP-3, DL-65
             links_to=list(arg.links_to),                                                         # FR-MOV-2/3
             evidence=[NewEvidence(document_id=turn.document_id, kind=turn.evidence_kind, field="*",
