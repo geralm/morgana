@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from app.application.operations.commands.catalog import UpdateSettingsCommand
-from app.application.operations.commands.movements import NewMovement, RegisterMovementsCommand
+from app.application.operations.commands.movements import NewItem, NewMovement, RegisterMovementsCommand
 from app.application.operations.context import Context
 from app.config.bootstrap_config import BootstrapConfig
 from app.domain.models.enums import Actor, Mode, MovementType, PersistenceKind, TriggerType, ValueStatus
@@ -49,6 +49,22 @@ class Harness:
         movement = NewMovement(type=type, date=day, date_status=ValueStatus.CONFIRMED, amount_minor=amount,
                                amount_status=ValueStatus.PENDING if amount is None else ValueStatus.CONFIRMED, **extra)
         return self.execute(RegisterMovementsCommand(movements=[movement]), ctx)
+
+    def seed_catalog(self) -> None:
+        """The standard catalog, as setup seeds it (DL-74)."""
+        assert self.sync(self.container.catalog_seeder.ensure_seeded()).is_success
+
+    def category_id(self, name: str) -> str:
+        return next(c.id for c in self.rows("categories") if c.name == name)
+
+    def receipt(self, ctx: Context, texts: list[str], merchant: str = "Mercadona", day: date = TODAY) -> Any:
+        """An expense with one 1.00 product per text."""
+        items = [NewItem(original_text=t, line_total_minor=100, line_total_status=ValueStatus.CONFIRMED) for t in texts]
+        return self.register(ctx, amount=100 * len(texts), day=day, merchant=merchant,
+                             merchant_status=ValueStatus.CONFIRMED, items=items)
+
+    def items_of(self, movement_id: str) -> list[Any]:
+        return sorted((i for i in self.rows("items") if i.movement_id == movement_id), key=lambda i: i.position)
 
     def get(self, repository: str, id: str) -> Any:
         async def read() -> Any:
