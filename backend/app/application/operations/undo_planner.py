@@ -90,8 +90,9 @@ class UndoPlanner:
             target = await self._with_fields(current.value, first_before, changed)
             if not target.is_success:
                 return target
-            plan.restores.append(RecordRestore(record_type, record_id, current.value, target.value,
-                                               self._action(record_type, current.value, target.value), conflict))
+            final = self._never_reopen(record_type, current.value, target.value)
+            plan.restores.append(RecordRestore(record_type, record_id, current.value, final,
+                                               self._action(record_type, current.value, final), conflict))
         return Result.ok(plan)
 
     async def plan_revert(self, uow: IUnitOfWork, record_type: str, record_id: str,
@@ -146,6 +147,13 @@ class UndoPlanner:
             return None
         target = dataclasses.replace(current, lifecycle=Lifecycle.DELETED)
         return RecordRestore(record_type, record_id, current, target, self._action(record_type, current, target))
+
+    @staticmethod
+    def _never_reopen(record_type: str, current: Any, target: Any) -> Any:
+        """DL-73: a card the group resolved is dismissed, not reopened, so an undone change is not offered again."""
+        if record_type == "review_item" and target.status is ReviewStatus.OPEN and current.status is not ReviewStatus.OPEN:
+            return dataclasses.replace(target, status=ReviewStatus.DISMISSED)
+        return target
 
     @staticmethod
     def _action(record_type: str, current: Any, target: Any) -> AuditAction:
