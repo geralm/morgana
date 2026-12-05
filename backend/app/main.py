@@ -162,6 +162,7 @@ from app.application.catalog.catalog_seeder import CatalogSeeder
 from app.application.classification.classification_follow_ups import ClassificationFollowUps
 from app.application.automatic.agent_decider import AgentDecider
 from app.application.reports.completion_report import CompletionReport
+from app.agents.assistant.file_plan import FilePlan
 from app.application.review.review_subjects import ReviewSubjects
 from app.application.plans.plan_targets import PlanTargets
 from app.application.operations.stored_command_masker import StoredCommandMasker
@@ -394,7 +395,8 @@ class Container:
                                          VoiceIntake(self.unit_of_work_factory, self.operations, self.storage,
                                                      self.transcriber, CardNumberMasker(), self.event_bus, self.clock),
                                          UnprocessedQueries(self.unit_of_work_factory),
-                                         CompletionReport(self.unit_of_work_factory, self.review_queries))
+                                         CompletionReport(self.unit_of_work_factory, self.review_queries),
+                                         FilePlan(self.operations, self.command_serializer, self.money))
         document_files = DocumentFiles(self.unit_of_work_factory, self.storage)
         self.documents_controller = DocumentsController(document_files, self.result_http_mapper)
         self.messages_controller = MessagesController(self.messages, self.chat_turns, self.review_queries,

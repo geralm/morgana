@@ -6,6 +6,7 @@ import time
 
 from app.agents.assistant.assistant_graph import AssistantGraph
 from app.agents.assistant.conversation_memory import ConversationMemory
+from app.agents.assistant.file_plan import FilePlan
 from app.agents.ingestion.ingestion_graph import IngestionGraph, IngestionOutcome
 from app.agents.tools.turn_context import TurnContext
 from app.application.ingestion.incoming_file import UploadPolicy
@@ -33,8 +34,9 @@ class ChatTurnRunner:
     def __init__(self, graph: AssistantGraph, messages: MessageService, store: ConversationStore,
                  memory: ConversationMemory, events: IEventBus, cards: ReviewQueries,
                  ingestion: IngestionGraph, voice: VoiceIntake, unprocessed: UnprocessedQueries,
-                 report: CompletionReport) -> None:
+                 report: CompletionReport, file_plan: FilePlan) -> None:
         self._graph = graph
+        self._file_plan = file_plan
         self._report = report
         self._unprocessed = unprocessed
         self._voice = voice
@@ -112,9 +114,11 @@ class ChatTurnRunner:
                 turn = TurnContext(accepted.message_id, document_id, text, facts.value, accepted.review_item_id,
                                    tuple([*(self._facts(o) for o in outcomes), *(self._note(n) for n in notes if not n.transcript)]),
                                    evidence_kind=evidence_kind)
+                turn.outputs.planned_steps = self._file_plan.steps(outcomes, facts.value.home_currency)   # DL-115
                 result = await self._graph.run(turn, self._memory.messages(history.value, accepted.message_id),
                                                on_token)
                 attachments = turn.outputs.attachments   # charts and export links of this reply (DL-83)
+                await self._file_plan.ensure(turn)   # AC-8: a file in Planning always gets a plan
                 if result.is_success:
                     reply, tool_calls = result.value.reply, result.value.tool_calls
                 else:
