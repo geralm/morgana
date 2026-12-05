@@ -61,13 +61,19 @@ class CardBuilder:
             # A confirmation card (DL-51) is answered with a tap; words would only confirm a confirmation.
             "allows_text_reply": item.status is ReviewStatus.OPEN and not self._is_confirmation(item),
             "batchable": item.batchable,
-            "decided_by": "agent" if item.kind in self._PROPOSALS else None,
+            # DL-101: a card the agent settled in Automatic shows it, and the owner may review it (pick another option)
+            "decided_by": "agent" if item.kind in self._PROPOSALS or self._agent_decided(item) else None,
+            "revisable": self._agent_decided(item),
             "warning": None,
             "created_at": item.created_at,
             "message_id": item.message_id,
             "resolution": resolution,
             **({"classification": self._classification(item, ctx)} if item.kind is ReviewKind.CLASSIFICATION else {}),
         }
+
+    @staticmethod
+    def _agent_decided(item: ReviewItem) -> bool:
+        return item.status is ReviewStatus.RESOLVED and (item.resolution_json or {}).get("decided_by") == "agent"
 
     def _classification(self, item: ReviewItem, ctx: CardContext) -> dict[str, Any]:
         """What the batch view needs (FR-REV-6, DL-76): the text as read, to group and change each row."""

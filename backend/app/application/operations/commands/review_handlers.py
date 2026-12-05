@@ -8,11 +8,13 @@ from app.application.operations.commands.command_serializer import CommandSerial
 from app.application.operations.commands.review import (
     DecideReviewCommand,
     DecisionChoice,
+    ReviseDecisionCommand,
     DismissReviewCommand,
     RecordReviewReminderCommand,
     ResolveBatchCommand,
     ResolveReviewCommand,
 )
+from app.application.operations.commands.undo import UndoGroupCommand
 from app.application.operations.handler_context import HandlerContext
 from app.application.review.classify_option import ClassifyOption
 from app.domain.models.enums import ReviewKind, ReviewStatus
@@ -147,7 +149,8 @@ class DecideReviewHandler:
             applied = await self._resolve.apply_option(item, choice.option_id, hc)
         if not applied.is_success:
             return applied
-        resolution = {"option_id": choice.option_id, "decision": "chosen", "decided_by": "agent"}
+        resolution = {"option_id": choice.option_id, "decision": "chosen", "decided_by": "agent",
+                      "group_id": hc.writer.group_id}   # the decision's group: Undo and Review use it
         return await _Cards.close(hc, item, ReviewStatus.RESOLVED, resolution)
 
     async def _classify(self, item: ReviewItem, option_id: str, hc: HandlerContext) -> Result[None, ErrorDetail]:
@@ -163,6 +166,49 @@ class DecideReviewHandler:
         return await self._resolve.apply(item, {"command": "classify", "classifications": [{
             "record_type": subject.get("record_type"), "record_id": subject.get("record_id"),
             "category_id": category_id, "tag_ids": None, "source": source}]}, hc)
+
+
+class ReviseDecisionHandler:
+    """`revise_decision` (DL-101): the owner picks another option on a card the agent decided."""
+
+    def __init__(self, resolve: ResolveReviewHandler, dispatcher: CommandDispatcher) -> None:
+        self._resolve = resolve
+        self._dispatcher = dispatcher
+
+    async def handle(self, command: ReviseDecisionCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        found = await hc.require("review_items", command.review_item_id)
+        if not found.is_success:
+            return found
+        item: ReviewItem = found.value
+        decided = item.resolution_json or {}
+        if item.status is not ReviewStatus.RESOLVED or decided.get("decided_by") != "agent":
+            return Result.fail(ErrorType.CONFLICT, ErrorDetail(
+                "not_agent_decision", "Only a decision the agent made can be reviewed this way.",
+                {"id": item.id, "status": item.status.value}))
+        current = _Cards.check_version(item, command.card_version)
+        if not current.is_success:
+            return current
+        if command.option_id == decided.get("option_id"):
+            return _OK   # the owner keeps the agent's choice
+        if item.kind is not ReviewKind.CLASSIFICATION:
+            # A match or a reference: the agent's change is reverted exactly, then the owner's option applies.
+            undone = await self._dispatcher.run(UndoGroupCommand(group_id=str(decided.get("group_id")),
+                                                                 confirm_overwrite=command.confirm_overwrite), hc)
+            if not undone.is_success:
+                return undone
+            reloaded = await hc.require("review_items", item.id)
+            if not reloaded.is_success:
+                return reloaded
+            item = reloaded.value
+        elif command.option_id == "skip":
+            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
+                "invalid_input", "To remove the agent's categories, undo the decision.", {"option_id": "skip"}))
+        applied = await self._resolve.apply_option(item, command.option_id, hc)
+        if not applied.is_success:
+            return applied
+        resolution = {"option_id": command.option_id, "decision": "chosen", "decided_by": "user",
+                      "revised_from": decided.get("option_id")}
+        return await _Cards.close(hc, item, ReviewStatus.RESOLVED, resolution)
 
 
 class DismissReviewHandler:

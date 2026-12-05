@@ -22,6 +22,10 @@ class ResolveBody(BaseModel):
     option_id: str = Field(min_length=1, max_length=64)
 
 
+class ReviseBody(ResolveBody):
+    confirm_overwrite: bool = False
+
+
 class BatchEntry(BaseModel):
     id: str = Field(min_length=1, max_length=64)
     card_version: int = Field(ge=1)
@@ -46,6 +50,7 @@ class ReviewController:
         self.router.add_api_route("/remind", self.remind, methods=["POST"])
         self.router.add_api_route("/{review_item_id}/resolve", self.resolve, methods=["POST"])
         self.router.add_api_route("/{review_item_id}/dismiss", self.dismiss, methods=["POST"])
+        self.router.add_api_route("/{review_item_id}/revise", self.revise, methods=["POST"])
 
     async def list(self, status: Literal["open", "resolved", "dismissed", "all"] = Query(default="open")) -> JSONResponse:
         found = await self._queries.list(None if status == "all" else ReviewStatus(status))
@@ -65,6 +70,11 @@ class ReviewController:
                       source: Source = Query(default="dashboard")) -> JSONResponse:
         return self._mapper.to_response(await self._decisions.resolve(
             review_item_id, body.card_version, body.option_id, source == "chat"))
+
+    async def revise(self, review_item_id: str, body: ReviseBody,
+                     source: Source = Query(default="dashboard")) -> JSONResponse:
+        return self._mapper.to_response(await self._decisions.revise(
+            review_item_id, body.card_version, body.option_id, source == "chat", body.confirm_overwrite))
 
     async def dismiss(self, review_item_id: str, source: Source = Query(default="dashboard")) -> JSONResponse:
         return self._mapper.to_response(await self._decisions.dismiss(review_item_id, source == "chat"))

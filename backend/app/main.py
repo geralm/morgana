@@ -46,6 +46,7 @@ from app.agents.tools.write_tools import WriteTools
 from app.api.controllers.documents_controller import DocumentsController
 from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.messages_controller import MessagesController
+from app.api.controllers.undo_controller import UndoController
 from app.api.controllers.unprocessed_controller import UnprocessedController
 from app.api.controllers.review_controller import ReviewController
 from app.application.conversation.conversation_store import ConversationStore
@@ -139,6 +140,7 @@ from app.application.operations.commands.intake_handlers import (
 from app.application.operations.commands.review import (
     DecideReviewCommand,
     DismissReviewCommand,
+    ReviseDecisionCommand,
     RecordReviewReminderCommand,
     ResolveBatchCommand,
     ResolveReviewCommand,
@@ -146,6 +148,7 @@ from app.application.operations.commands.review import (
 from app.application.operations.commands.review_handlers import (
     DecideReviewHandler,
     DismissReviewHandler,
+    ReviseDecisionHandler,
     RecordReviewReminderHandler,
     ResolveBatchHandler,
     ResolveReviewHandler,
@@ -303,6 +306,7 @@ class Container:
             (ResolveReviewCommand, resolve_review),
             (DismissReviewCommand, DismissReviewHandler()),
             (DecideReviewCommand, DecideReviewHandler(resolve_review)),
+            (ReviseDecisionCommand, ReviseDecisionHandler(resolve_review, self.dispatcher)),
             (ResolveBatchCommand, ResolveBatchHandler(resolve_review)),
             (RecordReviewReminderCommand, RecordReviewReminderHandler()),
         ):
@@ -386,6 +390,7 @@ class Container:
         self.messages_controller = MessagesController(self.messages, self.chat_turns, self.review_queries,
                                                       document_files, self.result_http_mapper)
         self.unprocessed_queries = UnprocessedQueries(self.unit_of_work_factory)
+        self.undo_controller = UndoController(self.operations, self.result_http_mapper)
         self.unprocessed_controller = UnprocessedController(
             self.unprocessed_queries, UnprocessedRetry(self.unit_of_work_factory, document_files, self.messages,
                                                        self.chat_turns.start),
@@ -460,6 +465,7 @@ def create_app() -> FastAPI:
     app.include_router(container.analysis_controller.router)
     app.include_router(container.events_controller.router)
     app.include_router(container.messages_controller.router)
+    app.include_router(container.undo_controller.router)
     app.include_router(container.review_controller.router)
     app.include_router(container.documents_controller.router)
     app.include_router(container.unprocessed_controller.router)

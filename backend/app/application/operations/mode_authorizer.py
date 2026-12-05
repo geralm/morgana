@@ -35,6 +35,7 @@ from app.application.operations.commands.review import (
     RecordReviewReminderCommand,
     ResolveBatchCommand,
     ResolveReviewCommand,
+    ReviseDecisionCommand,
 )
 from app.application.operations.commands.undo import UndoGroupCommand
 from app.application.operations.context import Context
@@ -57,7 +58,8 @@ class ModeAuthorizer:
     _SYSTEM_ONLY = (InitializeInstanceCommand, SeedCatalogCommand, RecordDocumentCommand, RecordReviewReminderCommand,
                     RecordFileCommand, RecordDocumentResultCommand, RecordUnprocessedCommand, StoreHintEmbeddingsCommand,
                     MarkUnprocessedRetriedCommand, DiscardDocumentFileCommand)
-    _OWNER_ONLY = (DismissReviewCommand, ResolveBatchCommand, DismissUnprocessedCommand, ResolveUnprocessedCommand)
+    _OWNER_ONLY = (DismissReviewCommand, ResolveBatchCommand, DismissUnprocessedCommand, ResolveUnprocessedCommand,
+                   ReviseDecisionCommand)
 
     def before(self, command: Any, ctx: Context, mode: Mode) -> Result[Decision, ErrorDetail]:
         """Checked before anything runs. Agent writes are validated first, then proposed (DL-9)."""
@@ -67,7 +69,7 @@ class ModeAuthorizer:
             return self._forbidden("The system actor only performs bookkeeping.")
         if isinstance(command, self._OWNER_ONLY) and ctx.actor not in (Actor.USER_CHAT, Actor.USER_DASHBOARD):
             return self._forbidden("Only the owner sets cards or unprocessed items aside, confirms cards together, "
-                                   "or marks an item entered by hand.")
+                                   "marks an item entered by hand, or reviews an agent decision.")
         if isinstance(command, SubmitPlanCommand):
             # Plans are Planning Mode output (agents.md §3); they change no financial data.
             if ctx.actor is Actor.AGENT and mode is not Mode.PLANNING:

@@ -35,6 +35,19 @@ class DecideReviewCommand:
 
 
 @dataclass(frozen=True, kw_only=True)
+class ReviseDecisionCommand:
+    """The owner's "Review" on an agent decision (DL-101, FR-MOD-5): another option of the card replaces the agent's
+    choice, as one group. For a match or a reference the agent's group is undone first (`confirm_overwrite` after a
+    preview when later changes would be overwritten, operations.md §6); a classification is simply set by the owner."""
+
+    name: ClassVar[str] = "revise_decision"
+    review_item_id: str
+    card_version: int
+    option_id: str
+    confirm_overwrite: bool = False
+
+
+@dataclass(frozen=True, kw_only=True)
 class DismissReviewCommand:
     """Sets an open card aside without a decision (DL-53)."""
 

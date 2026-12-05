@@ -9,6 +9,7 @@ from app.application.operations.commands.review import (
     DismissReviewCommand,
     ResolveBatchCommand,
     ResolveReviewCommand,
+    ReviseDecisionCommand,
 )
 from app.application.operations.context import Context, OperationResult
 from app.application.operations.operations_service import OperationsService
@@ -36,6 +37,13 @@ class ReviewDecisions:
     async def resolve(self, review_item_id: str, card_version: int, option_id: str,
                       from_chat: bool) -> Result[Decided, ErrorDetail]:
         command = ResolveReviewCommand(review_item_id=review_item_id, card_version=card_version, option_id=option_id)
+        return await self._run(command, [review_item_id], from_chat)
+
+    async def revise(self, review_item_id: str, card_version: int, option_id: str, from_chat: bool,
+                     confirm_overwrite: bool = False) -> Result[Decided, ErrorDetail]:
+        """"Review" on an agent decision (DL-101): another option replaces the agent's choice."""
+        command = ReviseDecisionCommand(review_item_id=review_item_id, card_version=card_version, option_id=option_id,
+                                        confirm_overwrite=confirm_overwrite)
         return await self._run(command, [review_item_id], from_chat)
 
     async def dismiss(self, review_item_id: str, from_chat: bool) -> Result[Decided, ErrorDetail]:
