@@ -125,3 +125,116 @@ class ApiHarness:
 @pytest.fixture
 def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ApiHarness:
     return ApiHarness(tmp_path, monkeypatch)
+
+
+class StandIns:
+    """Stand-ins for the PDF reader and the AI providers, so ingestion, voice and chat turns run with the real wiring
+    and stores but no network and no models (DL-36). Installed on a Harness's container."""
+
+    class Reader:
+        """A 12-page PDF, "SHOP n" on page n; pages in `fail_first` fail on the first read only (AC-10)."""
+
+        def __init__(self, fail_first: set[int]) -> None:
+            self.fail_first, self.reads = fail_first, 0
+
+        async def parse(self, data: bytes, filename: str, pages: Any = None) -> Any:
+            from app.ports.document_parser import PageStatus, ParsedArtifact, ParsedDocument
+            from app.shared.result import Result
+            self.reads += 1
+            failed = self.fail_first if self.reads == 1 else set()
+            return Result.ok(ParsedDocument(
+                artifacts=[ParsedArtifact("text", n, f"SHOP {n}\nTOTAL {n},00 EUR") for n in range(1, 13) if n not in failed],
+                status="partial" if failed else "ok", page_count=12,
+                pages=[PageStatus(n, "failed" if n in failed else "ok", "stand-in") for n in range(1, 13)], sha256="x"))
+
+    class Extractor:
+        """The `agent` capability's structured extraction: one receipt per "SHOP n" in the text it is given."""
+
+        def __init__(self) -> None:
+            self.texts: list[str] = []
+
+        @staticmethod
+        def read_as(value: str, source_text: str | None = None) -> dict[str, str]:
+            return {"value": value, "source_text": source_text or value}
+
+        def available(self) -> bool:
+            return True
+
+        async def structured(self, system: str, content: list[Any], schema: Any) -> Any:
+            import re
+
+            from app.application.ingestion.extraction_result import ExtractionBatch
+            from app.shared.result import Result
+            text = content[0].text
+            self.texts.append(text)
+            value = self.read_as
+            return Result.ok(ExtractionBatch.model_validate({"results": [
+                {"document_type": "receipt", "merchant": value(f"SHOP {n}"), "date": value(f"{int(n):02d}/11/2026"),
+                 "total": value(f"{n},00", f"TOTAL {n},00 EUR"), "page": int(n), "items": []}
+                for n in re.findall(r"SHOP (\d+)", text)]}))
+
+    class Vision:
+        """The `vision` capability: every photo is non-financial; `ready` False means no provider is set."""
+
+        def __init__(self, ready: bool = True) -> None:
+            self.ready = ready
+
+        def available(self) -> bool:
+            return self.ready
+
+        async def extract(self, image: bytes, mime_type: str, schema: Any, instructions: str) -> Any:
+            from app.application.ingestion.extraction_result import ExtractionBatch
+            from app.shared.result import Result
+            return Result.ok(ExtractionBatch.model_validate({"results": [{"document_type": "non_financial", "items": []}]}))
+
+    class Transcriber:
+        """The `transcription` capability: hears the text written after b"SAY:" in the audio."""
+
+        def available(self) -> bool:
+            return True
+
+        async def transcribe(self, audio: bytes, mime_type: str, language_hint: str | None) -> Any:
+            from app.ports.llm import Transcript
+            from app.shared.result import Result
+            return Result.ok(Transcript(audio.split(b"SAY:", 1)[1].decode() if b"SAY:" in audio else ""))
+
+    class Resolver:
+        def __init__(self, capability: Any) -> None:
+            self.capability = capability
+
+        async def resolve(self) -> Any:
+            from app.shared.result import Result
+            return Result.ok(self.capability)
+
+    class Assistant:
+        """Stands in for the model in a chat turn: for each message text it knows, it calls register_movements with
+        the given arguments through the real tools of the turn's mode, as the model would."""
+
+        def __init__(self, container: Any, script: dict[str, dict[str, Any]]) -> None:
+            self.container, self.script = container, script
+
+        async def run(self, turn: Any, history: Any, on_token: Any) -> Any:
+            import json
+
+            from app.agents.assistant.assistant_graph import TurnOutcome
+            from app.shared.result import Result
+            tools = {t.name: t for t in self.container.tool_binder.tools_for(turn.facts.mode, turn)}
+            args = self.script.get(turn.text)
+            result = json.loads(await tools["register_movements"].ainvoke({"movements": [args]})) if args else {}
+            await on_token(str(result.get("status", "")))
+            return Result.ok(TurnOutcome(reply=str(result.get("status", "")), tool_calls=1 if args else 0))
+
+    @classmethod
+    def install_ingestion(cls, container: Any, reader: Any = None, vision: Any = None) -> "StandIns.Extractor":
+        """Puts the stand-ins in the ingestion graph; returns the extractor, which records what it was asked to read."""
+        extractor = cls.Extractor()
+        graph = container.ingestion
+        graph._parser = reader or cls.Reader(set())
+        graph._agent_llm = cls.Resolver(extractor)
+        graph._vision_llm = cls.Resolver(vision or cls.Vision())
+        return extractor
+
+    @classmethod
+    def install_chat(cls, container: Any, script: dict[str, dict[str, Any]]) -> None:
+        container.chat_turns._graph = cls.Assistant(container, script)
+        container.chat_turns._voice._transcriber = cls.Resolver(cls.Transcriber())

@@ -102,6 +102,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-05 | DL-96 | A non-financial input (FR-CAP-4): its stored file is deleted (unless the same bytes belong to another document, DL-66); the document row stays, with no file, through an audited system command, so the chat still shows what was sent. | Epic 8, FR-CAP-4, DL-58 |
 | 2026-12-05 | DL-97 | Voice notes: the transcript follows the text path in full (including text resend detection, DL-64); "local" transcription is an OpenAI-compatible `/v1/audio/transcriptions` server at the configured endpoint; no duration limit beyond the 20 MB file size; usage records the tokens the provider reports (0 when none). Audio accepted: WebM, Ogg, MP4/M4A, MP3, WAV. The `openai` SDK is declared as a direct dependency for transcription. | Epic 8, FR-CAP-2, AD-6, DL-57 |
 | 2026-12-05 | DL-98 | Kept as built in Epic 7: a product line that is both unread and unclassified is disclosed once, as unclassified; every chat message moves `data_version` on, because a text message is recorded as a document. | Epic 7, FR-ANA-5, DL-41 |
+| 2026-12-05 | DL-99 | Tests approved for Epic 8: partial-failure split; a resend registers only the missing pages; a voice note equals the typed text (transcript evidence, masked); a non-financial file is deleted unless shared; an unclear type never registers; unprocessed actions are owner-only. They use stand-ins for the PDF reader and AI providers (no network, no models). | Epic 8, AGENTS.md Tests |
 
 ## Proposed values awaiting the owner's confirmation
 
