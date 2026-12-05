@@ -7,6 +7,7 @@ from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.command_serializer import CommandSerializer
 from app.application.operations.commands.review import (
     DecideReviewCommand,
+    DecisionChoice,
     DismissReviewCommand,
     RecordReviewReminderCommand,
     ResolveBatchCommand,
@@ -90,9 +91,10 @@ class ResolveReviewHandler:
         if option is None:
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
                 "invalid_input", "This card has no such option.", {"option_id": option_id}))
-        return await self._apply(item, option.get("operation", "none"), hc)
+        return await self.apply(item, option.get("operation", "none"), hc)
 
-    async def _apply(self, item: ReviewItem, operation: Any, hc: HandlerContext) -> Result[None, ErrorDetail]:
+    async def apply(self, item: ReviewItem, operation: Any, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        """Runs an option's operation (`none`, `apply_proposed` or a command as JSON) in the caller's unit of work."""
         if operation == "none":
             return _OK
         if operation == "apply_proposed":
@@ -118,24 +120,49 @@ class DecideReviewHandler:
     """`decide_review` (DL-101): the agent's choice on an open card it may settle in Automatic Mode. The option runs
     as the agent, so the records it writes are marked `decided_by=agent`; the card closes with that resolution."""
 
-    DECIDABLE = (ReviewKind.UNCERTAIN_MATCH, ReviewKind.AMBIGUOUS_REFERENCE)
+    DECIDABLE = (ReviewKind.UNCERTAIN_MATCH, ReviewKind.AMBIGUOUS_REFERENCE, ReviewKind.CLASSIFICATION)
+    _HINTED = ("hint", "merchant_hint")
 
     def __init__(self, resolve: ResolveReviewHandler) -> None:
         self._resolve = resolve
 
     async def handle(self, command: DecideReviewCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
-        loaded = await _Cards.open_item(hc, command.review_item_id)
+        for choice in command.choices:
+            decided = await self._decide(choice, hc)
+            if not decided.is_success:
+                return decided
+        return _OK
+
+    async def _decide(self, choice: DecisionChoice, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        loaded = await _Cards.open_item(hc, choice.review_item_id)
         if not loaded.is_success:
             return loaded
         item = loaded.value
         if item.kind not in self.DECIDABLE:   # DL-107: unclear types and proposals stay with the owner
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
                 "not_decidable", "The agent cannot settle this card.", {"kind": item.kind.value}))
-        applied = await self._resolve.apply_option(item, command.option_id, hc)
+        if item.kind is ReviewKind.CLASSIFICATION:
+            applied = await self._classify(item, choice.option_id, hc)
+        else:
+            applied = await self._resolve.apply_option(item, choice.option_id, hc)
         if not applied.is_success:
             return applied
-        resolution = {"option_id": command.option_id, "decision": "chosen", "decided_by": "agent"}
+        resolution = {"option_id": choice.option_id, "decision": "chosen", "decided_by": "agent"}
         return await _Cards.close(hc, item, ReviewStatus.RESOLVED, resolution)
+
+    async def _classify(self, item: ReviewItem, option_id: str, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        """FR-CLS-7: the pre-selected suggestion, as the agent's: `hint` when it came from a hint (exact product text,
+        or the shop for a movement without products), `agent_judgment` otherwise. Never a user confirmation, so no
+        hint learns from it (FR-CLS-4)."""
+        subject = item.subject_json
+        category_id = subject.get("suggested_category_id")
+        if option_id != "suggested" or not category_id:
+            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
+                "invalid_input", "The agent only applies the suggested category.", {"option_id": option_id}))
+        source = "hint" if subject.get("suggestion") in self._HINTED else "agent_judgment"
+        return await self._resolve.apply(item, {"command": "classify", "classifications": [{
+            "record_type": subject.get("record_type"), "record_id": subject.get("record_id"),
+            "category_id": category_id, "tag_ids": None, "source": source}]}, hc)
 
 
 class DismissReviewHandler:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 from typing import Any
 
 from app.application.automatic.agent_decider import AgentDecider, DecisionQuestion
@@ -9,7 +10,7 @@ from app.application.operations.audited_writer import AuditedWriter
 from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.command_serializer import CommandSerializer
 from app.application.operations.commands.movements import AttachEvidenceCommand, NewMovement, RegisterMovementsCommand
-from app.application.operations.commands.review import DecideReviewCommand
+from app.application.operations.commands.review import DecideReviewCommand, DecisionChoice
 from app.application.operations.context import Context, OperationResult, OperationStatus
 from app.application.operations.handler_context import HandlerContext
 from app.application.operations.mode_authorizer import Decision, ModeAuthorizer
@@ -17,7 +18,8 @@ from app.application.review.review_item_factory import ReviewItemFactory
 from app.application.review.card_invalidator import CardInvalidator
 from app.application.review.review_queries import ReviewQueries
 from app.domain.models.audit import OperationGroup
-from app.domain.models.enums import Actor, AuditAction, Mode, MovementType, ReviewStatus, TriggerType, ValueStatus
+from app.domain.models.enums import (Actor, AuditAction, Mode, MovementType, ReviewKind, ReviewStatus, TriggerType,
+                                     ValueStatus)
 from app.domain.models.events import DomainEvent, EventType
 from app.domain.models.filter import Filter
 from app.domain.rules.card_number_masker import CardNumberMasker
@@ -28,6 +30,8 @@ from app.shared.clock import Clock
 from app.shared.dataclass_codec import DataclassCodec
 from app.shared.id_generator import IdGenerator
 from app.shared.result import ErrorDetail, Result
+
+_logger = logging.getLogger(__name__)
 
 
 class OperationsService:
@@ -98,18 +102,29 @@ class OperationsService:
             if not done.is_success:
                 return done
         asked: list[str] = []
-        decisions: list[dict[str, str]] = []
+        decisions: list[dict[str, Any]] = []
+        automatic = mode is Mode.AUTOMATIC and ctx.actor is Actor.AGENT
         if plan.uncertain or ask_which or unclear:
             opened = await self._ask(plan, ask_which, ctx, mode, unclear)
             if not opened.is_success:
                 return opened
             asked = opened.value
-            if mode is Mode.AUTOMATIC and ctx.actor is Actor.AGENT:
+            if automatic:
                 # FR-DUP-4, FR-MOV-3, DL-101: Automatic settles the "which one?" cards itself (never unclear types)
                 decidable = asked[:len(plan.uncertain) + len(ask_which)]
                 decisions = await self._settle(decidable, ctx)
-                settled = {d["review_item_id"] for d in decisions}
+                settled = {i for d in decisions for i in d["review_item_ids"]}
                 asked = [i for i in asked if i not in settled]
+        if automatic:
+            # FR-CLS-7: the classification cards this write opened, directly or through a decision, are settled too
+            opened_here = [*(done.value.review_item_ids if done is not None else ()),
+                           *(i for d in decisions for i in d.pop("opened", []))]
+            classified = await self._classify_suggested(opened_here, ctx)
+            decisions += classified
+            settled = {i for d in classified for i in d["review_item_ids"]}
+            asked += [i for i in opened_here if i not in settled and i not in asked]
+            if done is not None:
+                done = Result.ok(dataclasses.replace(done.value, review_item_ids=()))
         report: dict[str, Any] = {"matching": plan.report()}
         if decisions:
             report["decisions"] = decisions
@@ -122,7 +137,7 @@ class OperationsService:
         return Result.ok(dataclasses.replace(done.value, review_item_ids=done.value.review_item_ids + tuple(asked),
                                              details={**done.value.details, **report}))
 
-    async def _settle(self, review_item_ids: list[str], ctx: Context) -> list[dict[str, str]]:
+    async def _settle(self, review_item_ids: list[str], ctx: Context) -> list[dict[str, Any]]:
         """DL-101, DL-103: the agent chooses among the options of each card, seen as the owner would see it. Each
         choice runs in its own group (one tap to undo it). A card without a usable choice stays open, as in Pilot."""
         if not review_item_ids:
@@ -135,15 +150,41 @@ class OperationsService:
         chosen = await self._decider.decide(questions)
         if not chosen.is_success:
             return []
-        decisions: list[dict[str, str]] = []
+        decisions: list[dict[str, Any]] = []
         for review_item_id in review_item_ids:
             option_id = chosen.value.get(review_item_id)
             if option_id is None:
                 continue
-            done = await self._execute(DecideReviewCommand(review_item_id=review_item_id, option_id=option_id), ctx)
+            done = await self._execute(DecideReviewCommand(
+                choices=[DecisionChoice(review_item_id=review_item_id, option_id=option_id)]), ctx)
             if done.is_success and done.value.group_id:
-                decisions.append({"review_item_id": review_item_id, "option_id": option_id,
+                decisions.append({"kind": "match", "review_item_ids": [review_item_id], "option_id": option_id,
+                                  "group_id": done.value.group_id, "opened": list(done.value.review_item_ids)})
+        return decisions
+
+    async def _classify_suggested(self, review_item_ids: list[str], ctx: Context) -> list[dict[str, Any]]:
+        """FR-CLS-7, DL-101, DL-103: in Automatic every open classification card with a suggestion (a hint, or the
+        agent's own choice) is applied as the agent's, one group per movement; cards without one stay open."""
+        if not review_item_ids:
+            return []
+        async with self._units.read() as uow:
+            found = await uow.review_items.find(Filter.where(kind=ReviewKind.CLASSIFICATION, status=ReviewStatus.OPEN))
+        if not found.is_success:
+            return []
+        wanted = set(review_item_ids)
+        by_movement: dict[str, list[str]] = {}
+        for item in found.value:
+            if item.id in wanted and item.subject_json.get("suggested_category_id"):
+                by_movement.setdefault(str(item.subject_json.get("movement_id")), []).append(item.id)
+        decisions: list[dict[str, Any]] = []
+        for movement_id, ids in by_movement.items():
+            done = await self._execute(DecideReviewCommand(
+                choices=[DecisionChoice(review_item_id=i, option_id="suggested") for i in ids]), ctx)
+            if done.is_success and done.value.group_id:
+                decisions.append({"kind": "classification", "review_item_ids": ids, "movement_id": movement_id,
                                   "group_id": done.value.group_id})
+            elif not done.is_success:
+                _logger.warning("classification_not_applied", extra={"fields": {"code": done.error_details.code}})
         return decisions
 
     async def _ask(self, plan: RoutedRegistration, which: list[NewMovement], ctx: Context,
