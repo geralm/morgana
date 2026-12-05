@@ -79,7 +79,40 @@ export interface ChatMessage {
 }
 
 /** A chart of an engine result (values copied, money in minor units) or an Excel download (DL-83). */
-export type MessageAttachment = ChartAttachment | ExportAttachment | UnprocessedNotice;
+export type MessageAttachment = ChartAttachment | ExportAttachment | UnprocessedNotice | CompletionReport;
+/** FR-MOD-5, DL-104: what the assistant did on its own in Automatic Mode, read from the stored records. */
+export interface CompletionReport {
+  type: "report";
+  currency: string | null;
+  registered: { id: string; type: string; date: string | null; amount_minor: number | null; merchant: string | null;
+                note: string | null }[];
+  attached: number;
+  linked: number;
+  classified: { by_hint: number; by_agent: number };
+  pending_values: number;
+  foreign_pending: number;
+  deleted: { group_id: string; records: number; total_amount_minor: number; pending_amounts: number;
+             user_reviewed: number; links_removed: number }[];
+  changed: number;
+  cards_open: number;
+  decisions: AgentDecision[];
+}
+/** One decision the assistant took on its own: one operation group, the unit of Review and Undo (DL-101, DL-106). */
+export interface AgentDecision {
+  group_id: string;
+  kind: string;
+  decided_at?: string | null;
+  cards: { review_item_id: string; version?: number; title: string; body: string | null; chosen: string | null;
+           options?: { id: string; label: string }[] }[];
+}
+/** What an undo would change (FR-EDT-6, DL-20). */
+export interface UndoSummary {
+  records_affected: number;
+  total_amount_minor: number;
+  pending_amounts: number;
+  user_reviewed: number;
+  links_removed: number;
+}
 /** FR-ERR-3: what was not processed, shown under the reply whatever the assistant wrote. */
 export interface UnprocessedNotice {
   type: "unprocessed";
@@ -197,10 +230,13 @@ export interface ReviewCard {
   allows_text_reply: boolean;
   batchable: boolean;
   decided_by: "agent" | null;
+  /** DL-101: a card the assistant settled in Automatic; the owner may pick another option. */
+  revisable?: boolean;
   warning: string | null;
   created_at: string;
   message_id: string | null;
-  resolution: { option_id?: string; decision: string; label?: string } | null;
+  resolution: { option_id?: string; decision: string; label?: string; decided_by?: "agent" | "user";
+                group_id?: string } | null;
   /** Classification cards only (FR-REV-6, DL-76): what the batch view groups and changes. */
   classification?: {
     record_type: "item" | "movement";

@@ -91,7 +91,8 @@ export function ClassificationBatch({ cards, source, onChanged, isOutdated }: {
                   </select>
                 ) : (
                   <span className="card-state">
-                    {card.status === "resolved" ? `✓ ${card.resolution?.label ?? ""}`
+                    {card.status === "resolved" ? `✓ ${card.resolution?.label ?? ""}${card.resolution?.decided_by === "agent"
+                      ? ` · ${i18n.t("card.decidedByAgent")}` : ""}`
                       : card.status === "dismissed" ? i18n.t("card.dismissed") : i18n.t("card.updatedBelow")}
                   </span>
                 )}

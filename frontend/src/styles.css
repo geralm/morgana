@@ -187,3 +187,10 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .unprocessed-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
 .unprocessed-list h3 { overflow-wrap: anywhere; margin: 0 0 0.25rem; }
 .row.wrap { flex-wrap: wrap; gap: 0.5rem; }
+
+.completion-report { border: 1px solid var(--border, #ccc); border-radius: 12px; padding: 0.75rem; margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.completion-report ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+.completion-report p { margin: 0; }
+.report-heading { font-weight: 600; margin-top: 0.25rem; }
+.report-decision { border-top: 1px solid var(--border, #ddd); padding-top: 0.4rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.report-review, .report-undo { display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-start; }
