@@ -10,6 +10,7 @@ from app.application.operations.commands.catalog import (
     InitializeInstanceCommand,
     SeedCatalogCommand,
 )
+from app.application.operations.commands.classification import DeleteHintCommand, UpdateHintCommand
 from app.application.operations.commands.intake import (
     RecordDocumentCommand,
     RecordDocumentResultCommand,
@@ -88,7 +89,9 @@ class ModeAuthorizer:
         return ReviewKind.PROPOSED_CHANGE
 
     def _creates_structure(self, command: Any) -> bool:
-        return self._contains(command, CreateAccountCommand) or self._contains(command, CreateCategoryCommand)
+        """Accounts and categories (FR-MOV-7, FR-CLS-2); hints, which the owner confirms on a card (FR-CLS-4)."""
+        return any(self._contains(command, t) for t in (CreateAccountCommand, CreateCategoryCommand,
+                                                        UpdateHintCommand, DeleteHintCommand))
 
     def _contains(self, command: Any, command_type: type) -> bool:
         if isinstance(command, BulkCommand):

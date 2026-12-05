@@ -140,6 +140,14 @@ from app.application.operations.commands.undo import RevertRecordCommand, UndoGr
 from app.application.operations.commands.undo_handlers import RevertRecordHandler, UndoGroupHandler
 from app.application.operations.instance_initializer import InstanceInitializer
 from app.application.catalog.catalog_seeder import CatalogSeeder
+from app.application.classification.hint_book import HintBook
+from app.application.classification.hint_recorder import HintRecorder
+from app.application.operations.commands.classification import ClassifyCommand, DeleteHintCommand, UpdateHintCommand
+from app.application.operations.commands.classification_handlers import (
+    ClassifyHandler,
+    DeleteHintHandler,
+    UpdateHintHandler,
+)
 from app.domain.rules.standard_catalog import StandardCatalog
 from app.application.operations.mode_authorizer import ModeAuthorizer
 from app.application.operations.undo_planner import UndoPlanner
@@ -222,7 +230,7 @@ class Container:
         for command_type, handler in (
             (RegisterMovementsCommand, RegisterMovementsHandler(LinkHandler())),
             (AttachEvidenceCommand, AttachEvidenceHandler(FieldMerger())),
-            (EditFieldsCommand, EditFieldsHandler()),
+            (EditFieldsCommand, EditFieldsHandler(self.text_normalizer, HintRecorder())),
             (SetTypeCommand, SetTypeHandler()),
             (SoftDeleteCommand, SoftDeleteHandler()),
             (RestoreCommand, RestoreHandler()),
@@ -235,6 +243,9 @@ class Container:
             (SeedCatalogCommand, SeedCatalogHandler(StandardCatalog())),
             (RenameCategoryCommand, RenameCategoryHandler(self.text_normalizer)),
             (SetCategoryActiveCommand, SetCategoryActiveHandler()),
+            (ClassifyCommand, ClassifyHandler(self.text_normalizer, HintRecorder())),
+            (UpdateHintCommand, UpdateHintHandler(self.text_normalizer, HintRecorder())),
+            (DeleteHintCommand, DeleteHintHandler()),
             (UndoGroupCommand, UndoGroupHandler(UndoPlanner(self.codec))),
             (RevertRecordCommand, RevertRecordHandler(UndoPlanner(self.codec))),
             (RecordDocumentCommand, RecordDocumentHandler(self.text_normalizer)),
@@ -256,6 +267,7 @@ class Container:
         )
         self.instance_initializer = InstanceInitializer(self.operations)
         self.catalog_seeder = CatalogSeeder(self.operations)
+        self.hint_book = HintBook(self.unit_of_work_factory)
 
         self.setup = SetupService(self.instance_store, self.unit_of_work_factory, self.instance_initializer,
                                   self.catalog_seeder,

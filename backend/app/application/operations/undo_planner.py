@@ -7,13 +7,15 @@ from typing import Any
 from app.application.operations.audited_writer import REPOSITORIES
 from app.domain.models.audit import AuditEntry
 from app.domain.models.document import Evidence
+from app.domain.models.movement import ItemTag, MovementTag
 from app.domain.models.enums import AuditAction, Lifecycle, ReviewStatus
 from app.domain.models.filter import Filter
 from app.ports.persistence import IUnitOfWork
 from app.shared.dataclass_codec import DataclassCodec
 from app.shared.result import ErrorDetail, ErrorType, Result
 
-_REMOVABLE: dict[str, type] = {"evidence": Evidence}   # DL-71: no lifecycle; undo removes it, the audit keeps it
+# DL-71: no lifecycle; undo removes the row, the audit keeps it. Tags too, since `classify` replaces tag sets.
+_REMOVABLE: dict[str, type] = {"evidence": Evidence, "item_tag": ItemTag, "movement_tag": MovementTag}
 _BOOKKEEPING = frozenset({"version", "updated_at", "card_version"})   # card_version only rises (DL-52, OPS-4)
 
 

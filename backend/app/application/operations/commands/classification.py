@@ -1,0 +1,47 @@
+"""Classification and hint commands (operations.md §3, §5)."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import ClassVar, Literal
+
+from app.domain.models.enums import ValueSource
+
+
+@dataclass(frozen=True, kw_only=True)
+class Classification:
+    """The category and/or tags of one product line, or of a movement without products (FR-CLS-3).
+    `None` leaves that part unchanged; `tag_ids=[]` removes every tag."""
+
+    record_type: Literal["item", "movement"]
+    record_id: str
+    category_id: str | None = None
+    tag_ids: list[str] | None = None
+    source: ValueSource = ValueSource.USER_CONFIRMED   # agent: hint, agent_judgment, or user_stated (relayed)
+
+
+@dataclass(frozen=True, kw_only=True)
+class ClassifyCommand:
+    """Sets categories and tags from the active catalog only (INV-7). When the owner gives or confirms one,
+    the hint is upserted in the same operation (FR-CLS-4, FR-CLS-8)."""
+
+    name: ClassVar[str] = "classify"
+    classifications: list[Classification]
+
+
+@dataclass(frozen=True, kw_only=True)
+class UpdateHintCommand:
+    """Changes a hint's category (`hint_id`), or upserts a merchant hint ("Amazon is mostly home stuff",
+    `merchant`). Never touches a record (FR-CLS-6, INV-6). From the agent, always a proposal (FR-CLS-4)."""
+
+    name: ClassVar[str] = "update_hint"
+    category_id: str
+    hint_id: str | None = None
+    merchant: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeleteHintCommand:
+    """Deletes a hint (soft, undoable). Records classified with it keep their category (FR-CLS-6, INV-6)."""
+
+    name: ClassVar[str] = "delete_hint"
+    hint_id: str
