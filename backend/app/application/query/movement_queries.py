@@ -25,6 +25,7 @@ class MovementRow:
     counter_account: str | None
     note: str | None
     lifecycle: str
+    category_id: str | None = None   # a movement without products (FR-CLS-3)
 
 
 @dataclass(frozen=True)
@@ -95,7 +96,8 @@ class MovementQueries:
         return Result.ok(MovementDetail(
             movement=self._row(m, names),
             items=[{"id": i.id, "position": i.position, "text": i.original_text, "line_total_minor": i.line_total_minor,
-                    "line_total_status": i.line_total_status.value if i.line_total_status else None} for i in items.value],
+                    "line_total_status": i.line_total_status.value if i.line_total_status else None,
+                    "category_id": i.category_id} for i in items.value],
             links=[{"id": l.id, "kind": l.kind.value, "from": l.from_movement_id, "to": l.to_movement_id}
                    for l in links_from.value + links_to.value],
             evidence=[{"document_id": e.document_id, "kind": e.kind.value, "field": e.field,
@@ -107,4 +109,4 @@ class MovementQueries:
         return MovementRow(id=m.id, type=m.type.value, date=m.date, date_status=m.date_status.value,
                            amount_minor=m.amount_minor, amount_status=m.amount_status.value, merchant=m.merchant,
                            account=names.get(m.account_id), counter_account=names.get(m.counter_account_id),
-                           note=m.note, lifecycle=m.lifecycle.value)
+                           note=m.note, lifecycle=m.lifecycle.value, category_id=m.category_id)

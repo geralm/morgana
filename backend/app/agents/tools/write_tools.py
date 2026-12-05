@@ -18,10 +18,11 @@ from app.application.operations.commands.movements import (
     SoftDeleteCommand,
     UnlinkCommand,
 )
+from app.application.operations.commands.classification import Classification, ClassifyCommand
 from app.application.operations.commands.undo import UndoGroupCommand
 from app.application.operations.operations_service import OperationsService
 from app.domain.rules.number_text import NumberText
-from app.domain.models.enums import AccountSource, EvidenceKind, LinkKind, MovementType, ValueStatus
+from app.domain.models.enums import AccountSource, EvidenceKind, LinkKind, MovementType, ValueSource, ValueStatus
 from app.shared.money_parser import MoneyParser
 from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.text_normalizer import TextNormalizer
@@ -42,6 +43,25 @@ class MovementArg(BaseModel):
     links_to: list[str] = Field(default_factory=list, max_length=10, description=(
         "Refunds and reimbursements only: ids of the expense(s) it is for, from find_candidates. One id links "
         "it; several ids make a card asking the owner which one."))
+    category_id: str | None = Field(default=None, description=(
+        "Expenses: the category you suggest, an active id from list_catalog. Only a suggestion: the owner "
+        "confirms it on a card. Null if unsure."))
+
+
+class ClassificationArg(BaseModel):
+    record_type: Literal["item", "movement"] = Field(description="item: a product line; movement: a movement "
+                                                                 "without products")
+    record_id: str
+    category_id: str | None = Field(default=None, description="An active category id from list_catalog; null "
+                                                              "leaves the category unchanged.")
+    tag_ids: list[str] | None = Field(default=None, max_length=10, description="Active tag ids; [] removes "
+                                                                               "every tag; null leaves tags.")
+    owner_said: bool = Field(default=False, description="True only when the owner stated this category or "
+                                                        "these tags in this message.")
+
+
+class ClassifyArgs(BaseModel):
+    classifications: list[ClassificationArg] = Field(min_length=1, max_length=50)
 
 
 class RegisterArgs(BaseModel):
@@ -145,6 +165,15 @@ class WriteTools:
             return self._results.operation(await self._operations.execute(
                 EditFieldsCommand(record_type="item", record_id=item_id, changes=changes), turn.operation_context()))
 
+        async def classify(classifications: list[ClassificationArg]) -> str:
+            # FR-CLS-7: the owner's words are user_stated (and teach a hint); otherwise the assistant's judgment.
+            entries = [Classification(record_type=c.record_type, record_id=c.record_id, category_id=c.category_id,
+                                      tag_ids=None if c.tag_ids is None else list(c.tag_ids),
+                                      source=ValueSource.USER_STATED if c.owner_said else ValueSource.AGENT_JUDGMENT)
+                       for c in classifications]
+            return self._results.operation(await self._operations.execute(
+                ClassifyCommand(classifications=entries), turn.operation_context()))
+
         async def soft_delete(movement_ids: list[str]) -> str:
             return self._results.operation(await self._operations.execute(
                 SoftDeleteCommand(movement_ids=movement_ids), turn.operation_context()))
@@ -180,6 +209,10 @@ class WriteTools:
                 coroutine=edit_item, name="edit_item", args_schema=EditItemArgs,
                 description="Set a product line's price, unit price or quantity the owner states (e.g. a value "
                             "a receipt left pending). Find the item id with get_record."),
+            StructuredTool.from_function(
+                coroutine=classify, name="classify", args_schema=ClassifyArgs,
+                description="Set the category or tags of product lines (items from get_record) or of a movement "
+                            "without products. Only ids from list_catalog."),
             StructuredTool.from_function(
                 coroutine=soft_delete, name="soft_delete", args_schema=IdsArgs,
                 description="Delete movements (they can be restored or undone)."),
@@ -225,6 +258,7 @@ class WriteTools:
             original_amount_text=arg.amount, account_id=account_id, account_source=account_source,
             counter_account_id=counter_id, merchant=arg.merchant,
             merchant_status=ValueStatus.CONFIRMED if arg.merchant else None, note=arg.note,
+            suggested_category_id=arg.category_id if arg.type is MovementType.EXPENSE else None,   # DL-75
             separate_override=bool(arg.separate_from), separate_from=list(arg.separate_from),   # FR-DUP-3, DL-65
             links_to=list(arg.links_to),                                                         # FR-MOV-2/3
             evidence=[NewEvidence(document_id=turn.document_id, kind=EvidenceKind.MESSAGE, field="*",

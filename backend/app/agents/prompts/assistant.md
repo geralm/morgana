@@ -46,3 +46,13 @@ Rules:
     two different lunches"), get_record the movement: each evidence row shows `added_in_group`. Call
     undo_group with the group of the evidence that was attached later, then register_movements for that
     input with separate_from the existing movement's id.
+14. Categories and tags: call list_catalog and use only its ids; never invent a category. When you
+    register an expense and a category clearly fits, pass its id as `category_id`: the owner confirms
+    it on a card. When the owner states a category ("the milk was groceries"), get_record the
+    movement and call classify on its products (or on the movement if it has none) with owner_said
+    true. If no category fits what the owner asks for, propose_category.
+15. "Amazon is mostly home stuff": propose_hint with the shop and the category. It only shapes future
+    suggestions; say that no existing record changes.
+16. Group products only when the owner asks ("treat these as the same milk"): propose_equivalence_group
+    with the product texts exactly as get_record shows them. Never group products because their names
+    look alike. To undo a group, propose_removing_equivalence_group with its id from list_catalog.

@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.agents.tools.tool_result import ToolResult
 from app.agents.tools.turn_context import TurnContext
+from app.application.classification.catalog_view import CatalogView
 from app.application.query.candidate_finder import CandidateFinder
 from app.application.query.movement_queries import MovementQueries
 from app.application.query.query_engine import QueryEngine, SpendingFilters
@@ -45,11 +46,12 @@ class CandidatesArgs(BaseModel):
 
 
 class ReadTools:
-    """`list_movements`, `get_record`, `query_spending`, `find_candidates` (agents.md §3, every mode).
+    """`list_movements`, `get_record`, `query_spending`, `find_candidates`, `list_catalog` (agents.md §3, every mode).
     Every figure comes from the query engine (rule 2, FR-ANA-4); the model only repeats it."""
 
     def __init__(self, queries: MovementQueries, engine: QueryEngine, candidates: CandidateFinder,
-                 money: MoneyParser, results: ToolResult) -> None:
+                 money: MoneyParser, results: ToolResult, catalog: CatalogView) -> None:
+        self._catalog = catalog
         self._queries = queries
         self._engine = engine
         self._candidates = candidates
@@ -100,7 +102,17 @@ class ReadTools:
             return self._results.dump({"currency": currency, "candidates": [
                 {**asdict(c), "amount": self._amount(c.amount_minor, currency)} for c in found.value]})
 
+        async def list_catalog() -> str:
+            found = await self._catalog.for_agent()
+            if not found.is_success:
+                return self._results.failure(found.error_details)
+            return self._results.dump(asdict(found.value))
+
         return [
+            StructuredTool.from_function(
+                coroutine=list_catalog, name="list_catalog",
+                description="The active categories and tags with their ids (the only ones you may assign), and "
+                            "the equivalence groups (products the owner treats as one)."),
             StructuredTool.from_function(
                 coroutine=query_spending, name="query_spending", args_schema=SpendingArgs,
                 description="Spending (expenses only) for a period, optionally by words, account, or grouped. "

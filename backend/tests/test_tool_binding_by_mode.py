@@ -9,9 +9,11 @@ from app.agents.tools.turn_context import TurnContext
 from app.application.conversation.message_service import TurnFacts
 from app.domain.models.enums import Mode
 
-READ = {"list_movements", "get_record", "list_review_items", "query_spending", "find_candidates"}
-WRITE = {"register_movements", "edit_fields", "edit_item", "soft_delete", "restore", "undo_group", "link", "unlink"}
-PROPOSE = {"propose_account", "propose_resolution"}   # agents.md §3: resolve via language is Pilot/Automatic only
+READ = {"list_movements", "get_record", "list_review_items", "query_spending", "find_candidates", "list_catalog"}
+WRITE = {"register_movements", "edit_fields", "edit_item", "classify", "soft_delete", "restore", "undo_group", "link",
+         "unlink"}
+PROPOSE = {"propose_account", "propose_category", "propose_hint", "propose_equivalence_group",
+           "propose_removing_equivalence_group", "propose_resolution"}   # agents.md §3: resolve via language is Pilot/Automatic only
 PLAN = {"submit_plan"}
 
 

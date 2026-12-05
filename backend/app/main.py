@@ -144,6 +144,7 @@ from app.application.operations.instance_initializer import InstanceInitializer
 from app.application.catalog.catalog_seeder import CatalogSeeder
 from app.application.classification.classification_follow_ups import ClassificationFollowUps
 from app.application.classification.category_suggester import CategorySuggester
+from app.application.classification.catalog_view import CatalogView
 from app.application.classification.hint_book import HintBook
 from app.application.classification.similar_items import SimilarItems
 from app.adapters.llm.langchain_embedder import LangChainEmbedder
@@ -335,7 +336,8 @@ class Container:
         self.tool_binder = ToolBinder(
             ReadTools(MovementQueries(self.unit_of_work_factory),
                       QueryEngine(self.unit_of_work_factory, self.text_normalizer),
-                      CandidateFinder(self.unit_of_work_factory, self.text_normalizer), self.money, tool_results),
+                      CandidateFinder(self.unit_of_work_factory, self.text_normalizer), self.money, tool_results,
+                      CatalogView(self.unit_of_work_factory)),
             WriteTools(self.operations, self.money, self.text_normalizer, tool_results),
             ProposeTools(self.operations, tool_results),
             PlanTools(self.operations, tool_results),
