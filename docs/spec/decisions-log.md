@@ -111,6 +111,8 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-05 | DL-105 | Bulk delete by the agent is `delete_matching(date_from, date_to, type?)` (agents.md `bulk`): one soft delete by filter, one group of any size. | Epic 9, FR-EDT-6, AC-6 |
 | 2026-12-05 | DL-106 | The "decided by agent" listing is in the tools (`list_agent_decisions`, a `decided_by` filter on `list_movements`) and `GET /api/agent-decisions` now; the movements screen filter comes with the dashboard (Epic 11). `POST /api/undo/groups/{id}` (api.md) is added now for the report's Undo; when later changes would be overwritten it answers with the preview and the owner confirms (operations.md §6). | Epic 9, FR-MOD-6, Epic 11 |
 | 2026-12-05 | DL-107 | Unchanged in Automatic, still cards in every mode: an unclear type (FR-EXT-5, DL-94); account, category and equivalence proposals; resolutions in words (DL-51). | Epic 9, FR-MOV-7, FR-CLS-2 |
+| 2026-12-05 | DL-108 | Undoing a group warns before retiring a record the group created if that record was changed after the group (its version moved on): the undo answers `undo_conflicts` like an overwritten edit, the owner previews and confirms ("Undo anyway"); an agent's undo becomes a proposal (DL-11). Review items are not counted: undo never reopens them (DL-73). | operations.md §6, DL-11, Epic 9 |
+| 2026-12-05 | DL-109 | Tests approved for Epic 9: the decider returns only candidate ids; pending values never filled in Automatic; agent decision Review and Undo; completion report from the records; bulk delete report and undo; switching to Pilot keeps decisions. | Epic 9 |
 
 ## Proposed values awaiting the owner's confirmation
 

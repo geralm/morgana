@@ -83,7 +83,12 @@ class UndoPlanner:
                 if restore is None:
                     plan.skipped.append(f"{record_type}:{record_id}")
                 else:
-                    plan.restores.append(restore)
+                    # DL-108: a record changed after the group created it loses that change; the owner confirms first.
+                    # Cards are left out: their versions move with the records they are about (DL-52), and undo
+                    # never reopens them anyway (DL-73).
+                    later = record_type != "review_item" and getattr(current.value, "version", None) not in (
+                        None, (last_after or {}).get("version"))
+                    plan.restores.append(dataclasses.replace(restore, conflict=later))
                 continue
             changed = {k for k in first_before if k not in _BOOKKEEPING and first_before.get(k) != (last_after or {}).get(k)}
             if not changed:   # only bookkeeping changed (e.g. a card made outdated): nothing to undo
