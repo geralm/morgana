@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 
 import dataclasses
+from typing import Any
 
 from app.application.operations.commands.intake import (
     RecordDocumentCommand,
@@ -15,9 +16,12 @@ from app.application.operations.commands.intake import (
     ResolveUnprocessedCommand,
     SubmitPlanCommand,
 )
+from app.application.operations.commands.command_serializer import CommandSerializer
 from app.application.operations.handler_context import HandlerContext
+from app.application.operations.stored_command_masker import StoredCommandMasker
+from app.application.plans.plan_targets import PlanTargets
 from app.domain.models.document import Document, UnprocessedItem
-from app.domain.models.enums import ProcessingStatus, UnprocessedStatus
+from app.domain.models.enums import PlanStatus, ProcessingStatus, UnprocessedStatus
 from app.domain.models.filter import Filter
 from app.domain.models.plan import Plan
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -122,21 +126,57 @@ class DiscardDocumentFileHandler:
 
 
 class SubmitPlanHandler:
-    """Stores a Planning Mode plan with the data version it was made against (FR-MOD-3)."""
+    """Stores a Planning Mode plan, or revises a draft one (DL-113), with the data version it was made against and,
+    per step, the versions of the records it would change, so the plan can be re-checked before it runs (FR-MOD-3).
+    Steps are exact operation commands; their free text is masked (INV-10)."""
 
     MAX_STEPS = 50
 
+    def __init__(self, serializer: CommandSerializer, masker: StoredCommandMasker, targets: PlanTargets) -> None:
+        self._serializer = serializer
+        self._masker = masker
+        self._targets = targets
+
     async def handle(self, command: SubmitPlanCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         if not command.summary.strip() or not command.steps or len(command.steps) > self.MAX_STEPS:
-            return Result.fail(ErrorType.VALIDATION_ERROR,
-                               ErrorDetail("invalid_input", "A plan needs a summary and 1 to 50 steps."))
+            return self._invalid("A plan needs a summary and 1 to 50 steps.")
+        steps: list[dict[str, Any]] = []
+        for n, step in enumerate(command.steps, start=1):
+            parsed = self._serializer.from_json(step.get("command") or {})
+            if not parsed.is_success:
+                return self._invalid(f"Step {n} is not an operation the app knows.")
+            depends = [str(d) for d in step.get("depends_on") or []]
+            earlier = {s["step_id"] for s in steps}
+            if any(d not in earlier for d in depends):
+                return self._invalid(f"Step {n} can only depend on earlier steps.")
+            stored = self._masker.mask(self._serializer.to_json(parsed.value))
+            targets = await self._targets.versions(hc.uow, stored)
+            if not targets.is_success:
+                return targets
+            steps.append({"step_id": f"s{n}", "depends_on": depends, "description": hc.mask(str(step.get("description")
+                          or stored["command"])), "command": stored, "targets": targets.value})
         meta = await hc.uow.meta.get()
         if not meta.is_success:
             return meta
+        summary = hc.mask(command.summary) or ""
+        if command.plan_id:
+            found = await hc.require("plans", command.plan_id)
+            if not found.is_success:
+                return found
+            if found.value.status is not PlanStatus.DRAFT:
+                return Result.fail(ErrorType.CONFLICT, ErrorDetail("plan_closed", "That plan already ran."))
+            revised = dataclasses.replace(found.value, steps_json=steps, summary=summary,
+                                          data_version=meta.value.data_version)
+            updated = await hc.writer.update("plans", found.value, revised)
+            hc.report["plan_id"] = found.value.id
+            return updated if not updated.is_success else Result.ok(None)
         now = hc.clock.now()
-        steps = [{"step_id": f"s{i}", "depends_on": [], **step} for i, step in enumerate(command.steps, start=1)]
-        plan = Plan(id=hc.ids.new_id(), message_id=command.message_id, steps_json=steps,
-                    summary=hc.mask(command.summary) or "", data_version=meta.value.data_version,
-                    created_at=now, updated_at=now)
+        plan = Plan(id=hc.ids.new_id(), message_id=command.message_id, steps_json=steps, summary=summary,
+                    data_version=meta.value.data_version, created_at=now, updated_at=now)
         added = await hc.writer.add("plans", plan)
+        hc.report["plan_id"] = plan.id
         return added if not added.is_success else Result.ok(None)
+
+    @staticmethod
+    def _invalid(message: str) -> Result[None, ErrorDetail]:
+        return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("invalid_input", message))

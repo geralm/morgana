@@ -92,9 +92,11 @@ class DiscardDocumentFileCommand:
 
 @dataclass(frozen=True, kw_only=True)
 class SubmitPlanCommand:
-    """A plan from Planning Mode, stored only; plan cards and execution arrive in Epic 10."""
+    """A plan from Planning Mode (FR-MOD-2). Each step: `command` (an exact operation command as JSON),
+    `description` (one readable line) and `depends_on` (earlier step ids). With `plan_id`, revises that draft."""
 
     name: ClassVar[str] = "submit_plan"
     message_id: str | None = None
     summary: str
     steps: list[dict[str, Any]] = field(default_factory=list)
+    plan_id: str | None = None

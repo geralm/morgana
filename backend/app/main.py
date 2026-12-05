@@ -43,6 +43,7 @@ from app.agents.tools.read_tools import ReadTools
 from app.agents.tools.review_tools import ReviewTools
 from app.agents.tools.tool_result import ToolResult
 from app.agents.tools.write_tools import WriteTools
+from app.agents.tools.write_command_factory import WriteCommandFactory
 from app.api.controllers.documents_controller import DocumentsController
 from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.messages_controller import MessagesController
@@ -161,6 +162,9 @@ from app.application.catalog.catalog_seeder import CatalogSeeder
 from app.application.classification.classification_follow_ups import ClassificationFollowUps
 from app.application.automatic.agent_decider import AgentDecider
 from app.application.reports.completion_report import CompletionReport
+from app.application.review.review_subjects import ReviewSubjects
+from app.application.plans.plan_targets import PlanTargets
+from app.application.operations.stored_command_masker import StoredCommandMasker
 from app.application.classification.category_suggester import CategorySuggester
 from app.application.classification.catalog_view import CatalogView
 from app.application.query.excel_exporter import ExcelExporter
@@ -297,7 +301,8 @@ class Container:
             (UndoGroupCommand, UndoGroupHandler(UndoPlanner(self.codec))),
             (RevertRecordCommand, RevertRecordHandler(UndoPlanner(self.codec))),
             (RecordDocumentCommand, RecordDocumentHandler(self.text_normalizer)),
-            (SubmitPlanCommand, SubmitPlanHandler()),
+            (SubmitPlanCommand, SubmitPlanHandler(self.command_serializer, StoredCommandMasker(CardNumberMasker()),
+                                                  PlanTargets(ReviewSubjects()))),
             (RecordFileCommand, RecordFileHandler()),
             (RecordDocumentResultCommand, RecordDocumentResultHandler()),
             (RecordUnprocessedCommand, RecordUnprocessedHandler()),
@@ -373,13 +378,14 @@ class Container:
                                                       self.result_http_mapper)
         tool_results = ToolResult()
         self.movement_queries = MovementQueries(self.unit_of_work_factory)
+        self.write_commands = WriteCommandFactory(self.money, self.text_normalizer, self.movement_queries)
         self.tool_binder = ToolBinder(
             ReadTools(self.movement_queries,
                       CandidateFinder(self.unit_of_work_factory, self.text_normalizer), self.money, tool_results,
                       CatalogView(self.unit_of_work_factory)),
-            WriteTools(self.operations, self.money, self.text_normalizer, tool_results, self.movement_queries),
+            WriteTools(self.operations, self.write_commands, tool_results),
             ProposeTools(self.operations, tool_results),
-            PlanTools(self.operations, tool_results),
+            PlanTools(self.operations, self.write_commands, self.command_serializer, tool_results),
             ReviewTools(self.review_queries, self.operations, tool_results),
             AnalysisTools(self.query_engine, self.excel_exporter, ChartSeries(), self.money, tool_results))
         self.assistant = AssistantGraph(self.agent_llm, self.tool_binder, PromptBuilder())

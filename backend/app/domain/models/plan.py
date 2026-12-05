@@ -18,5 +18,6 @@ class Plan:
     data_version: int
     status: PlanStatus = PlanStatus.DRAFT
     outcome_json: dict[str, Any] | None = None
+    version: int = 1   # the plan card's version: a revision or a run raises it (DL-113, OPS-4)
     created_at: datetime
     updated_at: datetime

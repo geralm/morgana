@@ -23,6 +23,7 @@ from app.domain.models.enums import (Actor, AuditAction, Mode, MovementType, Rev
 from app.domain.models.events import DomainEvent, EventType
 from app.domain.models.filter import Filter
 from app.domain.rules.card_number_masker import CardNumberMasker
+from app.application.operations.stored_command_masker import StoredCommandMasker
 from app.domain.rules.movement_validator import MovementValidator
 from app.ports.events import IEventBus
 from app.ports.persistence import IUnitOfWork, IUnitOfWorkFactory
@@ -59,6 +60,7 @@ class OperationsService:
         self._events = events
         self._validator = validator
         self._masker = masker
+        self._command_masker = StoredCommandMasker(masker)
         self._codec = codec
         self._clock = clock
         self._ids = ids
@@ -204,12 +206,12 @@ class OperationsService:
                                                                                  *candidates])))
                 options = [{"id": "same" if len(candidates) == 1 else f"same_{n}", "label": "Same purchase",
                             "movement_id": candidate,
-                            "operation": self._mask_json(self._serializer.to_json(
+                            "operation": self._command_masker.mask(self._serializer.to_json(
                                 AttachEvidenceCommand(movement_id=candidate, incoming=question.movement)))}
                            for n, candidate in enumerate(candidates, start=1)]
-                options.append({"id": "separate", "label": "Separate purchase", "operation": self._mask_json(
+                options.append({"id": "separate", "label": "Separate purchase", "operation": self._command_masker.mask(
                     self._serializer.to_json(RegisterMovementsCommand(movements=[separate])))})
-                incoming = self._mask_json(self._serializer.to_json(
+                incoming = self._command_masker.mask(self._serializer.to_json(
                     RegisterMovementsCommand(movements=[question.movement])))["movements"][0]
                 item = self._review_items.uncertain_match(incoming, candidates, options,
                                                           meta.value.data_version + 1, ctx.trigger_id)
@@ -219,7 +221,7 @@ class OperationsService:
                 ids.append(item.id)
             for movement in which:
                 candidates = list(dict.fromkeys(movement.links_to))
-                register = lambda links: self._mask_json(self._serializer.to_json(  # noqa: E731
+                register = lambda links: self._command_masker.mask(self._serializer.to_json(  # noqa: E731
                     RegisterMovementsCommand(movements=[dataclasses.replace(movement, links_to=links)])))
                 options = [{"id": f"link_{n}", "label": "For this one", "movement_id": candidate,
                             "operation": register([candidate])} for n, candidate in enumerate(candidates, start=1)]
@@ -236,10 +238,10 @@ class OperationsService:
                     chosen = dataclasses.replace(movement, type=kind, type_status=ValueStatus.CONFIRMED,
                                                  suggested_category_id=movement.suggested_category_id
                                                  if kind is MovementType.EXPENSE else None)
-                    return self._mask_json(self._serializer.to_json(RegisterMovementsCommand(movements=[chosen])))
+                    return self._command_masker.mask(self._serializer.to_json(RegisterMovementsCommand(movements=[chosen])))
                 options = [{"id": "as_expense", "label": "Expense", "operation": as_type(MovementType.EXPENSE)},
                            {"id": "as_income", "label": "Income", "operation": as_type(MovementType.INCOME)}]
-                incoming = self._mask_json(self._serializer.to_json(
+                incoming = self._command_masker.mask(self._serializer.to_json(
                     RegisterMovementsCommand(movements=[movement])))["movements"][0]
                 item = self._review_items.unclear_type(incoming, options, meta.value.data_version + 1, ctx.trigger_id)
                 added = await writer.add("review_items", item)
@@ -345,7 +347,7 @@ class OperationsService:
             if not meta.is_success:
                 return meta
             item = self._review_items.proposal(self._authorizer.proposal_kind(command),
-                                               self._mask_json(self._serializer.to_json(command)), meta.value.data_version + 1,
+                                               self._command_masker.mask(self._serializer.to_json(command)), meta.value.data_version + 1,
                                                ctx.trigger_id, reason)
             writer = self._writer(uow, Context(Actor.SYSTEM, ctx.trigger_type, ctx.trigger_id), mode)
             added = await writer.add("review_items", item)   # DL-10: system record, audited
@@ -376,19 +378,6 @@ class OperationsService:
         return AuditedWriter(uow, self._codec, self._clock, self._ids, self._ids.new_id(), ctx.actor, mode,
                              ctx.trigger_type, ctx.trigger_id)
 
-    _ID_LISTS = ("links_to", "separate_from")   # movement ids without an `_ids` suffix (FR-MOV-2, DL-65)
-
-    def _mask_json(self, value: Any, key: str = "") -> Any:
-        """INV-10 for a stored command: every free-text value is masked. Ids are left alone (a UUID
-        with dashes could look like a card number to the masker)."""
-        if isinstance(value, dict):
-            return {k: self._mask_json(v, k) for k, v in value.items()}
-        if isinstance(value, list):
-            return [self._mask_json(v, key) for v in value]
-        if isinstance(value, str) and not (key == "id" or key.endswith(("_id", "_ids")) or key in self._ID_LISTS
-                                           or key == "command"):
-            return self._masker.mask(value)
-        return value
 
     async def _open_review_count(self, uow: IUnitOfWork) -> int | None:
         found = await uow.review_items.find(Filter.where(status=ReviewStatus.OPEN))
