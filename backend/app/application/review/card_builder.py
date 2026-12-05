@@ -124,7 +124,7 @@ class CardBuilder:
             for m in op.get("movements", []):
                 line = t.t("cmd.register", movement=self._new_movement_text(m, ctx))
                 if len(m.get("links_to") or []) == 1:   # FR-MOV-2
-                    line += " " + t.t("cmd.linked_to", movement=self._known(m["links_to"][0], ctx))
+                    line += t.t("cmd.linked_to", movement=self._known(m["links_to"][0], ctx))
                 lines.append(line)
             return lines
         if command == "attach_evidence":   # FR-DUP-3
