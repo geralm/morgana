@@ -55,7 +55,7 @@ class _Edits:
             return DecidedBy.AGENT   # the agent decided; the owner approved (DL-42)
         if hc.is_owner:
             return DecidedBy.USER
-        return DecidedBy.AGENT if hc.actor is Actor.AGENT else None
+        return DecidedBy.AGENT if hc.actor.acts_for_agent else None
 
     @staticmethod
     def category_source(hc: HandlerContext) -> ValueSource:
@@ -227,7 +227,7 @@ class _MovementParts:
                                ErrorDetail("VAL-5", "No account given and no default account set.", {"rule": "VAL-5"}))
         currency_choice = new.currency_choice
         if new.foreign_currency and currency_choice is None and hc.mode is Mode.AUTOMATIC \
-                and hc.actor is Actor.AGENT and not hc.approved_proposal:
+                and hc.actor.acts_for_agent and not hc.approved_proposal:
             currency_choice = CurrencyChoice.CONVERT   # FR-EXT-7: Automatic converts; the amount stays pending
         movement = Movement(
             id=movement_id or hc.ids.new_id(), type=new.type, type_status=new.type_status, date=new.date,
@@ -323,7 +323,7 @@ class AttachEvidenceHandler:
         cleared = plan.add_items and bool(incoming.items) and before.category_id is not None
         if cleared:   # FR-CLS-3: products now carry the categories; the old value stays in the audit
             changes.update(category_id=None, category_source=None, category_status=None)
-        if hc.actor is Actor.AGENT and not hc.approved_proposal and before.decided_by is not DecidedBy.AGENT:
+        if hc.actor.acts_for_agent and not hc.approved_proposal and before.decided_by is not DecidedBy.AGENT:
             changes.update(decided_by=DecidedBy.AGENT)   # FR-DUP-4: "same purchase" was settled by the agent
         if changes:
             row = hc.codec.to_dict(before)

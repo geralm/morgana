@@ -138,6 +138,12 @@ class Actor(Enum):
     PLAN_EXECUTOR = "plan_executor"
     SYSTEM = "system"
 
+    @property
+    def acts_for_agent(self) -> bool:
+        """The agent, or the plan executor running the agent's approved plan (operations.md §2): both are bound by
+        the mode the owner chose, and what they decide is marked `decided_by=agent`."""
+        return self in (Actor.AGENT, Actor.PLAN_EXECUTOR)
+
 
 class AuditAction(Enum):
     CREATE = "create"

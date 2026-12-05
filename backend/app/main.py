@@ -50,6 +50,9 @@ from app.api.controllers.messages_controller import MessagesController
 from app.api.controllers.undo_controller import UndoController
 from app.api.controllers.plan_controller import PlanController
 from app.application.plans.plan_decisions import PlanDecisions
+from app.application.plans.plan_executor import PlanExecutor
+from app.application.operations.commands.plans import InvalidatePlanStepCommand, RecordPlanOutcomeCommand
+from app.application.operations.commands.plan_handlers import InvalidatePlanStepHandler, RecordPlanOutcomeHandler
 from app.api.controllers.agent_decisions_controller import AgentDecisionsController
 from app.api.controllers.unprocessed_controller import UnprocessedController
 from app.api.controllers.review_controller import ReviewController
@@ -305,6 +308,8 @@ class Container:
             (UndoGroupCommand, UndoGroupHandler(UndoPlanner(self.codec))),
             (RevertRecordCommand, RevertRecordHandler(UndoPlanner(self.codec))),
             (RecordDocumentCommand, RecordDocumentHandler(self.text_normalizer)),
+            (InvalidatePlanStepCommand, InvalidatePlanStepHandler(ReviewItemFactory(self.clock, self.id_generator))),
+            (RecordPlanOutcomeCommand, RecordPlanOutcomeHandler()),
             (SubmitPlanCommand, SubmitPlanHandler(self.command_serializer, StoredCommandMasker(CardNumberMasker()),
                                                   PlanTargets(ReviewSubjects()))),
             (RecordFileCommand, RecordFileHandler()),
@@ -407,7 +412,13 @@ class Container:
         self.unprocessed_queries = UnprocessedQueries(self.unit_of_work_factory)
         self.undo_controller = UndoController(self.operations, self.result_http_mapper)
         self.plan_decisions = PlanDecisions(self.unit_of_work_factory, self.review_queries)
-        self.plan_controller = PlanController(self.plan_decisions, self.messages, self.chat_turns, self.result_http_mapper)
+        self.plan_executor = PlanExecutor(self.unit_of_work_factory, self.operations, self.plan_decisions,
+                                          PlanTargets(ReviewSubjects()), self.command_serializer,
+                                          CompletionReport(self.unit_of_work_factory, self.review_queries),
+                                          self.review_queries, self.conversation, self.event_bus, self.id_generator,
+                                          CurrencyCatalog())
+        self.plan_controller = PlanController(self.plan_decisions, self.plan_executor, self.messages, self.chat_turns,
+                                              self.result_http_mapper)
         self.agent_decisions_controller = AgentDecisionsController(self.review_queries, self.result_http_mapper)
         self.unprocessed_controller = UnprocessedController(
             self.unprocessed_queries, UnprocessedRetry(self.unit_of_work_factory, document_files, self.messages,

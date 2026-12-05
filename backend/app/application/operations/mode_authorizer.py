@@ -38,6 +38,7 @@ from app.application.operations.commands.review import (
     ReviseDecisionCommand,
 )
 from app.application.operations.commands.undo import UndoGroupCommand
+from app.application.operations.commands.plans import InvalidatePlanStepCommand, RecordPlanOutcomeCommand
 from app.application.operations.context import Context
 from app.domain.models.enums import Actor, Mode, ReviewKind
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -58,6 +59,7 @@ class ModeAuthorizer:
     _SYSTEM_ONLY = (InitializeInstanceCommand, SeedCatalogCommand, RecordDocumentCommand, RecordReviewReminderCommand,
                     RecordFileCommand, RecordDocumentResultCommand, RecordUnprocessedCommand, StoreHintEmbeddingsCommand,
                     MarkUnprocessedRetriedCommand, DiscardDocumentFileCommand)
+    _EXECUTOR_ONLY = (InvalidatePlanStepCommand, RecordPlanOutcomeCommand)
     _OWNER_ONLY = (DismissReviewCommand, ResolveBatchCommand, DismissUnprocessedCommand, ResolveUnprocessedCommand,
                    ReviseDecisionCommand)
 
@@ -70,6 +72,11 @@ class ModeAuthorizer:
         if isinstance(command, self._OWNER_ONLY) and ctx.actor not in (Actor.USER_CHAT, Actor.USER_DASHBOARD):
             return self._forbidden("Only the owner sets cards or unprocessed items aside, confirms cards together, "
                                    "marks an item entered by hand, or reviews an agent decision.")
+        if isinstance(command, self._EXECUTOR_ONLY):
+            # FR-MOD-3, DL-114: the plan executor's bookkeeping (out-of-date steps, how the plan ran)
+            if ctx.actor is not Actor.PLAN_EXECUTOR:
+                return self._forbidden("Only the plan executor records how a plan runs.")
+            return Result.ok(Decision.EXECUTE)
         if isinstance(command, SubmitPlanCommand):
             # Plans are Planning Mode output (agents.md §3); they change no financial data.
             if ctx.actor is Actor.AGENT and mode is not Mode.PLANNING:
@@ -77,14 +84,14 @@ class ModeAuthorizer:
             return Result.ok(Decision.EXECUTE)
         if isinstance(command, DecideReviewCommand):
             # DL-101: only the agent settles a card itself, and only in Automatic Mode (FR-DUP-4, FR-MOV-3).
-            if ctx.actor is Actor.AGENT and mode is Mode.AUTOMATIC:
+            if ctx.actor.acts_for_agent and mode is Mode.AUTOMATIC:
                 return Result.ok(Decision.EXECUTE)
             return self._forbidden("Only the agent decides a card itself, in Automatic Mode.")
         if getattr(command, "preview", False):
             return Result.ok(Decision.EXECUTE)          # a preview writes nothing (FR-EDT-4), in any mode
-        if ctx.actor is not Actor.AGENT:
-            # Owner actions need no mode approval (FR-DSH-3); plan execution is checked in Epic 10.
-            return Result.ok(Decision.EXECUTE)
+        if not ctx.actor.acts_for_agent:
+            return Result.ok(Decision.EXECUTE)          # owner actions need no mode approval (FR-DSH-3)
+        # The agent, or the plan executor in the mode the owner chose on the plan card (operations.md §2, FR-MOD-2)
         if mode is Mode.PLANNING:
             return self._forbidden("Planning Mode does not allow changes.")
         if self._contains(command, ResolveReviewCommand):
@@ -96,7 +103,7 @@ class ModeAuthorizer:
     def propose_instead_of_failing(self, command: Any, ctx: Context, mode: Mode, error: ErrorDetail) -> bool:
         """An agent link over the VAL-2 limit (DL-8), or an agent undo that would overwrite later
         changes (DL-11), becomes a proposal in every mode except Planning."""
-        if ctx.actor is not Actor.AGENT or mode is Mode.PLANNING:
+        if not ctx.actor.acts_for_agent or mode is Mode.PLANNING:
             return False
         return ((error.code == "VAL-2" and self._contains(command, LinkCommand))
                 or (error.code == "undo_conflicts" and self._contains(command, UndoGroupCommand)))

@@ -10,7 +10,9 @@ from app.agents.assistant.chat_turn_runner import ChatTurnRunner
 from app.api.result_http_mapper import ResultHttpMapper
 from app.application.conversation.message_service import MessageService
 from app.application.plans.plan_decisions import PlanDecisions
-from app.shared.result import ErrorDetail, ErrorType, Result
+from app.application.plans.plan_executor import PlanExecutor
+from app.domain.models.enums import Mode
+from app.shared.result import Result
 
 
 class DecideBody(BaseModel):
@@ -23,8 +25,9 @@ class PlanController:
     """`POST /api/plans/{id}/decide` (api.md, FR-MOD-2). Refining with words is a chat message answering the plan,
     like any card answered in words; the assistant revises the plan (DL-110)."""
 
-    def __init__(self, decisions: PlanDecisions, messages: MessageService, turns: ChatTurnRunner,
-                 mapper: ResultHttpMapper) -> None:
+    def __init__(self, decisions: PlanDecisions, executor: PlanExecutor, messages: MessageService,
+                 turns: ChatTurnRunner, mapper: ResultHttpMapper) -> None:
+        self._executor = executor
         self._decisions = decisions
         self._messages = messages
         self._turns = turns
@@ -46,5 +49,5 @@ class PlanController:
                                     status_code=202)
             card = await self._decisions.card(plan_id)
             return self._mapper.to_response(card if not card.is_success else Result.ok({"cards": [card.value]}))
-        return self._mapper.to_response(Result.fail(ErrorType.CONFLICT, ErrorDetail(
-            "not_available", "Running a plan arrives in the next step.")))
+        return self._mapper.to_response(await self._executor.execute(
+            plan_id, body.card_version, Mode.AUTOMATIC if body.choice == "automatic" else Mode.PILOT))

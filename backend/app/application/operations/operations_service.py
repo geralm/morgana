@@ -105,7 +105,7 @@ class OperationsService:
                 return done
         asked: list[str] = []
         decisions: list[dict[str, Any]] = []
-        automatic = mode is Mode.AUTOMATIC and ctx.actor is Actor.AGENT
+        automatic = mode is Mode.AUTOMATIC and ctx.actor.acts_for_agent
         if plan.uncertain or ask_which or unclear:
             opened = await self._ask(plan, ask_which, ctx, mode, unclear)
             if not opened.is_success:

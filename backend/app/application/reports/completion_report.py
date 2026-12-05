@@ -36,7 +36,7 @@ class CompletionReport:
         if not groups.is_success:
             return groups
         agent_groups = {g.id: g for g in groups.value
-                        if g.id in ids and g.actor is Actor.AGENT and g.mode is Mode.AUTOMATIC}
+                        if g.id in ids and g.actor.acts_for_agent and g.mode is Mode.AUTOMATIC}
         if not agent_groups:
             return Result.ok(None)   # nothing the agent did on its own: no report (Pilot keeps its summary)
         by_group: dict[str, list[AuditEntry]] = defaultdict(list)

@@ -109,6 +109,9 @@ class CardBuilder:
         if item.kind is ReviewKind.EQUIVALENCE_PROPOSAL:   # FR-CLS-9
             texts = ", ".join(f"“{x}”" for x in op.get("item_texts") or [])
             return t.t("equivalence.title", name=str(op.get("group_name", ""))), t.t("equivalence.body", texts=texts)
+        if item.kind is ReviewKind.PLAN_STEP_INVALIDATED:   # FR-MOD-3, DL-111
+            lines = [t.t("planstep.body", step=str(subject.get("description", "")))] + self._describe(op, ctx)
+            return t.t("planstep.title"), "\n".join(lines)
         if item.kind is ReviewKind.PROPOSED_CHANGE:
             if op.get("command") == "resolve_review":
                 target = ctx.review_items.get(str(op.get("review_item_id")))
@@ -291,7 +294,7 @@ class CardBuilder:
         standard = item.kind in self._PROPOSALS or item.kind in (ReviewKind.DATE_CHECK, ReviewKind.TOTAL_MISMATCH,
                                                                  ReviewKind.PENDING_FIELD, ReviewKind.FOREIGN_CURRENCY,
                                                                  ReviewKind.UNCERTAIN_MATCH, ReviewKind.AMBIGUOUS_REFERENCE,
-                                                                 ReviewKind.UNCLEAR_TYPE)
+                                                                 ReviewKind.UNCLEAR_TYPE, ReviewKind.PLAN_STEP_INVALIDATED)
         options = []
         for index, candidate in enumerate(item.candidates_json):
             key = f"option.{candidate.get('id')}"

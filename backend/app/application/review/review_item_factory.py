@@ -109,6 +109,15 @@ class ReviewItemFactory:
                 {"currency_choice": "keep", "amount_minor": subject["as_is_minor"]})})
         return options
 
+    def plan_step_invalidated(self, command_json: dict[str, Any], plan_id: str, step_id: str, description: str,
+                              changed_ids: list[str], data_version: int, trigger_id: str | None) -> ReviewItem:
+        """FR-MOD-3, DL-111: a plan step whose records changed since the plan; it holds the step's exact command."""
+        subject = {"plan_id": plan_id, "step_id": step_id, "description": description, "changed_ids": changed_ids,
+                   "command": command_json.get("command"), "record_ids": self._subjects.of_command(command_json)}
+        options = [{"id": "run", "label": "Run as planned", "operation": "apply_proposed"},
+                   {"id": "leave", "label": "Leave it", "operation": "none"}]
+        return self._item(ReviewKind.PLAN_STEP_INVALIDATED, subject, options, command_json, data_version, trigger_id)
+
     def _item(self, kind: ReviewKind, subject: dict[str, Any], candidates: list[dict[str, Any]],
               command_json: dict[str, Any] | None, data_version: int, trigger_id: str | None) -> ReviewItem:
         now = self._clock.now()
