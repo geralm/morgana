@@ -65,6 +65,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-05 | DL-59 | After ingestion, the assistant writes the chat summary from the ingestion results given as facts (counts, pending fields, card ids); it computes no figures. | Epic 4, agents.md §1, AC-1 |
 | 2026-12-05 | DL-60 | An item's "receipt region" (AC-1) is its evidence row: page and the line as read. Evidence opens the original photo or the PDF at that page. | Epic 4, AC-1, NFR-12 |
 | 2026-12-05 | DL-61 | The `reader` extra adds `onnxruntime>=1.7,<2` (approved by the owner) so RapidOCR runs its provisioned ONNX models; without it scanned pages come back empty. torch and torchvision come from the PyTorch CPU index (no GPU libraries). Verified offline (`--network none`) on the owner's sample PDFs. | Epic 4, AD-7, DL-54 |
+| 2026-12-05 | DL-62 | Printed numbers are normalized, never guessed (owner's `NumberText` rule): one mark followed by exactly three digits (`1,234`, `1.234`) is ambiguous and refused; several numbers in one value (`2 x 2,89`) are refused; thousands groups must be three digits. A refused value is stored empty and `pending` with the reason, and the owner is asked: a `pending_field` card shows the text as printed and asks for the value, and the chat summary points it out. Inconsistencies between values (items vs total, VAL-4) are asked the same way (`total_mismatch`). | Epic 4, FR-EXT-4, VAL-4, owner |
 
 ## Proposed values awaiting the owner's confirmation
 
