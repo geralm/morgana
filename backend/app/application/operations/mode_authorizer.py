@@ -13,6 +13,7 @@ from app.application.operations.commands.intake import RecordDocumentCommand, Su
 from app.application.operations.commands.movements import LinkCommand
 from app.application.operations.commands.review import (
     DismissReviewCommand,
+    RecordReviewReminderCommand,
     ResolveBatchCommand,
     ResolveReviewCommand,
 )
@@ -33,7 +34,7 @@ class ModeAuthorizer:
     The agent graph binds tools per mode too (Epic 2); this is the second guard.
     """
 
-    _SYSTEM_ONLY = (InitializeInstanceCommand, RecordDocumentCommand)
+    _SYSTEM_ONLY = (InitializeInstanceCommand, RecordDocumentCommand, RecordReviewReminderCommand)
     _OWNER_ONLY = (DismissReviewCommand, ResolveBatchCommand)
 
     def before(self, command: Any, ctx: Context, mode: Mode) -> Result[Decision, ErrorDetail]:

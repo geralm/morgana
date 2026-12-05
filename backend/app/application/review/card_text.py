@@ -36,6 +36,8 @@ class CardText:
             "type.refund": "Refund", "type.reimbursement": "Reimbursement",
             "kind.bank": "bank", "kind.card": "card", "kind.cash": "cash", "kind.other": "other",
             "transfer.to": "to {account}",
+            "reminder.one": "One card has been waiting for more than a week. You'll find it in the review queue.",
+            "reminder.many": "{count} cards have been waiting for more than a week. You'll find them in the review queue.",
         },
         "es": {
             "option.approve": "Aprobar", "option.reject": "Rechazar", "option.confirm": "Dejar como está",
@@ -61,6 +63,8 @@ class CardText:
             "type.refund": "Devolución", "type.reimbursement": "Reembolso",
             "kind.bank": "banco", "kind.card": "tarjeta", "kind.cash": "efectivo", "kind.other": "otra",
             "transfer.to": "a {account}",
+            "reminder.one": "Una tarjeta lleva más de una semana esperando. La tienes en la cola de revisión.",
+            "reminder.many": "{count} tarjetas llevan más de una semana esperando. Las tienes en la cola de revisión.",
         },
     }
     FIELDS: dict[str, dict[str, str]] = {

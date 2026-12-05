@@ -7,6 +7,7 @@ from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.command_serializer import CommandSerializer
 from app.application.operations.commands.review import (
     DismissReviewCommand,
+    RecordReviewReminderCommand,
     ResolveBatchCommand,
     ResolveReviewCommand,
 )
@@ -147,3 +148,12 @@ class ResolveBatchHandler:
             if not done.is_success:
                 return done
         return _OK
+
+
+class RecordReviewReminderHandler:
+    async def handle(self, command: RecordReviewReminderCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        if hc.settings is None:
+            return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "The instance is not initialized."))
+        saved = await hc.writer.save_settings(hc.settings, dataclasses.replace(
+            hc.settings, last_review_reminder_at=hc.clock.now()))
+        return saved if not saved.is_success else _OK

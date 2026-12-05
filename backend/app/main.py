@@ -48,6 +48,7 @@ from app.application.review.card_builder import CardBuilder
 from app.application.review.card_invalidator import CardInvalidator
 from app.application.review.proposal_queue import ProposalQueue
 from app.application.review.review_decisions import ReviewDecisions
+from app.application.review.review_reminder import ReviewReminder
 from app.application.review.review_queries import ReviewQueries
 from app.shared.money_parser import MoneyParser
 from app.api.controllers.events_controller import EventsController
@@ -95,9 +96,15 @@ from app.application.operations.commands.movements import (
 from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.intake import RecordDocumentCommand, SubmitPlanCommand
 from app.application.operations.commands.intake_handlers import RecordDocumentHandler, SubmitPlanHandler
-from app.application.operations.commands.review import DismissReviewCommand, ResolveBatchCommand, ResolveReviewCommand
+from app.application.operations.commands.review import (
+    DismissReviewCommand,
+    RecordReviewReminderCommand,
+    ResolveBatchCommand,
+    ResolveReviewCommand,
+)
 from app.application.operations.commands.review_handlers import (
     DismissReviewHandler,
+    RecordReviewReminderHandler,
     ResolveBatchHandler,
     ResolveReviewHandler,
 )
@@ -191,6 +198,7 @@ class Container:
             (ResolveReviewCommand, resolve_review),
             (DismissReviewCommand, DismissReviewHandler()),
             (ResolveBatchCommand, ResolveBatchHandler(resolve_review)),
+            (RecordReviewReminderCommand, RecordReviewReminderHandler()),
         ):
             self.dispatcher.register(command_type, handler)
         self.operations = OperationsService(
@@ -238,6 +246,9 @@ class Container:
                                                         self.result_http_mapper)
         self.review_controller = ReviewController(self.review_queries,
                                                   ReviewDecisions(self.operations, self.review_queries),
+                                                  ReviewReminder(self.unit_of_work_factory, self.operations,
+                                                                 self.conversation, self.event_bus, self.clock,
+                                                                 self.id_generator, CurrencyCatalog()),
                                                   self.result_http_mapper)
         self.setup_gate = SetupGate(self.setup, self.result_http_mapper)
         self.session_guard = SessionGuard(self.auth, self.session_cookie, self.result_http_mapper)

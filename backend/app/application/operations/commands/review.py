@@ -39,3 +39,10 @@ class ResolveBatchCommand:
 
     name: ClassVar[str] = "resolve_batch"
     choices: list[BatchChoice] = field(default_factory=list)
+
+
+@dataclass(frozen=True, kw_only=True)
+class RecordReviewReminderCommand:
+    """System bookkeeping: when the review reminder was last given (FR-REV-7, DL-50)."""
+
+    name: ClassVar[str] = "record_review_reminder"
