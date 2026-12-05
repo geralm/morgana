@@ -34,7 +34,7 @@ class CardBuilder:
 
     def build(self, item: ReviewItem, ctx: CardContext) -> dict[str, Any]:
         title, body = self._wording(item, ctx)
-        options = self._options(item, ctx.text)
+        options = self._options(item, ctx)
         resolution = item.resolution_json or None
         if resolution and resolution.get("option_id"):
             chosen = next((o for o in options if o["id"] == resolution["option_id"]), None)
@@ -79,7 +79,7 @@ class CardBuilder:
                 target = ctx.review_items.get(str(op.get("review_item_id")))
                 if target is not None:
                     target_title, target_body = self._wording(target, ctx)
-                    option = next((o["label"] for o in self._options(target, t) if o["id"] == op.get("option_id")),
+                    option = next((o["label"] for o in self._options(target, ctx) if o["id"] == op.get("option_id")),
                                   str(op.get("option_id")))
                     what = target_body if target.kind is ReviewKind.PROPOSED_CHANGE else target_title
                     return t.t("resolution.title"), t.t("resolution.body", card=what or target_title, option=option)
@@ -95,6 +95,10 @@ class CardBuilder:
             return t.t("foreign.title"), t.t("foreign.body", movement=movement,
                                              printed=str(subject.get("printed") or "?"),
                                              currency=str(subject.get("currency") or "?"))
+        if item.kind is ReviewKind.UNCERTAIN_MATCH:   # FR-DUP-4
+            lines = [t.t("uncertain.body", movement=self._new_movement_text(subject.get("incoming") or {}, ctx))]
+            lines += ["• " + self._known(c, ctx) for c in subject.get("candidate_ids", [])]
+            return t.t("uncertain.title"), "\n".join(lines)
         if item.kind is ReviewKind.PENDING_FIELD:
             lines = [t.t("pending_field.body", movement=movement)]
             for f in subject.get("fields", []):
@@ -112,6 +116,9 @@ class CardBuilder:
             return [line for sub in op.get("commands", []) for line in self._describe(sub, ctx)]
         if command == "register_movements":
             return [t.t("cmd.register", movement=self._new_movement_text(m, ctx)) for m in op.get("movements", [])]
+        if command == "attach_evidence":   # FR-DUP-3
+            return [t.t("cmd.attach", movement=self._new_movement_text(op.get("incoming") or {}, ctx),
+                        existing=self._known(op.get("movement_id"), ctx))]
         if command == "edit_fields":
             fields = ", ".join(self._change(name, value, ctx) for name, value in (op.get("changes") or {}).items())
             return [t.t("cmd.edit", fields=fields, movement=self._known(op.get("record_id"), ctx))]
@@ -177,14 +184,20 @@ class CardBuilder:
 
     # ---- options and evidence ----------------------------------------------------
 
-    def _options(self, item: ReviewItem, text: CardText) -> list[dict[str, Any]]:
+    def _options(self, item: ReviewItem, ctx: CardContext) -> list[dict[str, Any]]:
+        text = ctx.text
         # Proposals and checks have the standard options, worded in the owner's language; other cards
         # (classification, candidates) keep each candidate's own label, e.g. a category name.
         standard = item.kind in self._PROPOSALS or item.kind in (ReviewKind.DATE_CHECK, ReviewKind.TOTAL_MISMATCH,
-                                                                 ReviewKind.PENDING_FIELD, ReviewKind.FOREIGN_CURRENCY)
+                                                                 ReviewKind.PENDING_FIELD, ReviewKind.FOREIGN_CURRENCY,
+                                                                 ReviewKind.UNCERTAIN_MATCH)
         options = []
         for index, candidate in enumerate(item.candidates_json):
             key = f"option.{candidate.get('id')}"
+            if item.kind is ReviewKind.UNCERTAIN_MATCH and str(candidate.get("id")).startswith("same_"):
+                label = text.t("option.same_as", movement=self._known(candidate.get("movement_id"), ctx))
+                options.append({"id": candidate.get("id"), "label": label, "primary": index == 0})
+                continue
             label = text.t(key) if standard and key in CardText.TEMPLATES["en"] else str(candidate.get("label", ""))
             options.append({"id": candidate.get("id"), "label": label, "primary": index == 0})
         return options
@@ -192,7 +205,9 @@ class CardBuilder:
     def _evidence(self, item: ReviewItem, ctx: CardContext) -> list[dict[str, Any]]:
         op = item.proposed_operation_json or {}
         found: list[dict[str, Any]] = []
-        for movement in op.get("movements", []):                       # a proposed registration
+        incoming = [item.subject_json["incoming"]] if item.kind is ReviewKind.UNCERTAIN_MATCH else []
+        attached = [op["incoming"]] if op.get("command") == "attach_evidence" and op.get("incoming") else []
+        for movement in [*op.get("movements", []), *incoming, *attached]:   # a proposed registration, or the new input                       # a proposed registration
             for e in movement.get("evidence", []):
                 found.append({"document_id": e.get("document_id"), "page": e.get("page"),
                               "source_text": e.get("source_text"), "thumbnail": e.get("kind") == "photo"})

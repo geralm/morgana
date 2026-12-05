@@ -78,6 +78,7 @@ from app.application.operations.commands.catalog_handlers import (
     InitializeInstanceHandler,
     UpdateSettingsHandler,
 )
+from app.application.matching.registration_matcher import RegistrationMatcher
 from app.application.operations.commands.command_serializer import CommandSerializer
 from app.application.operations.commands.link_handlers import LinkHandler, UnlinkHandler
 from app.application.operations.commands.movement_handlers import (
@@ -146,6 +147,7 @@ from app.domain.models.enums import PersistenceKind
 from app.domain.rules.card_number_masker import CardNumberMasker
 from app.domain.rules.currency_detector import CurrencyDetector
 from app.domain.rules.field_merger import FieldMerger
+from app.domain.rules.movement_matcher import MatchWindow
 from app.domain.rules.number_text import NumberText
 from app.domain.rules.printed_date_reader import PrintedDateReader
 from app.domain.rules.movement_validator import MovementValidator
@@ -235,6 +237,7 @@ class Container:
             self.unit_of_work_factory, self.dispatcher, ModeAuthorizer(), ReviewItemFactory(self.clock, self.id_generator),
             self.command_serializer, self.event_bus, MovementValidator(), CardNumberMasker(), self.codec,
             self.clock, self.id_generator, self.review_queries, CardInvalidator(),
+            RegistrationMatcher(self.text_normalizer, MatchWindow(), CurrencyCatalog()),
         )
         self.instance_initializer = InstanceInitializer(self.operations)
 

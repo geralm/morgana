@@ -49,6 +49,14 @@ class ReviewItemFactory:
         return self._item(follow_up.kind, subject, options, None,
                           data_version, trigger_id)
 
+    def uncertain_match(self, incoming: dict[str, Any], candidate_ids: list[str], options: list[dict[str, Any]],
+                        data_version: int, trigger_id: str | None) -> ReviewItem:
+        """FR-DUP-4: the same purchase as one of these movements, or a separate one (rule 5). `incoming` is
+        the new movement as a command would register it (masked); each option holds its own command."""
+        subject = {"incoming": incoming, "candidate_ids": candidate_ids, "rule": "FR-DUP-4",
+                   "record_ids": list(candidate_ids)}
+        return self._item(ReviewKind.UNCERTAIN_MATCH, subject, options, None, data_version, trigger_id)
+
     @staticmethod
     def _currency_options(subject: dict[str, Any]) -> list[dict[str, Any]]:
         """FR-EXT-7: convert (amount pending until the owner gives it), drop, or keep the number as is."""

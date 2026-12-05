@@ -34,6 +34,9 @@ class MovementArg(BaseModel):
     note: str | None = Field(default=None, max_length=500)
     account: str | None = Field(default=None, description="Account name if the user named one; null = default.")
     counter_account: str | None = Field(default=None, description="Transfers only: the account money goes to.")
+    separate_from: list[str] = Field(default_factory=list, max_length=10, description=(
+        "Ids of movements the owner said this is NOT the same purchase as (e.g. 'those are two different "
+        "lunches'). It is registered separately and never matched with them again."))
 
 
 class RegisterArgs(BaseModel):
@@ -190,6 +193,7 @@ class WriteTools:
             original_amount_text=arg.amount, account_id=account_id, account_source=account_source,
             counter_account_id=counter_id, merchant=arg.merchant,
             merchant_status=ValueStatus.CONFIRMED if arg.merchant else None, note=arg.note,
+            separate_override=bool(arg.separate_from), separate_from=list(arg.separate_from),   # FR-DUP-3, DL-65
             evidence=[NewEvidence(document_id=turn.document_id, kind=EvidenceKind.MESSAGE, field="*",
                                   source_text=turn.text)] if turn.document_id else []))
 

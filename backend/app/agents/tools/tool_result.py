@@ -23,9 +23,14 @@ class ToolResult:
         if not result.is_success:
             return self.failure(result.error_details)
         value = result.value
-        return self.dump({"status": value.status.value, "note": self.NOTES[value.status],
-                          "created_ids": list(value.created_ids), "review_item_ids": list(value.review_item_ids),
-                          "group_id": value.group_id})
+        out: dict[str, Any] = {"status": value.status.value, "note": self.NOTES[value.status],
+                               "created_ids": list(value.created_ids), "review_item_ids": list(value.review_item_ids),
+                               "group_id": value.group_id}
+        if "matching" in value.details:   # FR-DUP-2–4: what matching did, so the reply can say it
+            out["matching"] = value.details["matching"]
+        if "attached" in value.details:
+            out["attached"] = [{k: v for k, v in a.items() if k != "items_added"} for a in value.details["attached"]]
+        return self.dump(out)
 
     def failure(self, error: ErrorDetail | None) -> str:
         detail = error or ErrorDetail("unexpected", "Unexpected error.")

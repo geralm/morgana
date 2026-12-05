@@ -19,8 +19,9 @@ class TestValidationRules:
 
     def test_val2_reimbursements_are_cumulative(self, harness):
         expense = harness.register(harness.OWNER, 1000).value.created_ids[0]
-        first, second = (harness.register(harness.OWNER, 600, type=MovementType.REIMBURSEMENT).value.created_ids[0]
-                         for _ in range(2))
+        # distinct amounts: two equal reimbursements the same day would be matched (FR-DUP-3)
+        first, second = (harness.register(harness.OWNER, amount, type=MovementType.REIMBURSEMENT).value.created_ids[0]
+                         for amount in (600, 900))
         link = lambda source, confirmed=False: harness.execute(LinkCommand(  # noqa: E731
             kind=LinkKind.REIMBURSEMENT_OF, from_movement_id=source, to_movement_id=expense,
             confirmed_over_limit=confirmed), harness.OWNER)

@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
+from app.application.matching.registration_matcher import RegistrationMatcher, RoutedRegistration
 from app.application.operations.audited_writer import AuditedWriter
 from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.command_serializer import CommandSerializer
+from app.application.operations.commands.movements import AttachEvidenceCommand, RegisterMovementsCommand
 from app.application.operations.context import Context, OperationResult, OperationStatus
 from app.application.operations.handler_context import HandlerContext
 from app.application.operations.mode_authorizer import Decision, ModeAuthorizer
@@ -38,8 +41,9 @@ class OperationsService:
         self, units: IUnitOfWorkFactory, dispatcher: CommandDispatcher, authorizer: ModeAuthorizer,
         review_items: ReviewItemFactory, serializer: CommandSerializer, events: IEventBus,
         validator: MovementValidator, masker: CardNumberMasker, codec: DataclassCodec, clock: Clock, ids: IdGenerator,
-        cards: ReviewQueries, invalidator: CardInvalidator,
+        cards: ReviewQueries, invalidator: CardInvalidator, matcher: RegistrationMatcher,
     ) -> None:
+        self._matcher = matcher
         self._units = units
         self._dispatcher = dispatcher
         self._authorizer = authorizer
@@ -55,6 +59,89 @@ class OperationsService:
         self._invalidator = invalidator
 
     async def execute(self, command: Any, ctx: Context) -> Result[OperationResult, ErrorDetail]:
+        if isinstance(command, RegisterMovementsCommand) and ctx.actor is not Actor.SYSTEM:
+            return await self._register_matched(command, ctx)
+        return await self._execute(command, ctx)
+
+    async def _register_matched(self, command: RegisterMovementsCommand,
+                                ctx: Context) -> Result[OperationResult, ErrorDetail]:
+        """FR-DUP-1, operations.md §4: matching runs before anything is written. Duplicates are dropped and
+        reported; an exact match becomes `attach_evidence`; an uncertain one becomes an `uncertain_match`
+        card in every mode (DL-67); the rest goes through the mode rules as usual. A chosen card option
+        runs through `resolve_review` and is not matched again."""
+        async with self._units.read() as uow:
+            settings = await uow.settings.get()
+            if not settings.is_success:
+                return settings
+            mode = settings.value.mode if settings.value else Mode.PILOT
+            decision = self._authorizer.before(command, ctx, mode)
+            if not decision.is_success:
+                return decision
+            routed = await self._matcher.route(command, uow, settings.value)
+        if not routed.is_success:
+            return routed
+        plan = routed.value
+        remaining = plan.command()
+        done: Result[OperationResult, ErrorDetail] | None = None
+        if remaining is not None:
+            done = await self._execute(remaining, ctx)
+            if not done.is_success:
+                return done
+        asked: list[str] = []
+        if plan.uncertain:
+            opened = await self._ask(plan, ctx, mode)
+            if not opened.is_success:
+                return opened
+            asked = opened.value
+        report = {"matching": plan.report()}
+        if done is None:
+            status = OperationStatus.PROPOSED if asked else OperationStatus.NO_CHANGE
+            return Result.ok(OperationResult(status=status, mode=mode, review_item_ids=tuple(asked), details=report))
+        return Result.ok(dataclasses.replace(done.value, review_item_ids=done.value.review_item_ids + tuple(asked),
+                                             details={**done.value.details, **report}))
+
+    async def _ask(self, plan: RoutedRegistration, ctx: Context, mode: Mode) -> Result[list[str], ErrorDetail]:
+        """One `uncertain_match` card per uncertain movement: "same purchase as …" (attach) per candidate,
+        and "separate purchase" (register with `separate_override`, never matched with them again, DL-65)."""
+        async with self._units.begin() as uow:
+            meta = await uow.meta.get()
+            if not meta.is_success:
+                return meta
+            writer = self._writer(uow, Context(Actor.SYSTEM, ctx.trigger_type, ctx.trigger_id), mode)
+            ids: list[str] = []
+            for question in plan.uncertain:
+                candidates = list(question.candidate_ids)
+                separate = dataclasses.replace(question.movement, separate_override=True,
+                                               separate_from=list(dict.fromkeys([*question.movement.separate_from,
+                                                                                 *candidates])))
+                options = [{"id": "same" if len(candidates) == 1 else f"same_{n}", "label": "Same purchase",
+                            "movement_id": candidate,
+                            "operation": self._mask_json(self._serializer.to_json(
+                                AttachEvidenceCommand(movement_id=candidate, incoming=question.movement)))}
+                           for n, candidate in enumerate(candidates, start=1)]
+                options.append({"id": "separate", "label": "Separate purchase", "operation": self._mask_json(
+                    self._serializer.to_json(RegisterMovementsCommand(movements=[separate])))})
+                incoming = self._mask_json(self._serializer.to_json(
+                    RegisterMovementsCommand(movements=[question.movement])))["movements"][0]
+                item = self._review_items.uncertain_match(incoming, candidates, options,
+                                                          meta.value.data_version + 1, ctx.trigger_id)
+                added = await writer.add("review_items", item)   # DL-10: system record, audited
+                if not added.is_success:
+                    return added
+                ids.append(item.id)
+            group = OperationGroup(id=writer.group_id, label=None, actor=Actor.SYSTEM, mode=mode,
+                                   at=self._clock.now())
+            added_group = await uow.operation_groups.add(group)
+            if not added_group.is_success:
+                return added_group
+            open_count = await self._open_review_count(uow)
+            committed = await uow.commit()
+            if not committed.is_success:
+                return committed
+        await self._publish(writer, committed.value, open_count)
+        return Result.ok(ids)
+
+    async def _execute(self, command: Any, ctx: Context) -> Result[OperationResult, ErrorDetail]:
         proposal_reason: str | None = None
         committed: Result[tuple[OperationResult, int | None, list[tuple[str, int]]], ErrorDetail] | None = None
         async with self._units.begin() as uow:

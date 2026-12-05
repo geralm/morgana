@@ -58,7 +58,8 @@ class TestStaleCardRejection:
         assert _resolve(harness, card, 2, "approve").value.status.value == "committed"
 
     def test_unrelated_changes_leave_the_card_alone(self, harness):
-        movement, other = _owner_movement(harness), _owner_movement(harness)
+        movement = _owner_movement(harness)
+        other = harness.register(harness.OWNER, amount=5000).value.created_ids[0]   # a distinct purchase (FR-DUP-3)
         card = harness.execute(SoftDeleteCommand(movement_ids=[movement]), harness.AGENT).value.review_item_ids[0]
         harness.execute(EditFieldsCommand(record_type="movement", record_id=other, changes={"note": "x"}),
                         harness.OWNER)

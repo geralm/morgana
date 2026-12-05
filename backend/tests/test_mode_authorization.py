@@ -46,9 +46,10 @@ class TestModeAuthorization:
         assert [a.name for a in harness.rows("accounts")] == ["Main"]
 
     def test_owner_writes_commit_in_every_mode(self, harness):
-        for mode in (Mode.PILOT, Mode.PLANNING, Mode.AUTOMATIC):
+        for n, mode in enumerate((Mode.PILOT, Mode.PLANNING, Mode.AUTOMATIC), start=1):
             harness.set_mode(mode)
-            assert harness.register(harness.OWNER).value.status.value == "committed"
+            # distinct purchases: equal ones would be matched (FR-DUP-3)
+            assert harness.register(harness.OWNER, amount=1000 * n).value.status.value == "committed"
 
     def test_only_the_system_initializes(self, harness):
         assert harness.execute(InitializeInstanceCommand(), harness.OWNER).error_details.code == "mode_forbidden"
