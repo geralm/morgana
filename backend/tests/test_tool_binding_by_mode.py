@@ -11,7 +11,7 @@ from app.domain.models.enums import Mode
 
 READ = {"list_movements", "get_record", "list_review_items", "find_candidates", "list_catalog"}
 ANALYSE = {"query_spending", "compare_periods", "rank", "price_history", "make_chart", "export_excel"}
-WRITE = {"register_movements", "edit_fields", "edit_item", "classify", "soft_delete", "restore", "undo_group", "link",
+WRITE = {"register_movements", "edit_fields", "edit_item", "classify", "soft_delete", "delete_matching", "restore", "undo_group", "link",
          "unlink"}
 PROPOSE = {"propose_account", "propose_category", "propose_hint", "propose_equivalence_group",
            "propose_removing_equivalence_group", "propose_resolution"}   # agents.md §3: resolve via language is Pilot/Automatic only
