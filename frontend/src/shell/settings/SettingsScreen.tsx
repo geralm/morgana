@@ -4,12 +4,13 @@ import type { SettingsView } from "../../types/api";
 import { useServices } from "../AppServices";
 import { CatalogSection } from "./CatalogSection";
 import { DebugSection } from "./DebugSection";
+import { HintsSection } from "./HintsSection";
 import { GeneralSection } from "./GeneralSection";
 import { ProviderSection } from "./ProviderSection";
 import { SessionsSection } from "./SessionsSection";
 import { UsageSection } from "./UsageSection";
 
-/** Settings (frontend.md §3, FR-SET-2). Categories (FR-CLS-1); accounts, hints, export and deletion arrive with their epics. */
+/** Settings (frontend.md §3, FR-SET-2). Categories (FR-CLS-1) and learned categories (FR-CLS-6); accounts, export and deletion arrive with their epics. */
 export function SettingsScreen({ onBack, onLoggedOut }: { onBack: () => void; onLoggedOut: () => void }) {
   const i18n = useI18n();
   const services = useServices();
@@ -39,6 +40,7 @@ export function SettingsScreen({ onBack, onLoggedOut }: { onBack: () => void; on
           <ProviderSection settings={settings} capability="vision" onChanged={() => void load()} />
           <ProviderSection settings={settings} capability="embeddings" onChanged={() => void load()} />
           <CatalogSection />
+          <HintsSection />
           <UsageSection settings={settings} />
           <SessionsSection settings={settings} onLoggedOut={onLoggedOut} />
           <DebugSection settings={settings} onChanged={setSettings} />

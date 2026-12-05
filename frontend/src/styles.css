@@ -143,3 +143,14 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .catalog .row.between > span:first-child { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .catalog button.link { padding: 0 0.4rem; }
 .catalog .row.between > span:last-child { flex-wrap: nowrap; gap: 0; }
+
+/* Classification batch (Epic 6, FR-REV-6) and learned categories (FR-CLS-6). */
+.classification-batch h4 { margin: 0.75rem 0 0.25rem; font-size: 0.95rem; }
+.batch-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.batch-row { display: flex; flex-direction: column; gap: 0.25rem; border-top: 1px solid var(--border); padding-top: 0.5rem; }
+.batch-text { overflow-wrap: anywhere; }
+.batch-row select { min-height: 44px; width: 100%; }
+.list.hints .hint-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.list.hints .hint-actions { flex-wrap: nowrap; }
+.list.hints .hint-actions select { flex: 1; min-width: 0; min-height: 44px; }
+.list.hints button.link { min-height: 44px; }

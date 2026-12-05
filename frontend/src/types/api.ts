@@ -154,6 +154,15 @@ export interface ReviewCard {
   created_at: string;
   message_id: string | null;
   resolution: { option_id?: string; decision: string; label?: string } | null;
+  /** Classification cards only (FR-REV-6, DL-76): what the batch view groups and changes. */
+  classification?: {
+    record_type: "item" | "movement";
+    record_id: string;
+    movement_id: string;
+    text: string | null;
+    suggested_category_id: string | null;
+    suggestion: "hint" | "merchant_hint" | "agent" | null;
+  };
 }
 
 export interface ReviewDecision {
@@ -192,4 +201,14 @@ export interface CatalogEntry {
   kind: "category" | "tag";
   origin: "standard" | "user";
   active: boolean;
+}
+
+/** `GET /api/hints` (Settings › Learned categories, FR-CLS-6, DL-80). */
+export interface HintEntry {
+  id: string;
+  key_type: "item_text" | "merchant";
+  text: string;
+  category_id: string;
+  confirmations: number;
+  updated_at: string;
 }

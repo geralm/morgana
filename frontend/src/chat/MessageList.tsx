@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Card } from "../cards/Card";
+import { ClassificationBatch } from "../cards/ClassificationBatch";
 import type { CardTracker } from "../cards/CardTracker";
 import { useI18n } from "../shared/i18n/I18n";
 import type { AttachedFile, ChatMessage, ProgressStage, ReviewCard } from "../types/api";
@@ -44,16 +45,26 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
               </ul>
             )}
             {message.content && <div className={`bubble ${message.role}`}>{message.content}</div>}
-            {message.cards.map((card) => (
+            {others(message.cards).map((card) => (
               <Card key={card.id} card={cards.first(card)} source="chat" outdated={cards.isOutdated(card)}
                 onChanged={onCard} onAnswer={onAnswer} />
             ))}
+            {classifications(message.cards).length > 0 && (
+              <ClassificationBatch cards={classifications(message.cards).map((c) => cards.first(c))} source="chat"
+                onChanged={onCard} isOutdated={(c) => cards.isOutdated(c)} />
+            )}
           </li>
-          {cards.createdAfter(message.id, held).map((card) => (
+          {others(cards.createdAfter(message.id, held)).map((card) => (
             <li key={`created-${card.id}`} className="entry assistant">
               <Card card={card} source="chat" outdated={cards.isOutdated(card)} onChanged={onCard} onAnswer={onAnswer} />
             </li>
           ))}
+          {classifications(cards.createdAfter(message.id, held)).length > 0 && (
+            <li key={`created-batch-${message.id}`} className="entry assistant">
+              <ClassificationBatch cards={classifications(cards.createdAfter(message.id, held))} source="chat"
+                onChanged={onCard} isOutdated={(c) => cards.isOutdated(c)} />
+            </li>
+          )}
           {cards.updatesAfter(message.id).map((card) => (
             <li key={`updated-${card.id}`} className="entry assistant">
               <Card card={card} source="chat" onChanged={onCard} onAnswer={onAnswer} />
@@ -69,6 +80,15 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
       <div ref={end} />
     </ol>
   );
+}
+
+/** Classification cards of one message are shown together as one batch (FR-REV-6, DL-76). */
+function classifications(list: ReviewCard[]): ReviewCard[] {
+  return list.filter((c) => c.kind === "classification");
+}
+
+function others(list: ReviewCard[]): ReviewCard[] {
+  return list.filter((c) => c.kind !== "classification");
 }
 
 /** A photo or PDF the owner sent (FR-CAP-3): it opens the original; while it is read, its stage (NFR-10). */
