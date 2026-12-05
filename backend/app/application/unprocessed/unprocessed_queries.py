@@ -28,6 +28,20 @@ class UnprocessedQueries:
         by_id = {d.id: d for d in documents.value}
         return Result.ok([self._row(i, by_id.get(i.document_id)) for i in found.value])
 
+    async def notice(self, document_ids: list[str]) -> Result[dict[str, Any] | None, ErrorDetail]:
+        """FR-ERR-3: the open items of these inputs as a fixed chat attachment, shown under the reply whatever the
+        model wrote; None when everything was processed."""
+        if not document_ids:
+            return Result.ok(None)
+        listed = await self.list()
+        if not listed.is_success:
+            return listed
+        wanted = set(document_ids)
+        items = [{"unprocessed_id": r["id"], "filename": r["filename"], "part": r["part"],
+                  "reason_code": r["reason_code"], "reason_text": r["reason_text"], "has_file": r["has_file"]}
+                 for r in sorted(listed.value, key=self._order) if r["document_id"] in wanted]
+        return Result.ok({"type": "unprocessed", "items": items} if items else None)
+
     async def item(self, unprocessed_id: str) -> Result[dict[str, Any] | None, ErrorDetail]:
         listed = await self.list(None)
         return listed if not listed.is_success else Result.ok(next((r for r in listed.value if r["id"] == unprocessed_id), None))
@@ -36,6 +50,13 @@ class UnprocessedQueries:
         async with self._units.read() as uow:
             found = await uow.unprocessed.find(Filter.where(status=UnprocessedStatus.OPEN))
         return found if not found.is_success else Result.ok(len(found.value))
+
+    @staticmethod
+    def _order(row: dict[str, Any]) -> tuple[Any, ...]:
+        """Input by input, pages in page order ("page 9" before "page 10")."""
+        part = str(row["part"])
+        page = int(part.removeprefix("page ")) if part.startswith("page ") and part[5:].isdigit() else 0
+        return (row["created_at"], row["document_id"], page)
 
     @staticmethod
     def _row(item: Any, document: Any) -> dict[str, Any]:

@@ -373,7 +373,8 @@ class Container:
         self.chat_turns = ChatTurnRunner(self.assistant, self.messages, self.conversation, ConversationMemory(),
                                          self.event_bus, self.review_queries, self.ingestion,
                                          VoiceIntake(self.unit_of_work_factory, self.operations, self.storage,
-                                                     self.transcriber, CardNumberMasker(), self.event_bus, self.clock))
+                                                     self.transcriber, CardNumberMasker(), self.event_bus, self.clock),
+                                         UnprocessedQueries(self.unit_of_work_factory))
         document_files = DocumentFiles(self.unit_of_work_factory, self.storage)
         self.documents_controller = DocumentsController(document_files, self.result_http_mapper)
         self.messages_controller = MessagesController(self.messages, self.chat_turns, self.review_queries,

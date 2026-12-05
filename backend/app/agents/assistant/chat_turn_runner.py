@@ -10,6 +10,7 @@ from app.agents.ingestion.ingestion_graph import IngestionGraph, IngestionOutcom
 from app.agents.tools.turn_context import TurnContext
 from app.application.ingestion.incoming_file import UploadPolicy
 from app.application.ingestion.voice_intake import VoiceIntake, VoiceOutcome
+from app.application.unprocessed.unprocessed_queries import UnprocessedQueries
 from app.application.conversation.conversation_store import ConversationStore
 from app.application.conversation.message_service import AcceptedMessage, MessageService
 from app.application.review.review_queries import ReviewQueries
@@ -30,8 +31,9 @@ class ChatTurnRunner:
 
     def __init__(self, graph: AssistantGraph, messages: MessageService, store: ConversationStore,
                  memory: ConversationMemory, events: IEventBus, cards: ReviewQueries,
-                 ingestion: IngestionGraph, voice: VoiceIntake) -> None:
+                 ingestion: IngestionGraph, voice: VoiceIntake, unprocessed: UnprocessedQueries) -> None:
         self._graph = graph
+        self._unprocessed = unprocessed
         self._voice = voice
         self._ingestion = ingestion
         self._messages = messages
@@ -123,6 +125,10 @@ class ChatTurnRunner:
                 reply = "\n".join([*lines, reply])
                 await on_token(reply)
                 await self._events.publish(DomainEvent(EventType.ERROR, {"code": outcome_code, "message": reply}))
+            # FR-ERR-3: what was not processed is always shown under the reply, whatever the model wrote.
+            notice = await self._unprocessed.notice([f.document_id for f in accepted.files])
+            if notice.is_success and notice.value is not None:
+                attachments = [*attachments, notice.value]
             # The cards this message led to go under the reply (data-schema.md `cards_json`, FR-REV-1).
             ids = await self._cards.ids_for_message(accepted.message_id)
             card_ids = ids.value if ids.is_success else []
