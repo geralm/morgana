@@ -6,6 +6,7 @@ import logging
 from pydantic import BaseModel, Field
 
 from app.application.classification.hint_book import HintBook
+from app.application.classification.similar_items import SimilarItems
 from app.application.operations.commands.movements import NewItem, NewMovement
 from app.domain.models.enums import CategoryKind, Lifecycle, MovementType
 from app.domain.models.filter import Filter
@@ -41,10 +42,11 @@ class CategorySuggester:
     looked up again when the registration is written. A provider failure leaves the movements as they were:
     the cards then ask without a pre-selection."""
 
-    def __init__(self, units: IUnitOfWorkFactory, hints: HintBook, agent_llm: IAgentLLMResolver,
-                 normalizer: TextNormalizer, instructions: str) -> None:
+    def __init__(self, units: IUnitOfWorkFactory, hints: HintBook, similar: SimilarItems,
+                 agent_llm: IAgentLLMResolver, normalizer: TextNormalizer, instructions: str) -> None:
         self._units = units
         self._hints = hints
+        self._similar = similar
         self._agent_llm = agent_llm
         self._normalizer = normalizer
         self._instructions = instructions
@@ -60,8 +62,11 @@ class CategorySuggester:
         if not agent.is_success:
             return movements
         codes = {f"c{n}": category_id for n, (category_id, _) in enumerate(catalog, start=1)}
+        labels = dict(catalog)
+        context = await self._context(subjects, labels)
         lines = ["Catalog:"] + [f"c{n}: {label}" for n, (_, label) in enumerate(catalog, start=1)]
         lines += ["", "Subjects:"] + [f"s{n}: {s.text}" + (f" (shop: {s.merchant})" if s.merchant else "")
+                                       + "".join(f" | {extra}" for extra in context.get(n - 1, []))
                                        for n, s in enumerate(subjects, start=1)]
         answer = await agent.value.structured(self._instructions, [ContentPart(text="\n".join(lines))],
                                               SuggestedCategories)
@@ -76,6 +81,23 @@ class CategorySuggester:
                 chosen[(subject.movement, subject.item)] = codes[s.category]
         _logger.info("classification_suggested", extra={"fields": {"subjects": len(subjects), "chosen": len(chosen)}})
         return [self._apply(m, n, chosen) for n, m in enumerate(movements)]
+
+    async def _context(self, subjects: list[_Subject], labels: dict[str, str]) -> dict[int, list[str]]:
+        """What the agent weighs (operations.md §5): the shop's merchant hint and similar confirmed products."""
+        context: dict[int, list[str]] = {}
+        shops = {n: HintKey.of_merchant(s.merchant, self._normalizer) for n, s in enumerate(subjects)}
+        found = await self._hints.lookup([k for k in shops.values() if k is not None])
+        merchant_hints = found.value if found.is_success else {}
+        for n, key in shops.items():
+            hint = merchant_hints.get(key) if key is not None else None
+            if hint is not None and hint.category_id in labels:
+                context.setdefault(n, []).append(f"shop usually: {labels[hint.category_id]}")
+        similar = await self._similar.find([s.text for s in subjects])
+        for n, hints in similar.items():
+            shown = [f"“{h.key_norm}” → {labels[h.category_id]}" for h in hints if h.category_id in labels]
+            if shown:
+                context.setdefault(n, []).append("similar products you confirmed: " + "; ".join(shown))
+        return context
 
     @staticmethod
     def _subjects(movements: list[NewMovement]) -> list[_Subject]:

@@ -45,3 +45,12 @@ class DeleteHintCommand:
 
     name: ClassVar[str] = "delete_hint"
     hint_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class StoreHintEmbeddingsCommand:
+    """Bookkeeping (DL-78): the vectors of hint texts, for similar-item suggestions. System actor only;
+    changes only `embedding_json` of hints, never a record (INV-6)."""
+
+    name: ClassVar[str] = "store_hint_embeddings"
+    embeddings: dict[str, str]   # hint id → JSON text {"model": …, "vector": […]}

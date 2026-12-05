@@ -144,11 +144,20 @@ from app.application.catalog.catalog_seeder import CatalogSeeder
 from app.application.classification.classification_follow_ups import ClassificationFollowUps
 from app.application.classification.category_suggester import CategorySuggester
 from app.application.classification.hint_book import HintBook
+from app.application.classification.similar_items import SimilarItems
+from app.adapters.llm.langchain_embedder import LangChainEmbedder
+from app.domain.rules.vector_similarity import VectorSimilarity
 from app.application.classification.hint_recorder import HintRecorder
-from app.application.operations.commands.classification import ClassifyCommand, DeleteHintCommand, UpdateHintCommand
+from app.application.operations.commands.classification import (
+    ClassifyCommand,
+    DeleteHintCommand,
+    StoreHintEmbeddingsCommand,
+    UpdateHintCommand,
+)
 from app.application.operations.commands.classification_handlers import (
     ClassifyHandler,
     DeleteHintHandler,
+    StoreHintEmbeddingsHandler,
     UpdateHintHandler,
 )
 from app.domain.rules.standard_catalog import StandardCatalog
@@ -250,6 +259,7 @@ class Container:
             (ClassifyCommand, ClassifyHandler(self.text_normalizer, HintRecorder())),
             (UpdateHintCommand, UpdateHintHandler(self.text_normalizer, HintRecorder())),
             (DeleteHintCommand, DeleteHintHandler()),
+            (StoreHintEmbeddingsCommand, StoreHintEmbeddingsHandler()),
             (UndoGroupCommand, UndoGroupHandler(UndoPlanner(self.codec))),
             (RevertRecordCommand, RevertRecordHandler(UndoPlanner(self.codec))),
             (RecordDocumentCommand, RecordDocumentHandler(self.text_normalizer)),
@@ -292,8 +302,11 @@ class Container:
         self.auth_controller = AuthController(self.auth, self.session_cookie, self.result_http_mapper)
         self.event_log = EventLog(self.event_bus)
         currencies = CurrencyCatalog()
+        self.embedder = LangChainEmbedder(self.chat_models, self.usage_recorder)
         self.category_suggester = CategorySuggester(
-            self.unit_of_work_factory, self.hint_book, self.agent_llm, self.text_normalizer,
+            self.unit_of_work_factory, self.hint_book,
+            SimilarItems(self.hint_book, self.embedder, self.operations, VectorSimilarity()),
+            self.agent_llm, self.text_normalizer,
             (Path(__file__).resolve().parent / "agents" / "prompts" / "classification.md").read_text(encoding="utf-8"))
         self.ingestion = IngestionGraph(
             self.unit_of_work_factory, self.operations, self.storage, self.document_parser, self.agent_llm,

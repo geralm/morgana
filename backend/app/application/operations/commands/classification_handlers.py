@@ -9,6 +9,7 @@ from app.application.operations.commands.classification import (
     Classification,
     ClassifyCommand,
     DeleteHintCommand,
+    StoreHintEmbeddingsCommand,
     UpdateHintCommand,
 )
 from app.application.operations.handler_context import HandlerContext
@@ -215,3 +216,20 @@ class DeleteHintHandler:
             return _OK
         deleted = await hc.writer.set_lifecycle("hints", current.value, Lifecycle.DELETED, AuditAction.SOFT_DELETE)
         return deleted if not deleted.is_success else _OK
+
+
+class StoreHintEmbeddingsHandler:
+    """DL-78: stores vectors on hints; a deleted or unknown hint is skipped (it may have changed meanwhile)."""
+
+    async def handle(self, command: StoreHintEmbeddingsCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        for hint_id, embedding in command.embeddings.items():
+            current = await hc.uow.hints.get(hint_id)
+            if not current.is_success or current.value is None or current.value.lifecycle is not Lifecycle.ACTIVE:
+                continue
+            if current.value.embedding_json == embedding:
+                continue
+            saved = await hc.writer.update("hints", current.value, dataclasses.replace(current.value,
+                                                                                     embedding_json=embedding))
+            if not saved.is_success:
+                return saved
+        return _OK

@@ -10,7 +10,11 @@ from app.application.operations.commands.catalog import (
     InitializeInstanceCommand,
     SeedCatalogCommand,
 )
-from app.application.operations.commands.classification import DeleteHintCommand, UpdateHintCommand
+from app.application.operations.commands.classification import (
+    DeleteHintCommand,
+    StoreHintEmbeddingsCommand,
+    UpdateHintCommand,
+)
 from app.application.operations.commands.intake import (
     RecordDocumentCommand,
     RecordDocumentResultCommand,
@@ -44,7 +48,7 @@ class ModeAuthorizer:
 
     # Ingestion bookkeeping runs as the system in every mode (operations.md §2).
     _SYSTEM_ONLY = (InitializeInstanceCommand, SeedCatalogCommand, RecordDocumentCommand, RecordReviewReminderCommand,
-                    RecordFileCommand, RecordDocumentResultCommand, RecordUnprocessedCommand)
+                    RecordFileCommand, RecordDocumentResultCommand, RecordUnprocessedCommand, StoreHintEmbeddingsCommand)
     _OWNER_ONLY = (DismissReviewCommand, ResolveBatchCommand)
 
     def before(self, command: Any, ctx: Context, mode: Mode) -> Result[Decision, ErrorDetail]:
