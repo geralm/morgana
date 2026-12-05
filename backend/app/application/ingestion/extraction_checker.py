@@ -23,7 +23,7 @@ from app.domain.models.enums import (
     ValueStatus,
 )
 from app.domain.rules.card_number_masker import CardNumberMasker
-from app.domain.rules.currency_detector import CurrencyDetector, CurrencyReading
+from app.domain.rules.currency_detector import CurrencyDetector, CurrencyReading, PrintedAmount
 from app.domain.rules.number_text import NumberProblem, NumberText, PrintedAmountReader
 from app.domain.rules.printed_date_reader import PrintedDateReader
 
@@ -215,9 +215,10 @@ class ExtractionChecker:
         return ValueStatus.PENDING if (read.value is not None or required) else None
 
     @staticmethod
-    def _printed_amounts(result: ExtractionResult) -> list[str]:
-        reads: Iterable[Read] = [result.total, *(i.line_total for i in result.items), *(i.unit_price for i in result.items)]
-        return [t for r in reads for t in (r.value, r.source_text) if t]
+    def _printed_amounts(result: ExtractionResult) -> list[PrintedAmount]:
+        reads: Iterable[Read] = [*(i.line_total for i in result.items), *(i.unit_price for i in result.items)]
+        return [PrintedAmount(result.total.value, result.total.source_text, total=True),
+                *(PrintedAmount(r.value, r.source_text) for r in reads)]
 
 
 class _Run:

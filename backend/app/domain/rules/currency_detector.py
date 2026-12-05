@@ -11,12 +11,26 @@ class CurrencyReading:
     foreign: bool           # differs from the home currency (FR-EXT-7)
 
 
+@dataclass(frozen=True)
+class PrintedAmount:
+    """An amount as read (`value`) and the whole printed line it comes from (`line`)."""
+
+    value: str | None
+    line: str | None
+    total: bool = False   # the receipt total's line
+
+
 class CurrencyDetector:
     """Which currency a receipt is in, from the signs and codes printed on it (FR-EXT-7).
 
     Nothing printed → the home currency (no evidence of a foreign one). OCR's `ε` for `€` is the euro.
     A shared sign (`$`, `kr`, `¥`) is the home currency when the home currency uses it; otherwise it is
     foreign with no certain code. Codes and signs that disagree → foreign with no certain code.
+
+    Where a currency counts (DL-81): anywhere in the printed currency field; on amount lines, only next to a
+    number. A symbol (`€`, `$`, `£`) on either side; a code or a sign made of letters (`EUR`, `kr`, `lei`) after
+    the number on any line ("2,49 EUR"), before it only on the total line ("TOTAL EUR 20,00"). So product
+    names that happen to be currency codes ("GEL DUCHA", "CHAMPU GEL 2,49") never make a receipt foreign.
     """
 
     _SIGNS = {
@@ -31,16 +45,41 @@ class CurrencyDetector:
         "¥": {"JPY", "CNY"},
     }
     _CODE = re.compile(r"(?<![A-Za-z])([A-Z]{3})(?![A-Za-z])")
+    _NUMBER = r"\d(?:[\d.,' ]*\d)?"
 
     def __init__(self, known_codes: frozenset[str]) -> None:
         self._known = known_codes
+        tokens = sorted([*self._SIGNS, *self._SHARED], key=len, reverse=True)
+        symbols = [t for t in tokens if not re.search(r"[A-Za-z]", t)]
+        words = [t for t in tokens if re.search(r"[A-Za-z]", t)]
+        sym = "|".join(map(re.escape, symbols))
+        word = "|".join(map(re.escape, words)) + r"|[A-Z]{3}"
+        self._after = re.compile(rf"{self._NUMBER}\s?((?:{sym})|(?:{word}))(?![A-Za-z])")
+        self._symbol_before = re.compile(rf"((?:{sym}))\s?{self._NUMBER}")
+        self._word_before = re.compile(rf"(?<![A-Za-z])((?:{word}))\.?\s?{self._NUMBER}")
 
-    def detect(self, printed: str | None, texts: list[str], home: str) -> CurrencyReading:
+    def detect(self, printed: str | None, amounts: list[PrintedAmount], home: str) -> CurrencyReading:
         home = home.upper()
+        texts = [printed] if printed else []
+        for amount in amounts:
+            for text in (amount.value, amount.line):
+                if text:
+                    texts += self._next_to_numbers(text, amount.total)
+        return self._read(texts, home)
+
+    def _next_to_numbers(self, text: str, total: bool) -> list[str]:
+        """The currency signs and codes printed next to a number in `text` (DL-81)."""
+        found = [m.group(1) for m in self._after.finditer(text)]
+        found += [m.group(1) for m in self._symbol_before.finditer(text)]
+        if total:
+            found += [m.group(1) for m in self._word_before.finditer(text)]
+        return found
+
+    def _read(self, texts: list[str], home: str) -> CurrencyReading:
         candidates: set[str] = set()
         ambiguous_sign: str | None = None
         shown: str | None = None
-        for text in ([printed] if printed else []) + [t for t in texts if t]:
+        for text in texts:
             for sign, code in sorted(self._SIGNS.items(), key=lambda kv: -len(kv[0])):
                 if sign in text:
                     candidates.add(code); shown = shown or sign
