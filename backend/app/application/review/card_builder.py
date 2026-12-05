@@ -166,10 +166,13 @@ class CardBuilder:
     # ---- options and evidence ----------------------------------------------------
 
     def _options(self, item: ReviewItem, text: CardText) -> list[dict[str, Any]]:
+        # Proposals and checks have the standard options, worded in the owner's language; other cards
+        # (classification, candidates) keep each candidate's own label, e.g. a category name.
+        standard = item.kind in self._PROPOSALS or item.kind in (ReviewKind.DATE_CHECK, ReviewKind.TOTAL_MISMATCH)
         options = []
         for index, candidate in enumerate(item.candidates_json):
             key = f"option.{candidate.get('id')}"
-            label = text.t(key) if key in CardText.TEMPLATES["en"] else str(candidate.get("label", ""))
+            label = text.t(key) if standard and key in CardText.TEMPLATES["en"] else str(candidate.get("label", ""))
             options.append({"id": candidate.get("id"), "label": label, "primary": index == 0})
         return options
 

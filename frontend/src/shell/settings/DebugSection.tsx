@@ -4,13 +4,11 @@ import { useI18n } from "../../shared/i18n/I18n";
 import type { ApiError, SettingsView } from "../../types/api";
 import { useServices } from "../AppServices";
 import { ErrorText } from "../ErrorText";
-import { ProposalList } from "./ProposalList";
 
-/** Debug tracing switch with expiry (AD-21, DL-40) and the temporary proposal list (DL-42). */
-export function DebugSection({ settings, onChanged, onReload }: {
+/** Debug tracing switch with expiry (AD-21, DL-40). */
+export function DebugSection({ settings, onChanged }: {
   settings: SettingsView;
   onChanged: (s: SettingsView) => void;
-  onReload: () => void;
 }) {
   const i18n = useI18n();
   const services = useServices();
@@ -40,7 +38,6 @@ export function DebugSection({ settings, onChanged, onReload }: {
         </button>
       </div>
       <ErrorText error={error} />
-      <ProposalList settings={settings} onDecided={onReload} />
     </section>
   );
 }

@@ -1,14 +1,6 @@
 import type { ApiResult, CardSource, ChatMessage, ReviewCard, ReviewDecision } from "../types/api";
 import type { ApiClient } from "./ApiClient";
 
-export interface Proposal {
-  id: string;
-  kind: string;
-  operation: Record<string, unknown>;
-  message_id: string | null;
-  created_at: string;
-}
-
 /** `/api/review-items` (api.md §2): one queue for chat and dashboard (FR-REV-1). */
 export class ReviewApi {
   constructor(private readonly client: ApiClient) {}
@@ -35,18 +27,5 @@ export class ReviewApi {
   /** When the chat opens (DL-50): the reminder message, or null. */
   remind(): Promise<ApiResult<{ message: ChatMessage | null }>> {
     return this.client.post("/review-items/remind");
-  }
-
-  /** Settings → Debug list (DL-42); removed in Epic 3 step 9. */
-  openProposals(): Promise<ApiResult<{ proposals: Proposal[] }>> {
-    return this.client.get("/debug/proposals");
-  }
-
-  approve(id: string): Promise<ApiResult<unknown>> {
-    return this.client.post(`/debug/proposals/${encodeURIComponent(id)}/approve`);
-  }
-
-  reject(id: string): Promise<ApiResult<unknown>> {
-    return this.client.post(`/debug/proposals/${encodeURIComponent(id)}/reject`);
   }
 }

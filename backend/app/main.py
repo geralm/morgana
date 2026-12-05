@@ -39,14 +39,12 @@ from app.agents.tools.tool_result import ToolResult
 from app.agents.tools.write_tools import WriteTools
 from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.messages_controller import MessagesController
-from app.api.controllers.proposals_controller import ProposalsController
 from app.api.controllers.review_controller import ReviewController
 from app.application.conversation.conversation_store import ConversationStore
 from app.application.conversation.message_service import MessageService
 from app.application.query.movement_queries import MovementQueries
 from app.application.review.card_builder import CardBuilder
 from app.application.review.card_invalidator import CardInvalidator
-from app.application.review.proposal_queue import ProposalQueue
 from app.application.review.review_decisions import ReviewDecisions
 from app.application.review.review_reminder import ReviewReminder
 from app.application.review.review_queries import ReviewQueries
@@ -242,8 +240,6 @@ class Container:
                                          self.event_bus, self.review_queries)
         self.messages_controller = MessagesController(self.messages, self.chat_turns, self.review_queries,
                                                       self.result_http_mapper)
-        self.proposals_controller = ProposalsController(ProposalQueue(self.unit_of_work_factory, self.operations),
-                                                        self.result_http_mapper)
         self.review_controller = ReviewController(self.review_queries,
                                                   ReviewDecisions(self.operations, self.review_queries),
                                                   ReviewReminder(self.unit_of_work_factory, self.operations,
@@ -301,7 +297,6 @@ def create_app() -> FastAPI:
     app.include_router(container.settings_controller.router)
     app.include_router(container.events_controller.router)
     app.include_router(container.messages_controller.router)
-    app.include_router(container.proposals_controller.router)
     app.include_router(container.review_controller.router)
     # Starlette runs the last-added middleware first: the setup gate, then the session guard.
     app.middleware("http")(container.session_guard)

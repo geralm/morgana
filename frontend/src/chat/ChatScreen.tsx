@@ -18,10 +18,11 @@ const PAGE = 50;
  * history is reloaded, so what is shown is what was stored (masked, INV-10). Cards follow
  * `card_created` / `card_updated` events (FR-DSH-5). Opening the chat asks for the review reminder (DL-50).
  */
-export function ChatScreen({ initialMode, onLogout, onSettings }: {
+export function ChatScreen({ initialMode, onLogout, onSettings, onReview }: {
   initialMode: Mode;
   onLogout: () => void;
   onSettings: () => void;
+  onReview: () => void;
 }) {
   const i18n = useI18n();
   const services = useServices();
@@ -114,7 +115,7 @@ export function ChatScreen({ initialMode, onLogout, onSettings }: {
         <ModeSwitcher mode={mode} disabled={modeBusy} onChange={(next) => void changeMode(next)} />
         <div className="row end">
           {reviews > 0 && (
-            <button type="button" className="badge" onClick={onSettings}>
+            <button type="button" className="badge" onClick={onReview}>
               {i18n.t("chat.reviews", { count: reviews })}
             </button>
           )}

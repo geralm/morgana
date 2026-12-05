@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 OPEN = ["/api/health", "/api/setup/status"]
-GUARDED = ["/api/settings", "/api/messages", "/api/auth/sessions", "/api/debug/proposals", "/api/settings/usage",
+GUARDED = ["/api/settings", "/api/messages", "/api/auth/sessions", "/api/review-items", "/api/settings/usage",
            "/api/events"]
 SETUP_WITH_SESSION = "/api/setup/capabilities"   # past the setup gate, but needs the session setup issues
 

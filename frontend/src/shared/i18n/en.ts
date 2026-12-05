@@ -93,16 +93,10 @@ export const en = {
   "capability.transcription": "Voice",
   "capability.embeddings": "Search",
 
-  "proposals.title": "Waiting for approval",
-  "proposals.hint": "Temporary list: approval cards in the chat replace it soon.",
-  "proposals.empty": "Nothing is waiting for approval.",
-  "proposals.approve": "Approve",
-  "proposals.reject": "Reject",
-  "proposals.account": "New account: {name}",
-  "proposals.category": "New category: {name}",
-  "proposals.movement": "{type} {amount} on {date}",
-  "proposals.other": "Change: {command}",
-  "proposals.amountMissing": "amount missing",
+  "review.title": "To review",
+  "review.empty": "Nothing to review.",
+  "review.select": "Select to confirm together",
+  "review.confirmSelected": "Confirm selected ({count})",
   "card.updatedBelow": "Updated below",
   "card.answerInWords": "Answer in words",
   "card.evidence": "Based on",
@@ -114,11 +108,6 @@ export const en = {
   "settings.languageHint": "The assistant answers in the language you write in.",
   "language.en": "English",
   "language.es": "Español",
-  "type.expense": "Expense",
-  "type.income": "Income",
-  "type.transfer": "Transfer",
-  "type.refund": "Refund",
-  "type.reimbursement": "Reimbursement",
 } as const;
 
 export type MessageKey = keyof typeof en;
