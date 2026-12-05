@@ -57,6 +57,29 @@ class IAgentLLMResolver(Protocol):
 
 
 @dataclass(frozen=True)
+class Transcript:
+    """What a voice note says, as the provider heard it (FR-CAP-2). Not yet masked."""
+
+    text: str
+
+
+class ITranscriber(Protocol):
+    """The `transcription` capability (ports.md `ITranscriber`, AD-6). Unconfigured → `capability_unavailable`
+    (A22). The audio leaves the instance as recorded; the transcript is masked by the caller (INV-10)."""
+
+    def available(self) -> bool: ...
+
+    async def transcribe(self, audio: bytes, mime_type: str,
+                         language_hint: str | None) -> Result[Transcript, ErrorDetail]: ...
+
+
+class ITranscriberResolver(Protocol):
+    """Builds the transcriber from current settings per voice note, so a Settings change applies to the next one."""
+
+    async def resolve(self) -> Result[ITranscriber, ErrorDetail]: ...
+
+
+@dataclass(frozen=True)
 class Embeddings:
     """Vectors for texts, in order, and the model that made them (vectors of different models never mix)."""
 

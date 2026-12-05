@@ -103,6 +103,9 @@ class DisabledCapability:
                       instructions: str) -> Result[BaseModel, ErrorDetail]:
         return self._unavailable()
 
+    async def transcribe(self, audio: bytes, mime_type: str, language_hint: str | None) -> Result[Any, ErrorDetail]:
+        return self._unavailable()
+
     def _unavailable(self) -> Result[Any, ErrorDetail]:
         return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
             "capability_unavailable", self.MESSAGES[self._capability], {"capability": self._capability.value}))

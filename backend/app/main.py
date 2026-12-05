@@ -16,6 +16,7 @@ from app.adapters.llm.agent_llm_resolver import AgentLLMResolver
 from app.adapters.llm.chat_model_factory import ChatModelFactory
 from app.adapters.llm.debug_tracer import DebugTracer
 from app.adapters.llm.langchain_environment import LangChainEnvironment
+from app.adapters.llm.transcriber_resolver import TranscriberResolver
 from app.adapters.llm.usage_recorder import UsageRecorder
 from app.adapters.llm.vision_llm_resolver import VisionLLMResolver
 from app.adapters.persistence.csv.csv_table_store import CsvTableStore
@@ -242,6 +243,7 @@ class Container:
                                             self.debug_tracer)
         self.agent_llm = AgentLLMResolver(self.chat_models)
         self.vision_llm = VisionLLMResolver(self.chat_models)   # photos (AD-20, A24)
+        self.transcriber = TranscriberResolver(self.chat_models, self.usage_recorder)   # voice notes (FR-CAP-2)
 
         self.command_serializer = CommandSerializer(self.codec)
         for command_type in (UndoGroupCommand, RevertRecordCommand, RecordDocumentCommand, SubmitPlanCommand,

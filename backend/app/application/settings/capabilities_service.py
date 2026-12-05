@@ -122,6 +122,8 @@ class CapabilitiesService:
             return "model is required"
         if capability is Capability.EMBEDDINGS and update.provider is ProviderKind.ANTHROPIC:
             return "Anthropic offers no embeddings: choose OpenAI or a local endpoint"   # DL-78
+        if capability is Capability.TRANSCRIPTION and update.provider is ProviderKind.ANTHROPIC:
+            return "Anthropic offers no speech-to-text: choose OpenAI or a local endpoint"   # DL-97
         if update.provider is ProviderKind.LOCAL:
             if not update.endpoint or not update.endpoint.startswith(("http://", "https://")):
                 return "a local provider needs an http(s) endpoint"
