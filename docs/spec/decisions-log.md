@@ -75,6 +75,8 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-05 | DL-69 | An exact-match attach fills only fields of the existing movement that are empty or `pending`, and adds items only if it has none; a value already set (any source) is never replaced; differences are listed in the operation report. | Epic 5, FR-DUP-3 |
 | 2026-12-05 | DL-70 | First version of `spending()` filters: period, account, and text contained in merchant, note or item text. Category filters arrive with Epic 6. | Epic 5, operations.md §8 |
 | 2026-12-05 | DL-71 | Undoing a group removes the evidence rows it added (evidence has no lifecycle). The audit entry keeps the whole row (`soft_delete`, after empty), so undoing the undo adds it back (`restore`). Other records without lifecycle (tags) are still skipped. | Epic 5, operations.md §6, FR-DUP-3, AC-3 |
+| 2026-12-05 | DL-72 | Tests approved for Epic 5: matching rules at their limits, net vs gross spending, attach never overwrites a set value, a separate pair is never offered again, stored card options keep ids unmasked. They live in `backend/tests/` like the earlier ones (DL-36). | Epic 5, AGENTS.md Tests |
+| 2026-12-05 | DL-73 | Undoing a group never reopens a review card: a card the group resolved becomes `dismissed` (undoing that undo makes it resolved again). An approved card's change, once undone, is not offered again. | Epic 5, operations.md §6, FR-REV-1, AC-3 |
 
 ## Proposed values awaiting the owner's confirmation
 
