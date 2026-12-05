@@ -6,7 +6,7 @@ from typing import Any
 from app.application.review.card_text import CardText
 from app.domain.models.account import Account
 from app.domain.models.document import Document, Evidence
-from app.domain.models.enums import ReviewKind, ReviewStatus
+from app.domain.models.enums import EvidenceKind, ReviewKind, ReviewStatus
 from app.domain.models.movement import Movement
 from app.domain.models.review import ReviewItem
 
@@ -91,6 +91,10 @@ class CardBuilder:
             return t.t("date_check.title"), t.t(f"date_check.{reason}", movement=movement)
         if item.kind is ReviewKind.TOTAL_MISMATCH:
             return t.t("total_mismatch.title"), t.t("total_mismatch.body", movement=movement)
+        if item.kind is ReviewKind.FOREIGN_CURRENCY:
+            return t.t("foreign.title"), t.t("foreign.body", movement=movement,
+                                             printed=str(subject.get("printed") or "?"),
+                                             currency=str(subject.get("currency") or "?"))
         if item.kind is ReviewKind.PENDING_FIELD:
             lines = [t.t("pending_field.body", movement=movement)]
             for f in subject.get("fields", []):
@@ -177,7 +181,7 @@ class CardBuilder:
         # Proposals and checks have the standard options, worded in the owner's language; other cards
         # (classification, candidates) keep each candidate's own label, e.g. a category name.
         standard = item.kind in self._PROPOSALS or item.kind in (ReviewKind.DATE_CHECK, ReviewKind.TOTAL_MISMATCH,
-                                                                 ReviewKind.PENDING_FIELD)
+                                                                 ReviewKind.PENDING_FIELD, ReviewKind.FOREIGN_CURRENCY)
         options = []
         for index, candidate in enumerate(item.candidates_json):
             key = f"option.{candidate.get('id')}"
@@ -191,14 +195,17 @@ class CardBuilder:
         for movement in op.get("movements", []):                       # a proposed registration
             for e in movement.get("evidence", []):
                 found.append({"document_id": e.get("document_id"), "page": e.get("page"),
-                              "source_text": e.get("source_text"), "thumbnail": False})
+                              "source_text": e.get("source_text"), "thumbnail": e.get("kind") == "photo"})
         sums = {"total", "line_total", "receipt_discount", "discount", "*"}
+        totals = {"total"}
         for record_id in item.subject_json.get("record_ids", []):     # records the card is about
             for e in ctx.evidence.get(record_id, []):
                 if item.kind is ReviewKind.TOTAL_MISMATCH and e.field not in sums:
                     continue                                          # VAL-4: only the figures that must add up
+                if item.kind is ReviewKind.FOREIGN_CURRENCY and e.field not in totals:
+                    continue                                          # FR-EXT-7: the printed total
                 found.append({"document_id": e.document_id, "page": e.page, "source_text": e.source_text,
-                              "thumbnail": False})
+                              "thumbnail": e.kind is EvidenceKind.PHOTO})   # a photo shows; a PDF opens at `page`
         if not found and item.message_id in ctx.documents:            # the message that led to it
             document = ctx.documents[item.message_id]
             found.append({"document_id": document.id, "page": None, "source_text": document.text,

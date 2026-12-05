@@ -18,9 +18,11 @@ from app.domain.models.enums import (
     AccountSource,
     Actor,
     AuditAction,
+    CurrencyChoice,
     DecidedBy,
     EvidenceKind,
     Lifecycle,
+    Mode,
     MovementType,
     ReviewKind,
     ValueSource,
@@ -78,13 +80,14 @@ class _PendingFromDocument:
     _KINDS = (EvidenceKind.DOCUMENT_TEXT, EvidenceKind.PHOTO)
     _MONEY = {"total", "line_total", "unit_price"}
 
-    def follow_up(self, movement: Movement, items: list[Item], evidence: list[Evidence]) -> FollowUp | None:
+    def follow_up(self, movement: Movement, items: list[Item], evidence: list[Evidence],
+                  foreign: bool) -> FollowUp | None:
         by_id = {i.id: i for i in items}
         fields: list[dict[str, Any]] = []
         for row in evidence:
             if row.kind not in self._KINDS:
                 continue
-            if movement.original_amount_text is not None and row.field in self._MONEY:
+            if foreign and row.field in self._MONEY:
                 continue   # a foreign amount is asked by its `foreign_currency` card (FR-EXT-7)
             item = by_id.get(row.item_id) if row.item_id else None
             status_field = (self._ITEM if item else self._MOVEMENT).get(row.field)
@@ -118,10 +121,14 @@ class RegisterMovementsHandler:
         if account_id is None:
             return Result.fail(ErrorType.VALIDATION_ERROR,
                                ErrorDetail("VAL-5", "No account given and no default account set.", {"rule": "VAL-5"}))
+        currency_choice = new.currency_choice
+        if new.foreign_currency and currency_choice is None and hc.mode is Mode.AUTOMATIC \
+                and hc.actor is Actor.AGENT and not hc.approved_proposal:
+            currency_choice = CurrencyChoice.CONVERT   # FR-EXT-7: Automatic converts; the amount stays pending
         movement = Movement(
             id=hc.ids.new_id(), type=new.type, type_status=new.type_status, date=new.date,
             date_status=new.date_status, amount_minor=new.amount_minor, amount_status=new.amount_status,
-            original_amount_text=hc.mask(new.original_amount_text), currency_choice=new.currency_choice,
+            original_amount_text=hc.mask(new.original_amount_text), currency_choice=currency_choice,
             account_id=account_id, account_source=account_source, counter_account_id=new.counter_account_id,
             merchant=hc.mask(new.merchant), merchant_status=new.merchant_status, category_id=new.category_id,
             category_source=new.category_source, category_status=new.category_status,
@@ -164,9 +171,13 @@ class RegisterMovementsHandler:
                 id=hc.ids.new_id(), document_id=e.document_id, movement_id=movement.id,
                 item_id=items[e.item_position - 1].id if e.item_position else None, kind=e.kind, page=e.page,
                 field=e.field, source_text=hc.mask(e.source_text), created_at=now))
-        asked = self._pending.follow_up(movement, items, evidence)
+        asked = self._pending.follow_up(movement, items, evidence, foreign=bool(new.foreign_currency))
         if asked is not None:
             hc.follow_ups.append(asked)
+        if new.foreign_currency and currency_choice is None:   # FR-EXT-7: the owner chooses
+            hc.follow_ups.append(FollowUp(ReviewKind.FOREIGN_CURRENCY, "FR-EXT-7", {
+                "movement_id": movement.id, "currency": new.foreign_currency,
+                "printed": movement.original_amount_text, "as_is_minor": new.foreign_as_is_minor}))
 
         for repository, records in (("movements", [movement]), ("items", items), ("receipt_discounts", discounts),
                                     ("item_tags", item_tags), ("movement_tags", movement_tags),

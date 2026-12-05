@@ -29,6 +29,10 @@ class CardText:
             "pending_field.line": "{field}: printed “{printed}”",
             "pending_field.item": "line {position}, {field}",
             "option.keep_pending": "Keep pending",
+            "foreign.title": "Receipt in another currency",
+            "foreign.body": "{movement} is in {currency}: {printed}. Convert it (you tell me the amount in your "
+                            "currency), don't register it, or keep the number as is?",
+            "option.convert": "Convert", "option.drop": "Don't register it", "option.keep": "Keep the number as is",
             "generic.title": "Needs your review",
             "cmd.register": "Register {movement}", "cmd.edit": "Change {fields} of {movement}",
             "cmd.set_type": "Make {movement} a {type}", "cmd.delete": "Delete {movement}",
@@ -60,6 +64,10 @@ class CardText:
             "pending_field.line": "{field}: impreso «{printed}»",
             "pending_field.item": "línea {position}, {field}",
             "option.keep_pending": "Dejar pendiente",
+            "foreign.title": "Recibo en otra moneda",
+            "foreign.body": "{movement} está en {currency}: {printed}. ¿Lo convierto (me dices el importe en tu "
+                            "moneda), no lo registro o guardo el número tal cual?",
+            "option.convert": "Convertir", "option.drop": "No registrarlo", "option.keep": "Guardar el número tal cual",
             "generic.title": "Necesita tu revisión",
             "cmd.register": "Registrar {movement}", "cmd.edit": "Cambiar {fields} de {movement}",
             "cmd.set_type": "Convertir {movement} en {type}", "cmd.delete": "Borrar {movement}",

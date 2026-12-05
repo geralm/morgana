@@ -142,6 +142,8 @@ class ExtractionChecker:
             date=date, date_status=ValueStatus.CONFIRMED if date else ValueStatus.PENDING,
             amount_minor=total, amount_status=ValueStatus.CONFIRMED if total is not None else ValueStatus.PENDING,
             original_amount_text=(result.total.value or result.total.source_text) if foreign else None,
+            foreign_currency=(currency.code or currency.printed or "?") if foreign else None,
+            foreign_as_is_minor=self._as_is(result.total.value, ctx.exponent) if foreign else None,
             account_id=account.id if account else None,
             account_source=AccountSource.DOCUMENT if account else AccountSource.DEFAULT,
             merchant=merchant, merchant_status=ValueStatus.CONFIRMED if merchant else ValueStatus.PENDING,
@@ -169,6 +171,12 @@ class ExtractionChecker:
             run.pending(name, position, read, "negative")
             return None
         return minor
+
+    def _as_is(self, printed: str | None, exponent: int) -> int | None:
+        """The foreign total as a plain number for "keep the number as is" (FR-EXT-7); refused → not offered."""
+        reading = self._amounts.read(printed, exponent)
+        minor = self._amounts.minor(reading)
+        return minor if minor is not None and minor > 0 else None
 
     def _quantity(self, run: _Run, position: int, read: Read) -> Decimal | None:
         if read.value is None:

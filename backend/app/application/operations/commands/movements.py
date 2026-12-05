@@ -64,6 +64,10 @@ class NewMovement:
     amount_status: ValueStatus
     original_amount_text: str | None = None
     currency_choice: CurrencyChoice | None = None
+    # A foreign currency read on a document (FR-EXT-7): the sign or code, and the printed total read as a
+    # plain number for "keep as is". Not stored as such: they decide the currency choice or its card.
+    foreign_currency: str | None = None
+    foreign_as_is_minor: int | None = None
     account_id: str | None = None
     account_source: AccountSource = AccountSource.DEFAULT
     counter_account_id: str | None = None

@@ -36,14 +36,34 @@ class ReviewItemFactory:
         return self._item(kind, subject, list(_APPROVE_OPTIONS), command_json, data_version, trigger_id)
 
     def follow_up(self, follow_up: FollowUp, data_version: int, trigger_id: str | None) -> ReviewItem:
-        """`date_check` (VAL-3, DL-6), `total_mismatch` (VAL-4) or `pending_field` (FR-EXT-4, DL-62)."""
-        options = ([{"id": "keep_pending", "label": "Keep pending", "operation": "none"}]
-                   if follow_up.kind is ReviewKind.PENDING_FIELD else
-                   [{"id": "confirm", "label": "Keep as is", "operation": "none"}])
+        """`date_check` (VAL-3, DL-6), `total_mismatch` (VAL-4), `pending_field` (FR-EXT-4, DL-62) or
+        `foreign_currency` (FR-EXT-7)."""
+        if follow_up.kind is ReviewKind.FOREIGN_CURRENCY:
+            options = self._currency_options(follow_up.subject)
+        elif follow_up.kind is ReviewKind.PENDING_FIELD:
+            options = [{"id": "keep_pending", "label": "Keep pending", "operation": "none"}]
+        else:
+            options = [{"id": "confirm", "label": "Keep as is", "operation": "none"}]
         subject = {**follow_up.subject, "rule": follow_up.rule,
                    "record_ids": self._subjects.of_follow_up(follow_up.subject)}
         return self._item(follow_up.kind, subject, options, None,
                           data_version, trigger_id)
+
+    @staticmethod
+    def _currency_options(subject: dict[str, Any]) -> list[dict[str, Any]]:
+        """FR-EXT-7: convert (amount pending until the owner gives it), drop, or keep the number as is."""
+        movement_id = subject["movement_id"]
+
+        def edit(changes: dict[str, Any]) -> dict[str, Any]:
+            return {"command": "edit_fields", "record_type": "movement", "record_id": movement_id, "changes": changes}
+
+        options = [{"id": "convert", "label": "Convert", "operation": edit({"currency_choice": "convert"})},
+                   {"id": "drop", "label": "Don't register it",
+                    "operation": {"command": "soft_delete", "movement_ids": [movement_id]}}]
+        if subject.get("as_is_minor"):
+            options.append({"id": "keep", "label": "Keep the number as is", "operation": edit(
+                {"currency_choice": "keep", "amount_minor": subject["as_is_minor"]})})
+        return options
 
     def _item(self, kind: ReviewKind, subject: dict[str, Any], candidates: list[dict[str, Any]],
               command_json: dict[str, Any] | None, data_version: int, trigger_id: str | None) -> ReviewItem:
