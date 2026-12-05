@@ -7,8 +7,12 @@ from typing import Any
 
 from app.application.query.analysis_dataset import AnalysisDataset, Dataset
 from app.application.query.analysis_filters import AnalysisFilters
-from app.domain.models.enums import MovementType
-from app.domain.models.movement import Movement
+from decimal import Decimal
+
+from app.domain.models.enums import MovementType, ValueStatus
+from app.domain.models.movement import Item, Movement
+from app.domain.rules.month_periods import Period
+from app.domain.rules.price_basis import Basis, PriceBasis
 from app.domain.rules.spending_rule import SpendingRule
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -36,6 +40,7 @@ class _Part:
     category_id: str | None
     gross: int
     back: int
+    item: Item | None = None
 
 
 class QueryEngine:
@@ -49,10 +54,14 @@ class QueryEngine:
     """
 
     GROUPS = ("month", "merchant", "account", "category", "top_category")
+    RANK_BY = ("product", "merchant", "category", "top_category")
+    ORDERS = ("date_desc", "date_asc", "amount_desc", "amount_asc")
 
     def __init__(self, units: IUnitOfWorkFactory, normalizer: TextNormalizer) -> None:
         self._dataset = AnalysisDataset(units, normalizer)
+        self._norm = normalizer
         self._rule = SpendingRule()
+        self._prices = PriceBasis()
 
     async def spending(self, date_from: dt.date | None, date_to: dt.date | None,
                        filters: AnalysisFilters = AnalysisFilters(), group_by: str | None = None,
@@ -62,8 +71,11 @@ class QueryEngine:
         loaded = await self._dataset.load(date_from, date_to, filters, (MovementType.EXPENSE,))
         if not loaded.is_success:
             return loaded
-        ds = loaded.value
-        parts, pending, unclassified, discounts = self._parts(ds, filters, group_by)
+        return Result.ok(self._spending(loaded.value, loaded.value.movements, filters, group_by, net))
+
+    def _spending(self, ds: Dataset, movements: list[Movement], filters: AnalysisFilters, group_by: str | None,
+                  net: bool) -> QueryResult:
+        parts, pending, unclassified, discounts = self._parts(ds, movements, filters, group_by in ("category", "top_category"))
         groups: dict[Any, dict[str, Any]] = {}
         for part in parts:
             row = groups.setdefault(self._group(part, group_by, ds),
@@ -84,20 +96,20 @@ class QueryEngine:
             extra["unclassified"] = {"count": len(unclassified), "ids": unclassified}
         if discounts:
             extra["receipt_discounts_minor"] = discounts
-        return Result.ok(QueryResult(rows, totals, "net" if net else "gross",
-                                     {"count": len(pending), "ids": pending}, ds.data_version, extra=extra))
+        return QueryResult(rows, totals, "net" if net else "gross",
+                           {"count": len(pending), "ids": pending}, ds.data_version, extra=extra)
 
-    def _parts(self, ds: Dataset, filters: AnalysisFilters,
-               group_by: str | None) -> tuple[list[_Part], list[str], list[str], int]:
+    def _parts(self, ds: Dataset, movements: list[Movement], filters: AnalysisFilters,
+               by_items: bool) -> tuple[list[_Part], list[str], list[str], int]:
         """Counted parts, pending record ids (FR-ANA-5), unclassified ids, and receipt discounts of the parts."""
-        by_items = filters.item_level or group_by in ("category", "top_category")
+        by_items = by_items or filters.item_level
         categories = self._dataset.expand(ds, filters.category_ids)
         uncategorized = dataclasses.replace(filters, category_ids=())
         parts: list[_Part] = []
         pending: list[str] = []
         unclassified: list[str] = []
         discounts = 0
-        for m in ds.movements:
+        for m in movements:
             items = ds.items.get(m.id, [])
             back = ds.linked_back.get(m.id, 0)
             if not by_items or not items:
@@ -124,11 +136,184 @@ class QueryEngine:
                 if m.date is None or amount is None:
                     pending.append(item.id)
                     continue
-                parts.append(_Part(m, item.category_id, amount, shares[item.id]))
+                parts.append(_Part(m, item.category_id, amount, shares[item.id], item))
                 used = True
             if used:
                 discounts += ds.receipt_discounts.get(m.id, 0)
         return parts, pending, unclassified, discounts
+
+    async def compare_periods(self, periods: list[Period], filters: AnalysisFilters = AnalysisFilters(),
+                              group_by: str | None = None, net: bool = True,
+                              metric: str = "spending") -> Result[QueryResult, ErrorDetail]:
+        """Spending per period from one read, so every period has the same data version (FR-ANA-1, DL-88)."""
+        if metric != "spending":
+            return self._invalid("Unknown metric.", {"metric": metric, "allowed": ["spending"]})
+        if not 1 <= len(periods) <= 24:
+            return self._invalid("Compare between 1 and 24 periods.", {"periods": len(periods)})
+        if group_by is not None and group_by not in self.GROUPS:
+            return self._invalid("Unknown grouping.", {"group_by": group_by, "allowed": list(self.GROUPS)})
+        loaded = await self._dataset.load(min(p.start for p in periods), max(p.end for p in periods), filters,
+                                          (MovementType.EXPENSE,))
+        if not loaded.is_success:
+            return loaded
+        ds = loaded.value
+        rows: list[dict[str, Any]] = []
+        pending: list[str] = []
+        for p in periods:
+            inside = [m for m in ds.movements if m.date is None or p.start <= m.date <= p.end]
+            r = self._spending(ds, inside, filters, group_by, net)
+            rows.append({"period": p.label, "start": p.start.isoformat(), "end": p.end.isoformat(),
+                         "partial": p.partial, **r.totals, "pending": r.excluded_pending["count"],
+                         **({"groups": r.rows} if group_by else {})})
+            pending += [i for i in r.excluded_pending["ids"] if i not in pending]
+        return Result.ok(QueryResult(rows, {"periods": len(periods)}, "net" if net else "gross",
+                                     {"count": len(pending), "ids": pending}, ds.data_version))
+
+    async def rank(self, by: str, metric: str = "count", date_from: dt.date | None = None,
+                   date_to: dt.date | None = None, filters: AnalysisFilters = AnalysisFilters(),
+                   top_n: int = 10, net: bool = True) -> Result[QueryResult, ErrorDetail]:
+        """Most frequent or most expensive products, shops or categories (DL-87). A product is its normalized text,
+        or its equivalence group when it belongs to an active one (FR-CLS-9)."""
+        if by not in self.RANK_BY or metric not in ("count", "amount") or not 1 <= top_n <= 100:
+            return self._invalid("Rank by product, merchant, category or top_category; metric count or amount; "
+                                 "top_n 1-100.", {"by": by, "metric": metric, "top_n": top_n})
+        loaded = await self._dataset.load(date_from, date_to, filters, (MovementType.EXPENSE,))
+        if not loaded.is_success:
+            return loaded
+        ds = loaded.value
+        if by != "product":
+            r = self._spending(ds, ds.movements, filters, by, net)
+            rows = [{"key": row["group"], "count": row["movements"], "amount_minor": row["amount_minor"]}
+                    for row in r.rows]
+            return Result.ok(QueryResult(self._top(rows, metric, top_n), r.totals, r.basis, r.excluded_pending,
+                                         ds.data_version, extra={**r.extra, "by": by, "metric": metric}))
+        parts, pending, _, _ = self._parts(ds, ds.movements, filters, True)
+        items = {i.id: (m, i) for m in ds.movements for i in ds.items.get(m.id, [])}
+        products: dict[str, dict[str, Any]] = {}
+
+        def product(item: Item) -> dict[str, Any]:
+            norm = self._norm.normalize(item.original_text)
+            group = ds.group_of_text.get(norm)
+            key = f"group:{group}" if group else norm
+            return products.setdefault(key, {"key": ds.groups[group].name if group else item.original_text,
+                                             "equivalence_group_id": group, "texts": set(), "count": 0,
+                                             "quantity": Decimal(0), "amount_minor": 0})
+
+        for part in parts:
+            if part.item is None:
+                continue
+            row = product(part.item)
+            row["count"] += 1
+            row["texts"].add(part.item.original_text)
+            row["quantity"] += self._quantity(part.item)
+            row["amount_minor"] += part.gross - (part.back if net else 0)
+        amount_pending = [i for i in pending if i in items]
+        for item_id in amount_pending:     # a line with an unread amount still counts as a purchase
+            row = product(items[item_id][1])
+            row["count"] += 1
+            row["texts"].add(items[item_id][1].original_text)
+            row["quantity"] += self._quantity(items[item_id][1])
+        rows = [{**r, "texts": sorted(r["texts"]), "quantity": str(r["quantity"])} for r in products.values()]
+        undated = [i for i in pending if i not in items]
+        left_out = amount_pending if metric == "amount" else []
+        return Result.ok(QueryResult(self._top(rows, metric, top_n), {"products": len(rows)}, "net" if net else "gross",
+                                     {"count": len(left_out) + len(undated), "ids": left_out + undated},
+                                     ds.data_version, extra={"by": by, "metric": metric}))
+
+    async def price_history(self, basis: str = Basis.PAID_UNIT_PRICE.value, item_text: str | None = None,
+                            equivalence_group_id: str | None = None, date_from: dt.date | None = None,
+                            date_to: dt.date | None = None,
+                            filters: AnalysisFilters = AnalysisFilters()) -> Result[QueryResult, ErrorDetail]:
+        """Price of one product over time on a basis (FR-ANA-7, AC-9). A product is its exact normalized text or
+        an equivalence group, never a similar name (FR-CLS-9). Lines lacking data are excluded and counted."""
+        try:
+            chosen = Basis(basis)
+        except ValueError:
+            return self._invalid("Unknown price basis.", {"basis": basis, "allowed": [b.value for b in Basis]})
+        if (item_text is None) == (equivalence_group_id is None):
+            return self._invalid("Give a product text or an equivalence group.", {})
+        loaded = await self._dataset.load(date_from, date_to, filters, (MovementType.EXPENSE,))
+        if not loaded.is_success:
+            return loaded
+        ds = loaded.value
+        if equivalence_group_id is not None:
+            if equivalence_group_id not in ds.groups:
+                return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "No such equivalence group.",
+                                                                    {"equivalence_group_id": equivalence_group_id}))
+            texts = {t for t, g in ds.group_of_text.items() if g == equivalence_group_id}
+        else:
+            texts = {self._norm.normalize(item_text or "")}
+        lines = [(m, i) for m in ds.movements for i in ds.items.get(m.id, [])
+                 if self._norm.normalize(i.original_text) in texts
+                 and self._dataset.item_matches(ds, m, i, filters, self._dataset.expand(ds, filters.category_ids))]
+        if not lines and item_text is not None:
+            wanted = self._norm.normalize(item_text)
+            similar = sorted({i.original_text for m in ds.movements for i in ds.items.get(m.id, [])
+                              if wanted and wanted in self._norm.normalize(i.original_text)})[:10]
+            return Result.fail(ErrorType.NOT_FOUND, ErrorDetail(
+                "not_found", "No purchase with exactly this product text.", {"item_text": item_text,
+                                                                            "texts_containing_it": similar}))
+        rows: list[dict[str, Any]] = []
+        pending: list[str] = []
+        missing: list[str] = []
+        reasons: dict[str, int] = {}
+        for m, item in sorted(lines, key=lambda mi: (mi[0].date or dt.date.min, mi[1].position)):
+            price = self._prices.price(item, chosen)
+            if m.date is None or (not price.is_success and price.error_details.code == "pending"):
+                pending.append(item.id)
+            elif not price.is_success:
+                missing.append(item.id)
+                reasons[price.error_details.code] = reasons.get(price.error_details.code, 0) + 1
+            else:
+                rows.append({"date": m.date.isoformat(), "merchant": m.merchant, "text": item.original_text,
+                             "price_minor": price.value, "movement_id": m.id, "item_id": item.id})
+        prices = [r["price_minor"] for r in rows]
+        totals = {"purchases": len(rows)}
+        if prices:
+            totals.update(first_minor=prices[0], last_minor=prices[-1], min_minor=min(prices), max_minor=max(prices))
+        return Result.ok(QueryResult(rows, totals, chosen.value, {"count": len(pending), "ids": pending},
+                                     ds.data_version, {"count": len(missing), "ids": missing, "reasons": reasons},
+                                     extra={"texts": sorted(texts)}))
+
+    async def movements(self, date_from: dt.date | None = None, date_to: dt.date | None = None,
+                        filters: AnalysisFilters = AnalysisFilters(), order: str = "date_desc", offset: int = 0,
+                        limit: int = 50) -> Result[QueryResult, ErrorDetail]:
+        """Records in the filter, one page at a time (operations.md §8). A listing: values with their status,
+        no sums."""
+        if order not in self.ORDERS or offset < 0 or not 1 <= limit <= 500:
+            return self._invalid("Unknown order or page.", {"order": order, "allowed": list(self.ORDERS)})
+        loaded = await self._dataset.load(date_from, date_to, filters, filters.types)
+        if not loaded.is_success:
+            return loaded
+        ds = loaded.value
+        categories = self._dataset.expand(ds, filters.category_ids)
+        kept = [m for m in ds.movements if not filters.item_level
+                or any(self._dataset.item_matches(ds, m, i, filters, categories) for i in ds.items.get(m.id, []))
+                or (not ds.items.get(m.id) and self._dataset.item_matches(ds, m, None, filters, categories))]
+        field, reverse = ("date", order == "date_desc") if order.startswith("date") else ("amount_minor", order == "amount_desc")
+        known = sorted((m for m in kept if getattr(m, field) is not None), key=lambda m: (getattr(m, field), m.id),
+                       reverse=reverse)
+        ordered = known + [m for m in kept if getattr(m, field) is None]
+        rows = [{"id": m.id, "date": m.date.isoformat() if m.date else None, "type": m.type.value,
+                 "merchant": m.merchant, "amount_minor": m.amount_minor, "amount_status": m.amount_status.value,
+                 "category": ds.category_path(m.category_id), "products": len(ds.items.get(m.id, [])),
+                 "account": ds.accounts[m.account_id].name if m.account_id in ds.accounts else None,
+                 "note": m.note, "decided_by": m.decided_by.value if m.decided_by else None}
+                for m in ordered[offset:offset + limit]]
+        return Result.ok(QueryResult(rows, {"count": len(kept)}, "listing", {}, ds.data_version,
+                                     extra={"offset": offset, "limit": limit, "order": order}))
+
+    @staticmethod
+    def _quantity(item: Item) -> Decimal:
+        """DL-85: no printed quantity is 1; an unread one adds nothing."""
+        if item.quantity is None:
+            return Decimal(0) if item.quantity_status is ValueStatus.PENDING else Decimal(1)
+        return Decimal(item.quantity)
+
+    @staticmethod
+    def _top(rows: list[dict[str, Any]], metric: str, top_n: int) -> list[dict[str, Any]]:
+        field = "count" if metric == "count" else "amount_minor"
+        return sorted(rows, key=lambda r: (-r[field], str(r["key"])))[:top_n]
 
     @staticmethod
     def _group(part: _Part, group_by: str | None, ds: Dataset) -> Any:

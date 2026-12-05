@@ -1,19 +1,8 @@
 from __future__ import annotations
 
-import datetime as dt
 from dataclasses import dataclass, field
 
 from app.domain.models.enums import DecidedBy, MovementType
-
-
-@dataclass(frozen=True)
-class Period:
-    """An inclusive date range with its label; `partial` when it ends after today (DL-88)."""
-
-    start: dt.date
-    end: dt.date
-    label: str
-    partial: bool = False
 
 
 @dataclass(frozen=True)
