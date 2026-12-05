@@ -20,7 +20,8 @@ class PlanStepArg(BaseModel):
     args: dict[str, Any] = Field(description="That tool's arguments, exactly as you would pass them.")
     description: str = Field(min_length=1, max_length=300, description="One short line the owner reads.")
     depends_on: list[str] = Field(default_factory=list, max_length=20, description=(
-        "Ids of earlier steps (s1, s2, …) this one needs; it is skipped if one of them cannot run."))
+        "Ids of earlier steps this one needs (your steps are s1, s2, … in order; a file's registration steps are f1, "
+        "f2, …); it is skipped if one of them cannot run."))
 
 
 class SubmitPlanArgs(BaseModel):
@@ -66,7 +67,8 @@ class PlanTools:
             if result.is_success:
                 turn.outputs.plan_id = result.value.details.get("plan_id")
             return self._results.operation(result) if not result.is_success else self._results.dump({
-                "status": "planned", "plan_id": turn.outputs.plan_id, "steps": len(plan),
+                "status": "planned", "plan_id": turn.outputs.plan_id, "steps": result.value.details.get("steps"),
+                "file_steps": result.value.details.get("file_steps"),
                 "note": "Nothing was changed. The owner chooses on the plan card how to run it."})
 
         return [StructuredTool.from_function(

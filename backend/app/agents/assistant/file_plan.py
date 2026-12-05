@@ -22,7 +22,7 @@ class FilePlan:
 
     def steps(self, outcomes: list[IngestionOutcome], currency: str) -> list[dict[str, Any]]:
         return [{"command": self._serializer.to_json(command), "description": self._line(command, currency),
-                 "depends_on": []}
+                 "depends_on": [], "from_file": True}
                 for outcome in outcomes for command in outcome.planned_commands]
 
     async def ensure(self, turn: TurnContext) -> None:

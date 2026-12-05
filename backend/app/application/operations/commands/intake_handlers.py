@@ -140,7 +140,16 @@ class SubmitPlanHandler:
     async def handle(self, command: SubmitPlanCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         if not command.summary.strip() or not command.steps or len(command.steps) > self.MAX_STEPS:
             return self._invalid("A plan needs a summary and 1 to 50 steps.")
-        steps: list[dict[str, Any]] = []
+        found = await hc.require("plans", command.plan_id) if command.plan_id else None
+        if found is not None and not found.is_success:
+            return found
+        if found is not None and found.value.status is not PlanStatus.DRAFT:
+            return Result.fail(ErrorType.CONFLICT, ErrorDetail("plan_closed", "That plan already ran."))
+        # A file's registration steps (`f1`, `f2`…, DL-115) come first; the assistant's own steps are `s1`, `s2`…
+        # A revision keeps the earlier files' steps: the assistant cannot restate them (DL-113).
+        kept = [s for s in found.value.steps_json if s.get("from_file")] if found is not None else []
+        steps: list[dict[str, Any]] = list(kept)
+        counts = {"f": len(kept), "s": 0}
         for n, step in enumerate(command.steps, start=1):
             parsed = self._serializer.from_json(step.get("command") or {})
             if not parsed.is_success:
@@ -153,18 +162,20 @@ class SubmitPlanHandler:
             targets = await self._targets.versions(hc.uow, stored)
             if not targets.is_success:
                 return targets
-            steps.append({"step_id": f"s{n}", "depends_on": depends, "description": hc.mask(str(step.get("description")
-                          or stored["command"])), "command": stored, "targets": targets.value})
+            prefix = "f" if step.get("from_file") else "s"
+            counts[prefix] += 1
+            steps.append({"step_id": f"{prefix}{counts[prefix]}", "depends_on": depends,
+                          "description": hc.mask(str(step.get("description") or stored["command"])),
+                          "command": stored, "targets": targets.value,
+                          **({"from_file": True} if prefix == "f" else {})})
+        if len(steps) > self.MAX_STEPS:
+            return self._invalid("A plan needs a summary and 1 to 50 steps.")
         meta = await hc.uow.meta.get()
         if not meta.is_success:
             return meta
+        hc.report.update(steps=len(steps), file_steps=sum(1 for s in steps if s.get("from_file")))
         summary = hc.mask(command.summary) or ""
-        if command.plan_id:
-            found = await hc.require("plans", command.plan_id)
-            if not found.is_success:
-                return found
-            if found.value.status is not PlanStatus.DRAFT:
-                return Result.fail(ErrorType.CONFLICT, ErrorDetail("plan_closed", "That plan already ran."))
+        if found is not None:
             revised = dataclasses.replace(found.value, steps_json=steps, summary=summary,
                                           data_version=meta.value.data_version)
             updated = await hc.writer.update("plans", found.value, revised)

@@ -28,6 +28,7 @@ class AcceptedMessage:
     text: str             # masked, as stored
     review_item_id: str | None = None   # the open card this message answers in words (FR-REV-4)
     files: tuple[IncomingFile, ...] = ()   # read by ingestion before the assistant answers (agents.md §1)
+    answers_plan: bool = False   # the card answered is a draft plan (DL-110)
 
 
 @dataclass(frozen=True)
@@ -76,10 +77,12 @@ class MessageService:
                 return mime
             name = (filename or "file").rsplit("/", 1)[-1][:UploadPolicy.MAX_NAME]
             incoming.append(IncomingFile(self._ids.new_id(), name, mime.value, data))
+        answers_plan = False
         if review_item_id is not None:
             answerable = await self._open_card(review_item_id)
             if not answerable.is_success:
                 return answerable
+            answers_plan = answerable.value
         message_id, reply_id = self._ids.new_id(), self._ids.new_id()
         document_id: str | None = None
         if text.strip():
@@ -93,10 +96,10 @@ class MessageService:
         if not stored.is_success:
             return stored
         return Result.ok(AcceptedMessage(message_id, reply_id, document_id, stored.value.content, review_item_id,
-                                         tuple(incoming)))
+                                         tuple(incoming), answers_plan))
 
-    async def _open_card(self, review_item_id: str) -> Result[None, ErrorDetail]:
-        """Only an open card can be answered in words; a plan card while it is a draft (DL-110)."""
+    async def _open_card(self, review_item_id: str) -> Result[bool, ErrorDetail]:
+        """Only an open card can be answered in words; a plan card while it is a draft (DL-110). True for a plan."""
         async with self._units.read() as uow:
             found = await uow.review_items.get(review_item_id)
             plan = await uow.plans.get(review_item_id) if found.is_success and found.value is None else None
@@ -106,14 +109,14 @@ class MessageService:
             if plan.value.status is not PlanStatus.DRAFT:
                 return Result.fail(ErrorType.CONFLICT, ErrorDetail("not_open", "This plan already ran.",
                                                                    {"id": review_item_id}))
-            return Result.ok(None)
+            return Result.ok(True)
         if found.value is None:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Review item not found.",
                                                                 {"id": review_item_id}))
         if found.value.status is not ReviewStatus.OPEN:
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("not_open", "This card was already decided.",
                                                                {"id": review_item_id}))
-        return Result.ok(None)
+        return Result.ok(False)
 
     async def history(self, before: dt.datetime | None, limit: int) -> Result[list[ConversationMessage], ErrorDetail]:
         return await self._store.page(before, limit)

@@ -21,6 +21,7 @@ class TurnContext:
     documents: tuple[dict[str, Any], ...] = ()   # ingestion facts for the files of this message (DL-59)
     outputs: TurnOutputs = field(default_factory=TurnOutputs, compare=False)   # results and attachments (DL-83)
     evidence_kind: EvidenceKind = EvidenceKind.MESSAGE   # `transcript` when the turn's text is a voice note (FR-CAP-2)
+    answers_plan: bool = False   # `answering` is a draft plan, to revise with submit_plan (DL-110)
 
     def operation_context(self) -> Context:
         """Every tool write is an agent write triggered by this message (audit: actor, trigger)."""

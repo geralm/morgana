@@ -113,7 +113,7 @@ class ChatTurnRunner:
             else:
                 turn = TurnContext(accepted.message_id, document_id, text, facts.value, accepted.review_item_id,
                                    tuple([*(self._facts(o) for o in outcomes), *(self._note(n) for n in notes if not n.transcript)]),
-                                   evidence_kind=evidence_kind)
+                                   evidence_kind=evidence_kind, answers_plan=accepted.answers_plan)
                 turn.outputs.planned_steps = self._file_plan.steps(outcomes, facts.value.home_currency)   # DL-115
                 result = await self._graph.run(turn, self._memory.messages(history.value, accepted.message_id),
                                                on_token)
