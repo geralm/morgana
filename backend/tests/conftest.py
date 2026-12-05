@@ -224,6 +224,40 @@ class StandIns:
             await on_token(str(result.get("status", "")))
             return Result.ok(TurnOutcome(reply=str(result.get("status", "")), tool_calls=1 if args else 0))
 
+    class Decider:
+        """The `agent` capability answering the decider (DL-100): for each question, the option whose label starts with
+        `prefer`, else the first option. `answers`, when given, is sent as is instead (to try unusable answers)."""
+
+        def __init__(self, prefer: str = "Same purchase", answers: list[dict[str, str]] | None = None) -> None:
+            self.prefer, self.answers, self.asked = prefer, answers, []
+
+        def available(self) -> bool:
+            return True
+
+        async def structured(self, system: str, content: list[Any], schema: Any) -> Any:
+            from app.shared.result import Result
+            text = content[0].text
+            self.asked.append(text)
+            if self.answers is not None:
+                return Result.ok(schema.model_validate({"choices": self.answers}))
+            options: dict[str, list[tuple[str, str]]] = {}
+            question = ""
+            for line in text.split("\n"):
+                if not line.startswith(" "):
+                    question = line.split(":", 1)[0]
+                    options[question] = []
+                else:
+                    code, label = line.strip().split(": ", 1)
+                    options[question].append((code, label))
+            return Result.ok(schema.model_validate({"choices": [
+                {"question": q, "option": next((c for c, label in found if label.startswith(self.prefer)), found[0][0])}
+                for q, found in options.items() if found]}))
+
+    @classmethod
+    def install_decider(cls, container: Any, decider: "StandIns.Decider") -> "StandIns.Decider":
+        container.operations._decider._agent_llm = cls.Resolver(decider)
+        return decider
+
     @classmethod
     def install_ingestion(cls, container: Any, reader: Any = None, vision: Any = None) -> "StandIns.Extractor":
         """Puts the stand-ins in the ingestion graph; returns the extractor, which records what it was asked to read."""
