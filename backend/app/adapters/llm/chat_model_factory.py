@@ -41,6 +41,20 @@ class ChatModelFactory:
         self._local = LocalChatModelBuilder()
 
     async def build(self, capability: Capability) -> Result[BuiltModel | None, ErrorDetail]:
+        resolved = await self.provider(capability)
+        if not resolved.is_success or resolved.value is None:
+            return resolved   # type: ignore[return-value]
+        provider, who, endpoint, key, callbacks = resolved.value
+        if provider is ProviderKind.LOCAL:
+            return Result.ok(BuiltModel(self._local.build(who.model, endpoint or "", key, callbacks), who))
+        if provider is ProviderKind.OPENAI:
+            return Result.ok(BuiltModel(self._openai.build(who.model, key or "", callbacks), who))
+        return Result.ok(BuiltModel(self._anthropic.build(who.model, key or "", callbacks), who))
+
+    async def provider(self, capability: Capability) -> Result[
+            tuple[ProviderKind, ProviderIdentity, str | None, str | None, list[Any]] | None, ErrorDetail]:
+        """The configured provider of a capability: kind, identity, endpoint, key and callbacks.
+        `None` when it has no provider, model, or (for a hosted one) key (A22)."""
         async with self._units.read() as uow:
             settings = await uow.settings.get()
         if not settings.is_success:
@@ -59,11 +73,7 @@ class ChatModelFactory:
         provider = ProviderKind(config["provider"])
         who = ProviderIdentity(capability, provider.value, config["model"],
                                config.get("price_in_micros"), config.get("price_out_micros"))
-        callbacks = [LlmCallbacks(who, self._recorder, self._tracer, until)]
-        if provider is ProviderKind.LOCAL:
-            return Result.ok(BuiltModel(self._local.build(who.model, config["endpoint"], key, callbacks), who))
-        if not key:
+        callbacks: list[Any] = [LlmCallbacks(who, self._recorder, self._tracer, until)]
+        if provider is not ProviderKind.LOCAL and not key:
             return Result.ok(None)
-        if provider is ProviderKind.OPENAI:
-            return Result.ok(BuiltModel(self._openai.build(who.model, key, callbacks), who))
-        return Result.ok(BuiltModel(self._anthropic.build(who.model, key, callbacks), who))
+        return Result.ok((provider, who, config.get("endpoint"), key, callbacks))

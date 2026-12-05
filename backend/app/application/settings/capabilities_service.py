@@ -120,6 +120,8 @@ class CapabilitiesService:
     async def _problem(self, capability: Capability, update: CapabilityInput) -> str | None:
         if not update.model.strip() or len(update.model) > self.MODEL_MAX:
             return "model is required"
+        if capability is Capability.EMBEDDINGS and update.provider is ProviderKind.ANTHROPIC:
+            return "Anthropic offers no embeddings: choose OpenAI or a local endpoint"   # DL-78
         if update.provider is ProviderKind.LOCAL:
             if not update.endpoint or not update.endpoint.startswith(("http://", "https://")):
                 return "a local provider needs an http(s) endpoint"

@@ -54,3 +54,18 @@ class IAgentLLMResolver(Protocol):
     change applies to the next message. Unconfigured → a disabled capability (A22)."""
 
     async def resolve(self) -> Result[IAgentLLM, ErrorDetail]: ...
+
+
+@dataclass(frozen=True)
+class Embeddings:
+    """Vectors for texts, in order, and the model that made them (vectors of different models never mix)."""
+
+    model: str
+    vectors: list[list[float]]
+
+
+class IEmbedder(Protocol):
+    """The `embeddings` capability (ports.md `IEmbedder.embed(texts)`, DL-78): optional. Unconfigured →
+    `capability_unavailable`; callers then go on without similar items."""
+
+    async def embed(self, texts: list[str]) -> Result[Embeddings, ErrorDetail]: ...
