@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import dataclasses
 from datetime import datetime, timedelta
 
@@ -29,7 +31,8 @@ class ConversationStore:
         self._last: datetime | None = None
 
     async def add(self, message_id: str, role: MessageRole, text: str, document_ids: list[str] | None = None,
-                  cards: list[str] | None = None) -> Result[ConversationMessage, ErrorDetail]:
+                  cards: list[str] | None = None,
+                  attachments: list[dict[str, Any]] | None = None) -> Result[ConversationMessage, ErrorDetail]:
         async with self._units.begin() as uow:
             if self._last is None:
                 latest = await uow.messages.find(Filter.all(), order_by=["-created_at"], limit=1)
@@ -41,7 +44,7 @@ class ConversationStore:
                 at = self._last + timedelta(seconds=1)
             message = ConversationMessage(id=message_id, role=role, content=self._masker.mask(text),
                                           document_ids_json=document_ids or [], cards_json=cards or [],
-                                          created_at=at)
+                                          attachments_json=attachments or [], created_at=at)
             added = await uow.messages.add(message)
             if not added.is_success:
                 return added

@@ -9,7 +9,8 @@ from app.agents.tools.turn_context import TurnContext
 from app.application.conversation.message_service import TurnFacts
 from app.domain.models.enums import Mode
 
-READ = {"list_movements", "get_record", "list_review_items", "query_spending", "find_candidates", "list_catalog"}
+READ = {"list_movements", "get_record", "list_review_items", "find_candidates", "list_catalog"}
+ANALYSE = {"query_spending", "compare_periods", "rank", "price_history", "make_chart", "export_excel"}
 WRITE = {"register_movements", "edit_fields", "edit_item", "classify", "soft_delete", "restore", "undo_group", "link",
          "unlink"}
 PROPOSE = {"propose_account", "propose_category", "propose_hint", "propose_equivalence_group",
@@ -28,9 +29,9 @@ def _bound(harness, mode: Mode) -> set[str]:  # type: ignore[no-untyped-def]
 
 
 def test_planning_has_no_write_or_propose_tool(harness) -> None:  # type: ignore[no-untyped-def]
-    assert _bound(harness, Mode.PLANNING) == READ | PLAN
+    assert _bound(harness, Mode.PLANNING) == READ | ANALYSE | PLAN
 
 
 @pytest.mark.parametrize("mode", [Mode.PILOT, Mode.AUTOMATIC])
 def test_pilot_and_automatic_get_read_write_and_propose_tools(harness, mode: Mode) -> None:  # type: ignore[no-untyped-def]
-    assert _bound(harness, mode) == READ | WRITE | PROPOSE
+    assert _bound(harness, mode) == READ | ANALYSE | WRITE | PROPOSE

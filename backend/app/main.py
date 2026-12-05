@@ -147,6 +147,8 @@ from app.application.classification.classification_follow_ups import Classificat
 from app.application.classification.category_suggester import CategorySuggester
 from app.application.classification.catalog_view import CatalogView
 from app.application.query.excel_exporter import ExcelExporter
+from app.application.query.chart_series import ChartSeries
+from app.agents.tools.analysis_tools import AnalysisTools
 from app.adapters.export.openpyxl_writer import OpenpyxlWriter
 from app.application.classification.hint_book import HintBook
 from app.application.classification.similar_items import SimilarItems
@@ -343,13 +345,13 @@ class Container:
         tool_results = ToolResult()
         self.tool_binder = ToolBinder(
             ReadTools(MovementQueries(self.unit_of_work_factory),
-                      self.query_engine,
                       CandidateFinder(self.unit_of_work_factory, self.text_normalizer), self.money, tool_results,
                       CatalogView(self.unit_of_work_factory)),
             WriteTools(self.operations, self.money, self.text_normalizer, tool_results),
             ProposeTools(self.operations, tool_results),
             PlanTools(self.operations, tool_results),
-            ReviewTools(self.review_queries, self.operations, tool_results))
+            ReviewTools(self.review_queries, self.operations, tool_results),
+            AnalysisTools(self.query_engine, self.excel_exporter, ChartSeries(), self.money, tool_results))
         self.assistant = AssistantGraph(self.agent_llm, self.tool_binder, PromptBuilder())
         self.chat_turns = ChatTurnRunner(self.assistant, self.messages, self.conversation, ConversationMemory(),
                                          self.event_bus, self.review_queries, self.ingestion)

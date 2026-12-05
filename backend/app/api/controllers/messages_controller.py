@@ -67,5 +67,6 @@ class MessagesController:
         return self._mapper.to_response(Result.ok({"messages": [
             {"id": m.id, "role": m.role.value, "content": m.content, "document_ids": m.document_ids_json,
              "files": [files[d] for d in m.document_ids_json if d in files],
-             "cards": [by_id[i] for i in m.cards_json if i in by_id], "created_at": m.created_at}
+             "cards": [by_id[i] for i in m.cards_json if i in by_id], "attachments": m.attachments_json,
+             "created_at": m.created_at}
             for m in page.value]}))

@@ -70,6 +70,7 @@ class ChatTurnRunner:
                 await self._events.publish(DomainEvent(EventType.TOKEN, {"message_id": reply_id, "delta": delta}))
 
             outcome_code, tool_calls = "ok", 0
+            attachments: list[dict] = []
             # Files first, one at a time; then the assistant answers with their results (agents.md §1).
             outcomes = [await self._ingestion.run(file, accepted.message_id) for file in accepted.files]
             facts = await self._messages.turn_facts()
@@ -82,6 +83,7 @@ class ChatTurnRunner:
                                    accepted.review_item_id, tuple(self._facts(o) for o in outcomes))
                 result = await self._graph.run(turn, self._memory.messages(history.value, accepted.message_id),
                                                on_token)
+                attachments = turn.outputs.attachments   # charts and export links of this reply (DL-83)
                 if result.is_success:
                     reply, tool_calls = result.value.reply, result.value.tool_calls
                 else:
@@ -98,10 +100,11 @@ class ChatTurnRunner:
             # The cards this message led to go under the reply (data-schema.md `cards_json`, FR-REV-1).
             ids = await self._cards.ids_for_message(accepted.message_id)
             card_ids = ids.value if ids.is_success else []
-            stored = await self._store.add(reply_id, MessageRole.ASSISTANT, reply or "…", cards=card_ids)
+            stored = await self._store.add(reply_id, MessageRole.ASSISTANT, reply or "…", cards=card_ids,
+                                          attachments=attachments)
             cards = await self._cards.cards(card_ids)
             await self._events.publish(DomainEvent(EventType.MESSAGE_DONE, {
-                "message_id": reply_id, "cards": cards.value if cards.is_success else []}))
+                "message_id": reply_id, "cards": cards.value if cards.is_success else [], "attachments": attachments}))
             _logger.info("turn_finished", extra={"fields": {
                 "message_id": accepted.message_id, "reply_id": reply_id, "outcome": outcome_code,
                 "tool_calls": tool_calls, "cards": len(card_ids), "files": len(outcomes), "duration_ms": int((time.monotonic() - started) * 1000),
