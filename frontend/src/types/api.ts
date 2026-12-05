@@ -183,3 +183,13 @@ export interface UsageSummary {
   currency: string | null;
   capabilities: CapabilityUsage[];
 }
+
+/** `GET /api/categories` (api.md, FR-CLS-1). */
+export interface CatalogEntry {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  kind: "category" | "tag";
+  origin: "standard" | "user";
+  active: boolean;
+}

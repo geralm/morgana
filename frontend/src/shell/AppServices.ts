@@ -5,6 +5,7 @@ import { EventStream } from "../api/EventStream";
 import { MessagesApi } from "../api/MessagesApi";
 import { ReviewApi } from "../api/ReviewApi";
 import { SettingsApi } from "../api/SettingsApi";
+import { CatalogApi } from "../api/CatalogApi";
 import { SetupApi } from "../api/SetupApi";
 
 /** The API clients and the event stream, built once for the whole app. */
@@ -13,6 +14,7 @@ export class AppServices {
   readonly setup = new SetupApi(this.client);
   readonly auth = new AuthApi(this.client);
   readonly settings = new SettingsApi(this.client);
+  readonly catalog = new CatalogApi(this.client);
   readonly messages = new MessagesApi(this.client);
   readonly review = new ReviewApi(this.client);
   readonly events = new EventStream();
