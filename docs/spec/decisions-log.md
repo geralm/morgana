@@ -94,6 +94,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-05 | DL-88 | "Last N months" means the last N calendar months including the current one, which is labeled partial. The agent turns words into explicit periods; the engine accepts a list of periods or N months. | Epic 7 Q7 |
 | 2026-12-05 | DL-89 | Excel export: sheets Movements, Products and Notes (filters, data_version, records with pending values); every active record in the filter; unreadable values empty with their status; no formulas and no totals the engine did not compute. Files kept under `exports/`; Epic 13's delete-everything removes them. | Epic 7 Q8, FR-ANA-1 |
 | 2026-12-05 | DL-90 | Price basis `per_package` = price per piece: the paid unit price divided by the number of pieces in the pack, for packs sized in `unit` ("YOGUR NATURAL X4" at 2.00 → 0.50). Lines without a piece count are excluded and counted. | Epic 7, operations.md §8, FR-ANA-7 |
+| 2026-12-05 | DL-91 | Tests approved for Epic 7: spending with pending values, transfers and reimbursements; price history on each basis; reimbursement allocation over categories; chat and API give the same figures; the Excel export matches the engine (no formulas, unread values empty). | Epic 7, AGENTS.md Tests |
 
 ## Proposed values awaiting the owner's confirmation
 
