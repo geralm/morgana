@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { SimpleChart } from "../charts/SimpleChart";
+import { UndoButton } from "../chat/CompletionReport";
 import { useServices } from "../shell/AppServices";
 import { ErrorText } from "../shell/ErrorText";
 import { Field } from "../shell/Field";
@@ -42,6 +43,9 @@ export function ProductsTab() {
   const [open, setOpen] = useState<ProductRow | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renamed, setRenamed] = useState<{ name: string; groupId: string } | null>(null);
+  const rowKey = (p: ProductRow) => p.equivalence_group_id ?? p.key;
 
   const load = useCallback(async () => {
     const answer = await services.analysis.rank({ by: "product", metric, top_n: 100 });
@@ -77,20 +81,36 @@ export function ProductsTab() {
               <tr>
                 <th scope="col">{i18n.t("products.col.product")}</th>
                 <th scope="col" className="num" aria-sort={metric === "count" ? "descending" : undefined}>{i18n.t("products.col.count")}</th>
-                <th scope="col" className="num">{i18n.t("products.col.quantity")}</th>
+                <th scope="col" className="num col-quantity">{i18n.t("products.col.quantity")}</th>
                 <th scope="col" className="num" aria-sort={metric === "amount" ? "descending" : undefined}>{i18n.t("products.col.amount")}</th>
               </tr>
             </thead>
             <tbody>
               {ranked.rows.map((p) => (
-                <tr key={p.equivalence_group_id ?? p.key} onClick={() => setOpen(p)}>
-                  <th scope="row">
-                    <button type="button" className="link" onClick={(e) => { e.stopPropagation(); setOpen(p); }}>{p.key}</button>
-                    <ProductMarks hint={p.hint} tags={p.tags} />
-                    {p.equivalence_group_id && <small className="muted">{i18n.t("products.group")}</small>}
+                <tr key={rowKey(p)} onClick={() => renaming === null && setOpen(p)}>
+                  <th scope="row" className="product-cell">
+                    {renaming === rowKey(p) ? (
+                      <RenameForm product={p} onCancel={() => setRenaming(null)}
+                        onDone={(name, groupId) => { setRenaming(null); setRenamed(groupId ? { name, groupId } : null); void load(); }} />
+                    ) : (
+                      <span className="product-line">
+                        <button type="button" className="link product-name" title={p.texts.join(" · ")}
+                          onClick={(e) => { e.stopPropagation(); setOpen(p); }}>{p.key}</button>
+                        {p.equivalence_group_id && (
+                          <span className="group-mark" role="img" title={`${i18n.t("products.group")}: ${p.texts.join(" · ")}`}
+                            aria-label={i18n.t("products.group")}>⧉</span>
+                        )}
+                        <ProductMarks hint={p.hint} tags={p.tags} compact />
+                        <button type="button" className="icon-button rename-button" aria-label={i18n.t("products.renameOf", { name: p.key })}
+                          title={i18n.t("products.rename")} onClick={(e) => { e.stopPropagation(); setRenaming(rowKey(p)); }}>
+                          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor"
+                            strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" /></svg>
+                        </button>
+                      </span>
+                    )}
                   </th>
                   <td className="num">{p.count}</td>
-                  <td className="num">{quantities.format(Number(p.quantity))}</td>
+                  <td className="num col-quantity">{quantities.format(Number(p.quantity))}</td>
                   <td className="num">
                     {/* FR-ANA-5: purchases whose price could not be read are not in the amount; never shown as 0 */}
                     {p.unread >= p.count ? <span title={i18n.t("products.unreadAll")}>—</span>
@@ -103,9 +123,55 @@ export function ProductsTab() {
           </table>
         </div>
       )}
+      {renamed && (
+        <p className="row renamed-note" role="status">
+          {i18n.t("products.renamed", { name: renamed.name })}
+          <UndoButton groupId={renamed.groupId} currency={ranked?.answer.currency ?? ""} source="dashboard"
+            onDone={() => { setRenamed(null); void load(); }} />
+        </p>
+      )}
       {left > 0 && <small className="muted">{i18n.t("chart.pending", { count: left })}</small>}
       <EquivalencesSection />
     </div>
+  );
+}
+
+/** DL-155: rename a product in its row. The receipt text is never changed (rule 5): the new name is a product group
+ * (FR-CLS-9) holding the product's texts, so the table, charts and chat show it, and it can be undone. A product that is
+ * already a group is renamed. */
+function RenameForm({ product, onCancel, onDone }: {
+  product: ProductRow; onCancel: () => void; onDone: (name: string, groupId: string | null) => void;
+}) {
+  const i18n = useI18n();
+  const services = useServices();
+  const [name, setName] = useState(product.key);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    const wanted = name.trim();
+    if (!wanted || wanted === product.key) return onCancel();
+    setBusy(true);
+    const done = product.equivalence_group_id ? await services.accounts.updateGroup(product.equivalence_group_id, { name: wanted })
+      : await services.accounts.createGroup(wanted, product.texts);
+    setBusy(false);
+    if (!done.ok) return setError(done.error);
+    onDone(wanted, done.data.group_id);
+  }
+
+  return (
+    <form className="rename-form" onSubmit={(e) => void save(e)} onClick={(e) => e.stopPropagation()}>
+      <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus
+        aria-label={i18n.t("products.newNameOf", { name: product.key })}
+        onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }} />
+      <small className="muted">{i18n.t("products.renameHint", { text: product.texts.join(" · ") })}</small>
+      <ErrorText error={error} />
+      <span className="row">
+        <button type="submit" className="primary" disabled={busy}>{i18n.t("movements.save")}</button>
+        <button type="button" className="link" onClick={onCancel}>{i18n.t("products.cancel")}</button>
+      </span>
+    </form>
   );
 }
 
@@ -140,7 +206,11 @@ function PriceHistory({ product, currency, onBack }: { product: ProductRow; curr
     <div className="price-history">
       <button type="button" className="link" onClick={onBack}>← {i18n.t("products.back")}</button>
       <h2>{product.key}</h2>
-      {product.equivalence_group_id && <p className="muted">{product.texts.join(" · ")}</p>}
+      {/* DL-155: the receipt texts under the name, and the quantity the compact table leaves out on phones */}
+      {(product.equivalence_group_id || product.texts.some((t) => t !== product.key)) &&
+        <p className="muted">{i18n.t("products.receiptTexts", { texts: product.texts.join(" · ") })}</p>}
+      <p className="muted">{i18n.t("products.boughtSummary", { count: product.count,
+        quantity: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 3 }).format(Number(product.quantity)) })}</p>
       <Field label={i18n.t("products.basis")}>
         <select value={basis} onChange={(e) => setBasis(e.target.value as (typeof BASES)[number])}>
           {BASES.map((b) => <option key={b} value={b}>{i18n.t(`chart.basis.${b}` as MessageKey)}</option>)}

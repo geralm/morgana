@@ -376,3 +376,15 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 /* DL-154: a product line's field problems and the totals warning. */
 .field-error { font-size: 0.8rem; }
 .item-warning { margin: 0.5rem 0 0; padding: 0.5rem 0.75rem; border-left: 3px solid var(--badge); background: var(--surface); font-size: 0.9rem; }
+/* DL-155: compact products table: one line per product (name cut with "…", marks inline), rows ≥ 44 px to tap;
+ * the quantity column is left out on phones (it is in the product's page). */
+.products-table th, .products-table td { padding: 0.15rem 0.35rem; vertical-align: middle; font-size: 0.9rem; }
+.products-table tbody th.product-cell { min-width: 0; max-width: 0; width: 100%; }
+.product-line { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.products-table .product-name { min-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.product-marks.compact { flex-wrap: nowrap; margin: 0; gap: 0.25rem; flex: none; }
+.group-mark { color: var(--muted); flex: none; font-size: 0.8rem; }
+.rename-button { margin-left: auto; color: var(--muted); flex: none; }
+.rename-form { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.35rem 0; }
+.renamed-note { align-items: center; gap: 0.5rem; }
+@media (max-width: 30rem) { .products-table .col-quantity { display: none; } }

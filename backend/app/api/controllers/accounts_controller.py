@@ -29,12 +29,12 @@ class AccountPatchBody(BaseModel):
 
 class GroupBody(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    item_texts: list[str] = Field(min_length=2, max_length=50)
+    item_texts: list[str] = Field(min_length=1, max_length=50)   # DL-155: one text is a display name
 
 
 class GroupPatchBody(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
-    item_texts: list[str] | None = Field(default=None, min_length=2, max_length=50)
+    item_texts: list[str] | None = Field(default=None, min_length=1, max_length=50)
 
 
 class AccountsController:

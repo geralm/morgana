@@ -241,7 +241,8 @@ class StoreHintEmbeddingsHandler:
 
 class CreateEquivalenceGroupHandler:
     """`create_equivalence_group` (FR-CLS-9): a named group and one member per distinct normalized text.
-    VAL-5: the name is not taken by an active group; at least two different texts."""
+    VAL-5: the name is not taken by an active group; at least one text (DL-155: one text is a product's display
+    name, set by renaming it)."""
 
     _MAX_TEXTS = 50
 
@@ -253,8 +254,8 @@ class CreateEquivalenceGroupHandler:
         texts = list(dict.fromkeys(t for t in (self._normalizer.normalize(x) for x in command.item_texts) if t))
         if not name or len(name) > 80:
             return self._invalid("A group needs a name of up to 80 characters.")
-        if not 2 <= len(texts) <= self._MAX_TEXTS:
-            return self._invalid(f"A group needs between 2 and {self._MAX_TEXTS} different product texts.")
+        if not 1 <= len(texts) <= self._MAX_TEXTS:
+            return self._invalid(f"A group needs between 1 and {self._MAX_TEXTS} different product texts.")
         groups = await hc.uow.equivalences.find(Filter.where(lifecycle=Lifecycle.ACTIVE))
         if not groups.is_success:
             return groups
@@ -309,9 +310,9 @@ class UpdateEquivalenceGroupHandler:
         if command.item_texts is None:
             return _OK
         texts = list(dict.fromkeys(t for t in (self._normalizer.normalize(x) for x in command.item_texts) if t))
-        if not 2 <= len(texts) <= CreateEquivalenceGroupHandler._MAX_TEXTS:
+        if not 1 <= len(texts) <= CreateEquivalenceGroupHandler._MAX_TEXTS:
             return CreateEquivalenceGroupHandler._invalid(
-                f"A group needs between 2 and {CreateEquivalenceGroupHandler._MAX_TEXTS} different product texts.")
+                f"A group needs between 1 and {CreateEquivalenceGroupHandler._MAX_TEXTS} different product texts.")
         members = await hc.uow.equivalence_members.find(Filter.where(group_id=group.id))
         if not members.is_success:
             return members

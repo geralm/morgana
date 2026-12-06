@@ -10,12 +10,14 @@ export interface TagMark {
   slot: number;
 }
 
-export function ProductMarks({ hint, tags }: { hint: string | null | undefined; tags: TagMark[] | undefined }) {
+export function ProductMarks({ hint, tags, compact = false }: {
+  hint: string | null | undefined; tags: TagMark[] | undefined; compact?: boolean;
+}) {
   const i18n = useI18n();
   const colors = useMemo(() => new TagColors(), []);
   if (!hint && !(tags && tags.length)) return null;
   return (
-    <span className="product-marks">
+    <span className={compact ? "product-marks compact" : "product-marks"}>
       {hint && (
         <span className="hint-mark" role="img" title={i18n.t("marks.hint", { category: hint })}
           aria-label={i18n.t("marks.hint", { category: hint })}>
@@ -26,8 +28,11 @@ export function ProductMarks({ hint, tags }: { hint: string | null | undefined; 
         </span>
       )}
       {tags?.map((tag) => (
-        <span key={tag.name} className="tag-chip" title={i18n.t("marks.tag", { tag: tag.name })}>
-          <span className="tag-dot" style={{ background: colors.variable(tag.slot) }} aria-hidden="true" />{tag.name}
+        // DL-155: compact (one-line tables) shows the dot alone; its name is its title and its accessible name
+        <span key={tag.name} className="tag-chip" title={i18n.t("marks.tag", { tag: tag.name })}
+          role={compact ? "img" : undefined} aria-label={compact ? i18n.t("marks.tag", { tag: tag.name }) : undefined}>
+          <span className="tag-dot" style={{ background: colors.variable(tag.slot) }} aria-hidden="true" />
+          {!compact && tag.name}
         </span>
       ))}
     </span>
