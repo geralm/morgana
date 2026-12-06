@@ -54,6 +54,11 @@ export class CardTracker {
     return new CardTracker(this.shown, latest, updated, this.created);
   }
 
+  /** The newest version known. */
+  current(card: ReviewCard): ReviewCard {
+    return this.latest[card.id] ?? card;
+  }
+
   /** The version shown where the card first appeared. */
   first(card: ReviewCard): ReviewCard {
     return this.shown[card.id] ?? card;

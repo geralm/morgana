@@ -46,7 +46,7 @@ export function PlanCard({ card, outdated, onChanged, onAnswer }: {
         {steps.map((step) => (
           <li key={step.step_id}>
             <span>{step.description}</span>
-            {step.outcome && <small className={`plan-step-state ${step.outcome.status}`}> · {outcome(step, i18n.t)}</small>}
+            {step.outcome && <small className={`plan-step-state ${step.outcome.status}`}> · {outcome(step, (key) => i18n.t(key))}</small>}
           </li>
         ))}
       </ol>

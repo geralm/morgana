@@ -30,6 +30,10 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
   }, [messages, pending, cards, progress]);
 
   const held = new Set(messages.flatMap((m) => m.cards.map((c) => c.id)));
+  // A plan is held by every reply that submitted or revised it (DL-113): the latest of them shows it as it is now,
+  // the earlier ones read-only, "Updated below".
+  const planHolder: Record<string, string> = {};
+  messages.forEach((m) => m.cards.forEach((c) => { if (c.type === "plan") planHolder[c.id] = m.id; }));
   if (messages.length === 0 && pending.length === 0) {
     return <p className="muted empty">{i18n.t("chat.empty")}</p>;
   }
@@ -47,7 +51,10 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
             )}
             {message.content && <div className={`bubble ${message.role}`}>{message.content}</div>}
             {(message.attachments?.length ?? 0) > 0 && <MessageAttachments attachments={message.attachments ?? []} />}
-            {others(message.cards).map((card) => (
+            {others(message.cards).map((card) => card.type === "plan" ? (
+              <Card key={card.id} card={planHolder[card.id] === message.id ? cards.current(card) : card} source="chat"
+                outdated={planHolder[card.id] !== message.id} onChanged={onCard} onAnswer={onAnswer} />
+            ) : (
               <Card key={card.id} card={cards.first(card)} source="chat" outdated={cards.isOutdated(card)}
                 onChanged={onCard} onAnswer={onAnswer} />
             ))}
@@ -67,7 +74,7 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
                 onChanged={onCard} isOutdated={(c) => cards.isOutdated(c)} />
             </li>
           )}
-          {cards.updatesAfter(message.id).map((card) => (
+          {cards.updatesAfter(message.id).filter((card) => card.type !== "plan").map((card) => (
             <li key={`updated-${card.id}`} className="entry assistant">
               <Card card={card} source="chat" onChanged={onCard} onAnswer={onAnswer} />
             </li>
