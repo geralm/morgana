@@ -279,6 +279,8 @@ export const es: Messages = {
   "products.col.count": "Compras",
   "products.col.quantity": "Cantidad",
   "products.col.amount": "Gastado",
+  "products.unreadAll": "No se pudo leer ningún precio",
+  "products.unreadSome": "+{count} sin leer",
   "products.group": "productos equivalentes",
   "products.back": "Volver a productos",
   "products.basis": "Base del precio",

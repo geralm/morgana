@@ -276,6 +276,8 @@ export const en = {
   "products.col.count": "Bought",
   "products.col.quantity": "Quantity",
   "products.col.amount": "Spent",
+  "products.unreadAll": "No price could be read",
+  "products.unreadSome": "+{count} unread",
   "products.group": "equivalent products",
   "products.back": "Back to products",
   "products.basis": "Price basis",

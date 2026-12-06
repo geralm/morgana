@@ -19,6 +19,7 @@ interface ProductRow {
   count: number;
   quantity: string;
   amount_minor: number;
+  unread: number;
 }
 
 const BASES = ["paid_unit_price", "listed_unit_price", "per_package", "per_kg", "per_l"] as const;
@@ -79,7 +80,12 @@ export function ProductsTab() {
                   </th>
                   <td className="num">{p.count}</td>
                   <td className="num">{quantities.format(Number(p.quantity))}</td>
-                  <td className="num">{money.fromMinor(p.amount_minor, ranked.answer.currency)}</td>
+                  <td className="num">
+                    {/* FR-ANA-5: purchases whose price could not be read are not in the amount; never shown as 0 */}
+                    {p.unread >= p.count ? <span title={i18n.t("products.unreadAll")}>—</span>
+                      : money.fromMinor(p.amount_minor, ranked.answer.currency)}
+                    {p.unread > 0 && p.unread < p.count && <small className="muted unread-note">{i18n.t("products.unreadSome", { count: p.unread })}</small>}
+                  </td>
                 </tr>
               ))}
             </tbody>

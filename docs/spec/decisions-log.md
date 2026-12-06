@@ -148,6 +148,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-06 | DL-142 | The assistant's analysis tools report records left out for unread values as `left_out_unread_values` (was `left_out_pending`), and the prompt says they are not waiting for approval and can be completed in Dashboard → Movements ("Only with unread values") or in chat. The stored custom-calculation attachment keeps its field name. | Owner testing note 1: "pending" was read as approvals |
 | 2026-12-06 | DL-143 | The provider setup lists the models the key can use, fetched live from the provider (OpenAI, Anthropic or the local endpoint), as a dropdown with an "other model" choice; no prices are shown. | Owner testing note 2 |
 | 2026-12-06 | DL-144 | On the photos step, "Use the same provider and model" is offered only when the provider's model information says the chosen model accepts images; nothing is guessed. | Owner testing note 5 |
+| 2026-12-06 | DL-145 | The product ranking counts, per product, the purchases whose price could not be read (`unread`; `purchases_with_unread_price` for the assistant). The products table shows "—" under Spent when no price was read and "+N unread" when only some were; never €0.00 for an unread price. | Owner testing note 3, FR-ANA-5 |
 
 ## Proposed values awaiting the owner's confirmation
 

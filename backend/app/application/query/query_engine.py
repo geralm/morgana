@@ -200,7 +200,7 @@ class QueryEngine:
             key = f"group:{group}" if group else norm
             return products.setdefault(key, {"key": ds.groups[group].name if group else item.original_text,
                                              "equivalence_group_id": group, "texts": set(), "count": 0,
-                                             "quantity": Decimal(0), "amount_minor": 0})
+                                             "quantity": Decimal(0), "amount_minor": 0, "unread": 0})
 
         for part in parts:
             if part.item is None:
@@ -216,6 +216,7 @@ class QueryEngine:
             row["count"] += 1
             row["texts"].add(items[item_id][1].original_text)
             row["quantity"] += self._quantity(items[item_id][1])
+            row["unread"] += 1             # FR-ANA-5: its amount is not in amount_minor; counted per product
         rows = [{**r, "texts": sorted(r["texts"]), "quantity": str(r["quantity"])} for r in products.values()]
         undated = [i for i in pending if i not in items]
         left_out = amount_pending if metric == "amount" else []

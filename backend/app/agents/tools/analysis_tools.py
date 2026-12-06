@@ -142,7 +142,8 @@ class AnalysisTools:
             return self._answer(turn, "rank", found, lambda q: {"by": by, "metric": metric, "rows": [
                 {"name": r["key"] if r["key"] is not None else "—", "times": r["count"],
                  "total": money(r["amount_minor"]),
-                 **({"quantity": r["quantity"], "texts": r["texts"]} if by == "product" else {})} for r in q.rows]})
+                 **({"quantity": r["quantity"], "texts": r["texts"],
+                     "purchases_with_unread_price": r["unread"]} if by == "product" else {})} for r in q.rows]})
 
         async def price_history(item_text: str | None = None, equivalence_group_id: str | None = None,
                                 basis: str = "paid_unit_price", date_from: dt.date | None = None,
