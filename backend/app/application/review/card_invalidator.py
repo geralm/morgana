@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import dataclasses
+from typing import Any
 
 from app.application.operations.audited_writer import AuditedWriter
+from app.domain.models.audit import AuditEntry
 from app.domain.models.enums import Actor, ReviewStatus
 from app.domain.models.filter import Filter
 from app.ports.persistence import IUnitOfWork
@@ -16,7 +18,8 @@ class CardInvalidator:
 
     async def bump(self, uow: IUnitOfWork, writer: AuditedWriter) -> Result[list[tuple[str, int]], ErrorDetail]:
         """Returns `(card id, new version)` for each card made outdated."""
-        changed = {e.record_id for e in writer.entries if e.record_type != "review_item"}
+        entries = [e for e in writer.entries if e.record_type != "review_item"]
+        changed = {e.record_id for e in entries}
         written = {e.record_id for e in writer.entries if e.record_type == "review_item"}
         if not changed:
             return Result.ok([])
@@ -25,7 +28,7 @@ class CardInvalidator:
             return found
         outdated: list[tuple[str, int]] = []
         for item in found.value:
-            if item.id in written or not changed.intersection(item.subject_json.get("record_ids", [])):
+            if item.id in written or not self._touches(item.subject_json, changed, entries):
                 continue
             bumped = dataclasses.replace(item, card_version=item.card_version + 1)
             saved = await writer.update("review_items", item, bumped, actor=Actor.SYSTEM)   # DL-10
@@ -33,3 +36,19 @@ class CardInvalidator:
                 return saved
             outdated.append((item.id, bumped.card_version))
         return Result.ok(outdated)
+
+    @staticmethod
+    def _touches(subject: dict[str, Any], changed: set[str], entries: list[AuditEntry]) -> bool:
+        """A card is about its `record_ids`, and, for a "values could not be read" card (FR-EXT-4), about the unread
+        value of each product line it lists: editing that value in the other interface outdates it (FR-DSH-5), while
+        another change to the line (its category, say) does not."""
+        if changed.intersection(str(i) for i in subject.get("record_ids") or []):
+            return True
+        wanted = {(str(f["item_id"]), str(f.get("field", ""))) for f in subject.get("fields") or []
+                  if isinstance(f, dict) and f.get("item_id")}
+        for e in entries:
+            before, after = e.before_json or {}, e.after_json or {}
+            keys = {k for k in set(before) | set(after) if before.get(k) != after.get(k)}
+            if any(item_id == e.record_id and any(k.startswith(field) for k in keys) for item_id, field in wanted):
+                return True
+        return False
