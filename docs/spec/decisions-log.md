@@ -119,6 +119,8 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-05 | DL-113 | A plan is revised in place: `plan` gains `version` (the plan card's version), raised by a revision or a run. Plan steps are exact operation commands with `step_id`, `depends_on`, a readable line and the versions of the records they would change (`targets`). | Epic 10, data-schema.md (plan), OPS-4 |
 | 2026-12-05 | DL-114 | After a plan runs, an assistant message under the plan card lists what ran, what became a card and what was skipped, with the completion report when it ran in Automatic; the plan card shows how it ran. | Epic 10, FR-MOD-2, FR-MOD-5 |
 | 2026-12-05 | DL-115 | A file sent in Planning always gets a plan: its would-be registration becomes the first steps of the plan the agent submits in that turn, and if the agent submits none, the app submits one with a fixed summary ("Register 1 receipt: MERCADONA €14.85"). | Epic 10, AC-8, agents.md §2 |
+| 2026-12-06 | DL-116 | A file's plan steps are numbered `f1`, `f2`… and the agent's own steps `s1`, `s2`…, so `depends_on` means the same whether or not files came first; a revision of the plan keeps the earlier files' steps, which the agent cannot restate. | Epic 10, DL-113, DL-115 |
+| 2026-12-06 | DL-117 | A draft plan answered in words outside Planning Mode is left as it is: the words go to the assistant as an ordinary message in the current mode (it cannot revise the plan there), and the plan card's Automatic and Pilot choices still work. | Epic 10, FR-MOD-2, DL-110 |
 
 ## Proposed values awaiting the owner's confirmation
 

@@ -50,6 +50,25 @@ class Harness:
                                amount_status=ValueStatus.PENDING if amount is None else ValueStatus.CONFIRMED, **extra)
         return self.execute(RegisterMovementsCommand(movements=[movement]), ctx)
 
+    def submit_plan(self, steps: list[dict[str, Any]], summary: str = "Plan") -> str:
+        """A plan submitted through the real `submit_plan` tool of a Planning turn (FR-MOD-2); returns its id."""
+        import json
+
+        from app.agents.tools.turn_context import TurnContext
+        from app.application.conversation.message_service import TurnFacts
+        turn = TurnContext("plan-message", None, "plan it", TurnFacts(Mode.PLANNING, "EUR", TODAY, None))
+        tools = {t.name: t for t in self.container.tool_binder.tools_for(Mode.PLANNING, turn)}
+        result = json.loads(self.sync(tools["submit_plan"].ainvoke({"summary": summary, "steps": steps})))
+        assert result["status"] == "planned", result
+        return str(result["plan_id"])
+
+    def run_plan(self, plan_id: str, mode: Mode) -> dict[str, Any]:
+        """The owner chooses Automatic or Pilot on the plan card (FR-MOD-2): the plan executor runs it."""
+        plan = self.get("plans", plan_id)
+        done = self.sync(self.container.plan_executor.execute(plan_id, plan.version, mode))
+        assert done.is_success, done
+        return {s["step_id"]: s["outcome"] for s in done.value["cards"][0]["plan"]["steps"]}
+
     def seed_catalog(self) -> None:
         """The standard catalog, as setup seeds it (DL-74)."""
         assert self.sync(self.container.catalog_seeder.ensure_seeded()).is_success
