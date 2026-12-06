@@ -6,6 +6,7 @@ from langchain_openai import OpenAIEmbeddings
 
 from app.adapters.llm.chat_model_factory import ChatModelFactory
 from app.adapters.llm.langchain_agent_llm import ProviderFailure
+from app.adapters.llm.provider_gate import ProviderGate
 from app.adapters.llm.usage_recorder import UsageRecorder
 from app.domain.models.enums import Capability, ProviderKind
 from app.ports.llm import Embeddings
@@ -17,7 +18,6 @@ class LangChainEmbedder:
     `langchain-openai`. Built per call from current settings, so a Settings change applies at once.
     Unconfigured → `capability_unavailable`. Errors never cross the port (conventions.md §2)."""
 
-    TIMEOUT_SECONDS = 60
     MESSAGE = "No embeddings provider is set in Settings → Providers."
 
     def __init__(self, models: ChatModelFactory, recorder: UsageRecorder) -> None:
@@ -37,10 +37,12 @@ class LangChainEmbedder:
         # No tokenizer download (offline instances): texts are sent as they are (short product lines).
         client = OpenAIEmbeddings(model=who.model, api_key=key or "not-needed",   # type: ignore[arg-type]
                                   base_url=endpoint if provider is ProviderKind.LOCAL else None,
-                                  check_embedding_ctx_length=False, timeout=self.TIMEOUT_SECONDS, max_retries=1)
+                                  check_embedding_ctx_length=False, timeout=ProviderGate.TIMEOUT_SECONDS,
+                                  max_retries=ProviderGate.MAX_RETRIES)
         started = time.monotonic()
         try:
-            vectors = await client.aembed_documents(texts)
+            async with self._models.gate.slot():
+                vectors = await client.aembed_documents(texts)
         except Exception as error:  # noqa: BLE001 — any provider/library error must not cross the port
             return ProviderFailure.from_error(who, error)
         # The embeddings API reports no token counts through LangChain: the call is recorded with 0 tokens.

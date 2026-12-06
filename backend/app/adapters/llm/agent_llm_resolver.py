@@ -19,4 +19,4 @@ class AgentLLMResolver:
             return built
         if built.value is None:
             return Result.ok(DisabledCapability(Capability.AGENT))
-        return Result.ok(LangChainAgentLLM(built.value.model, built.value.who))
+        return Result.ok(LangChainAgentLLM(built.value.model, built.value.who, self._models.gate))

@@ -8,6 +8,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel
 
+from app.adapters.llm.provider_gate import GatedChatModel, ProviderGate
 from app.adapters.llm.usage_recorder import ProviderIdentity
 from app.domain.models.enums import Capability
 from app.ports.llm import ContentPart
@@ -23,12 +24,13 @@ class LangChainAgentLLM:
     echo the request (AD-21, conventions.md §2).
     """
 
-    def __init__(self, model: BaseChatModel, who: ProviderIdentity) -> None:
+    def __init__(self, model: BaseChatModel, who: ProviderIdentity, gate: ProviderGate) -> None:
         self._model = model
         self._who = who
+        self._gate = gate
 
     def chat_model(self) -> Result[Any, ErrorDetail]:
-        return Result.ok(self._model)
+        return Result.ok(GatedChatModel(self._model, self._gate))
 
     async def structured(self, system: str, content: list[ContentPart],
                          schema: type[BaseModel]) -> Result[BaseModel, ErrorDetail]:
@@ -40,8 +42,9 @@ class LangChainAgentLLM:
                 parts.append({"type": "image", "base64": base64.b64encode(part.image).decode(),
                               "mime_type": part.mime_type or "image/jpeg"})
         try:
-            result = await self._model.with_structured_output(schema).ainvoke(
-                [SystemMessage(content=system), HumanMessage(content=parts)])
+            async with self._gate.slot():
+                result = await self._model.with_structured_output(schema).ainvoke(
+                    [SystemMessage(content=system), HumanMessage(content=parts)])
         except Exception as error:  # noqa: BLE001 — any provider/library error must not cross the port
             return ProviderFailure.from_error(self._who, error)
         if not isinstance(result, schema):
@@ -52,8 +55,8 @@ class LangChainAgentLLM:
 class LangChainVisionLLM:
     """`IVisionLLM` over a LangChain chat model that accepts images (AD-20)."""
 
-    def __init__(self, model: BaseChatModel, who: ProviderIdentity) -> None:
-        self._llm = LangChainAgentLLM(model, who)
+    def __init__(self, model: BaseChatModel, who: ProviderIdentity, gate: ProviderGate) -> None:
+        self._llm = LangChainAgentLLM(model, who, gate)
 
     def available(self) -> bool:
         return True
@@ -64,16 +67,23 @@ class LangChainVisionLLM:
 
 
 class ProviderFailure:
-    """Turns a provider exception into a content-free failed Result and log line."""
+    """Turns a provider exception into a content-free failed Result and log line. `details.retryable` is true when
+    the provider did not answer (timeout, rate limit, connection, server error): trying later can succeed, so the
+    input is retried automatically (DL-139). Any other error (a bad key, a refused request) is not."""
 
-    @staticmethod
-    def from_error(who: ProviderIdentity, error: BaseException) -> Result[Any, ErrorDetail]:
+    RETRYABLE = frozenset({"APITimeoutError", "APIConnectionError", "RateLimitError", "InternalServerError",
+                           "OverloadedError", "ServiceUnavailableError", "TimeoutException", "TimeoutError",
+                           "ConnectError", "ReadTimeout", "ConnectTimeout", "RemoteProtocolError"})
+
+    @classmethod
+    def from_error(cls, who: ProviderIdentity, error: BaseException) -> Result[Any, ErrorDetail]:
+        retryable = any(c.__name__ in cls.RETRYABLE for c in type(error).__mro__)
         _logger.warning("llm_call_failed", extra={"fields": {
             "capability": who.capability.value, "provider": who.provider, "model": who.model,
-            "error_type": type(error).__name__}})
+            "error_type": type(error).__name__, "retryable": retryable}})
         return Result.fail(ErrorType.INTERNAL_ERROR, ErrorDetail(
             "provider_failure", "The AI provider did not answer. Try again in a moment.",
-            {"capability": who.capability.value, "provider": who.provider}))
+            {"capability": who.capability.value, "provider": who.provider, "retryable": retryable}))
 
 
 class DisabledCapability:

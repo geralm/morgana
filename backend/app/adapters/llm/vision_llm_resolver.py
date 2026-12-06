@@ -20,4 +20,4 @@ class VisionLLMResolver:
             return built
         if built.value is None:
             return Result.ok(DisabledCapability(Capability.VISION))
-        return Result.ok(LangChainVisionLLM(built.value.model, built.value.who))
+        return Result.ok(LangChainVisionLLM(built.value.model, built.value.who, self._models.gate))

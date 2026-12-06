@@ -25,4 +25,4 @@ class TranscriberResolver:
             return Result.ok(DisabledCapability(Capability.TRANSCRIPTION))
         provider, who, endpoint, key, _callbacks = found.value
         return Result.ok(OpenAICompatibleTranscriber(who, key, endpoint if provider is ProviderKind.LOCAL else None,
-                                                     self._recorder))
+                                                     self._recorder, self._models.gate))

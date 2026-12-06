@@ -10,6 +10,7 @@ from app.adapters.llm.debug_tracer import DebugTracer
 from app.adapters.llm.llm_callbacks import LlmCallbacks
 from app.adapters.llm.local.local_chat_model_builder import LocalChatModelBuilder
 from app.adapters.llm.openai.openai_chat_model_builder import OpenAiChatModelBuilder
+from app.adapters.llm.provider_gate import ProviderGate
 from app.adapters.llm.usage_recorder import ProviderIdentity, UsageRecorder
 from app.domain.models.enums import Capability, ProviderKind
 from app.ports.persistence import IUnitOfWorkFactory
@@ -39,6 +40,7 @@ class ChatModelFactory:
         self._openai = OpenAiChatModelBuilder()
         self._anthropic = AnthropicChatModelBuilder()
         self._local = LocalChatModelBuilder()
+        self.gate = ProviderGate()   # one for the whole app: every provider call is built here (DL-138)
 
     async def build(self, capability: Capability) -> Result[BuiltModel | None, ErrorDetail]:
         resolved = await self.provider(capability)

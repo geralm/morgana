@@ -5,6 +5,7 @@ import time
 from openai import AsyncOpenAI
 
 from app.adapters.llm.langchain_agent_llm import ProviderFailure
+from app.adapters.llm.provider_gate import ProviderGate
 from app.adapters.llm.usage_recorder import ProviderIdentity, UsageRecorder
 from app.ports.llm import Transcript
 from app.shared.result import ErrorDetail, Result
@@ -17,12 +18,13 @@ class OpenAICompatibleTranscriber:
 
     EXTENSIONS = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3",
                   "audio/wav": "wav"}
-    TIMEOUT_S = 120
 
-    def __init__(self, who: ProviderIdentity, key: str | None, endpoint: str | None, recorder: UsageRecorder) -> None:
+    def __init__(self, who: ProviderIdentity, key: str | None, endpoint: str | None, recorder: UsageRecorder,
+                 gate: ProviderGate) -> None:
         self._who = who
-        self._client = AsyncOpenAI(api_key=key or "not-needed", base_url=endpoint or None, timeout=self.TIMEOUT_S,
-                                   max_retries=1)
+        self._client = AsyncOpenAI(api_key=key or "not-needed", base_url=endpoint or None,
+                                   timeout=ProviderGate.TIMEOUT_SECONDS, max_retries=ProviderGate.MAX_RETRIES)
+        self._gate = gate
         self._recorder = recorder
 
     def available(self) -> bool:
@@ -33,9 +35,10 @@ class OpenAICompatibleTranscriber:
         started = time.monotonic()
         name = f"voice.{self.EXTENSIONS.get(mime_type, 'webm')}"
         try:
-            heard = await self._client.audio.transcriptions.create(
-                model=self._who.model, file=(name, audio, mime_type),
-                **({"language": language_hint} if language_hint else {}))
+            async with self._gate.slot():
+                heard = await self._client.audio.transcriptions.create(
+                    model=self._who.model, file=(name, audio, mime_type),
+                    **({"language": language_hint} if language_hint else {}))
         except Exception as error:   # noqa: BLE001 — no SDK exception crosses the port (rule 14)
             return ProviderFailure.from_error(self._who, error)
         usage = getattr(heard, "usage", None)
