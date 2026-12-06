@@ -241,12 +241,13 @@ class MovementValidator:
     # ---- shared ----------------------------------------------------------------
 
     def _fail(self, violations: list[Violation]) -> Result[ValidationOutcome, ErrorDetail]:
-        """VAL-7: reject with the first rule ID; every violation is listed in `details` (no values, AD-21)."""
+        """VAL-7: reject as `validation_failed` (api.md §1) with the first rule ID in `details.rule`; every violation is
+        listed in `details` (no values, AD-21)."""
         first = violations[0]
         return Result.fail(
             ErrorType.VALIDATION_ERROR,
             ErrorDetail(
-                code=first.rule,
+                code="validation_failed",
                 message=first.message,
                 details={
                     "rule": first.rule,

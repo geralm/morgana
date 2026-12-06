@@ -12,7 +12,7 @@ class TestValidationRules:
     def test_val1_amount_must_be_positive(self, harness, amount):
         before = harness.snapshot()
         result = harness.register(harness.OWNER, amount)
-        assert result.error_details.code == "VAL-1" and harness.snapshot() == before
+        assert result.error_details.details["rule"] == "VAL-1" and harness.snapshot() == before
 
     def test_val1_pending_amount_is_allowed(self, harness):
         assert harness.register(harness.OWNER, None).value.status.value == "committed"
@@ -27,7 +27,7 @@ class TestValidationRules:
             confirmed_over_limit=confirmed), harness.OWNER)
         assert link(first).is_success
         before = harness.snapshot()
-        assert link(second).error_details.code == "VAL-2" and harness.snapshot() == before
+        assert link(second).error_details.details["rule"] == "VAL-2" and harness.snapshot() == before
         assert link(second, confirmed=True).is_success
 
     def test_val2_agent_overrun_becomes_proposal(self, harness):
@@ -52,10 +52,10 @@ class TestValidationRules:
 
     def test_val5_unknown_account(self, harness):
         before = harness.snapshot()
-        assert harness.register(harness.OWNER, account_id="missing").error_details.code == "VAL-5"
+        assert harness.register(harness.OWNER, account_id="missing").error_details.details["rule"] == "VAL-5"
         assert harness.snapshot() == before
 
     def test_val6_transfer_needs_counter_account(self, harness):
         before = harness.snapshot()
-        assert harness.register(harness.OWNER, type=MovementType.TRANSFER).error_details.code == "VAL-6"
+        assert harness.register(harness.OWNER, type=MovementType.TRANSFER).error_details.details["rule"] == "VAL-6"
         assert harness.snapshot() == before

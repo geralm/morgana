@@ -107,7 +107,7 @@ class ModeAuthorizer:
         changes (DL-11), becomes a proposal in every mode except Planning."""
         if not ctx.actor.acts_for_agent or mode is Mode.PLANNING:
             return False
-        return ((error.code == "VAL-2" and self._contains(command, LinkCommand))
+        return ((error.details.get("rule") == "VAL-2" and self._contains(command, LinkCommand))
                 or (error.code == "undo_conflicts" and self._contains(command, UndoGroupCommand)))
 
     def proposal_kind(self, command: Any) -> ReviewKind:

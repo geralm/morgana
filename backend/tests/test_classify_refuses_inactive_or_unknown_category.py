@@ -26,7 +26,7 @@ def test_unknown_inactive_and_wrong_kind_are_refused(harness, actor) -> None:  #
                    {"category_id": harness.category_id("work")},          # a tag is not a category
                    {"tag_ids": [harness.category_id("Transport")]}):      # a category is not a tag
         result = _classify(harness, ctx, item.id, **kwargs)
-        assert not result.is_success and result.error_details.code == "VAL-5", kwargs
+        assert not result.is_success and result.error_details.details["rule"] == "VAL-5", kwargs
 
     assert harness.snapshot() == before
     assert _classify(harness, ctx, item.id, category_id=harness.category_id("Transport")).is_success

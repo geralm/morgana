@@ -29,7 +29,7 @@ class TestModeAuthorization:
 
     def test_pilot_validates_before_proposing(self, harness):
         result = harness.register(harness.AGENT, amount=0)
-        assert not result.is_success and result.error_details.code == "VAL-1"
+        assert not result.is_success and result.error_details.details["rule"] == "VAL-1"
 
     def test_automatic_commits_agent_writes(self, harness):
         harness.set_mode(Mode.AUTOMATIC)

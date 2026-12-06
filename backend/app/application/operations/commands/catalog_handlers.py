@@ -137,7 +137,7 @@ class CreateCategoryHandler:
             parent = categories.value.get(command.parent_id)
             if parent is None or parent.lifecycle is not Lifecycle.ACTIVE or parent.kind is not CategoryKind.CATEGORY:
                 return Result.fail(ErrorType.VALIDATION_ERROR,
-                                   ErrorDetail("VAL-5", "The parent category does not exist or is not active.", {"rule": "VAL-5"}))
+                                   ErrorDetail("validation_failed", "The parent category does not exist or is not active.", {"rule": "VAL-5"}))
         wanted = self._normalizer.normalize(name)
         if any(self._normalizer.normalize(c.name) == wanted and c.parent_id == command.parent_id
                and c.kind is command.kind and c.lifecycle is Lifecycle.ACTIVE for c in categories.value.values()):
@@ -231,7 +231,7 @@ class UpdateSettingsHandler:
                 return account
             if account.value.lifecycle is not Lifecycle.ACTIVE:
                 return Result.fail(ErrorType.VALIDATION_ERROR,
-                                   ErrorDetail("VAL-5", "The account is not active.", {"rule": "VAL-5"}))
+                                   ErrorDetail("validation_failed", "The account is not active.", {"rule": "VAL-5"}))
             changes["default_account_id"] = command.default_account_id
         if command.home_currency is not None:
             if not self._currencies.is_known(command.home_currency):

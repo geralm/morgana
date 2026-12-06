@@ -18,7 +18,7 @@ class ErrorType(Enum):
 
 @dataclass(frozen=True)
 class ErrorDetail:
-    """Default error payload. `code` is a stable machine code (e.g. "VAL-2",
+    """Default error payload. `code` is a stable machine code (e.g. "validation_failed" with `details.rule` "VAL-2",
     "card_outdated", "capability_unavailable"); `message` is safe to show."""
     code: str
     message: str

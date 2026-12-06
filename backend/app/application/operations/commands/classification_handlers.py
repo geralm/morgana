@@ -44,7 +44,7 @@ class _Catalog:
         category = categories.get(category_id)
         if category is None or category.lifecycle is not Lifecycle.ACTIVE or category.kind is not kind:
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
-                "VAL-5", "The category does not exist or is not active.",
+                "validation_failed", "The category does not exist or is not active.",
                 {"rule": "VAL-5", "field": field, "category_id": category_id}))
         return _OK
 

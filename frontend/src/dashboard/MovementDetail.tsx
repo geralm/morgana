@@ -9,6 +9,7 @@ import { useLiveRefresh } from "../shared/LiveRefresh";
 import type { MessageKey } from "../shared/i18n/en";
 import type { ApiError } from "../types/api";
 import type { HistoryEntry, ItemFormBody, MovementBrief, MovementDetail, MovementItem, WriteResult } from "../types/dashboard";
+import { HistoryFields } from "./HistoryFields";
 import { MovementFormView } from "./MovementForm";
 import { MOVEMENT_RECORDS, type MovementContext } from "./MovementsTab";
 
@@ -225,7 +226,7 @@ function Links({ movement, context, onOpen, onChanged }: {
 
   async function run(answer: Promise<{ ok: true; data: WriteResult } | { ok: false; error: ApiError }>, expenseId?: string) {
     const result = await answer;
-    if (!result.ok && result.error.code === "VAL-2" && expenseId) {
+    if (!result.ok && result.error.details.rule === "VAL-2" && expenseId) {
       setOverLimit(expenseId);
       setError(result.error);
       return;
@@ -285,10 +286,7 @@ function History({ movement, context, onChanged }: { movement: MovementDetail; c
   const services = useServices();
   const [revert, setRevert] = useState<{ version: number; preview: WriteResult } | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
-  // Amounts in the audit are minor units (rule 7): shown as money, never divided here.
-  const value = (field: string, v: unknown) => v === null || v === undefined ? "—"
-    : field.endsWith("_minor") && typeof v === "number" ? context.money.fromMinor(v, context.currency)
-    : field.endsWith("category_id") && typeof v === "string" ? context.categories.label(v) || v : String(v);
+  const fields = new HistoryFields(context, (key) => i18n.t(key));
   const groups = movement.history.reduce<HistoryEntry[][]>((list, e) => {
     const last = list[list.length - 1];
     if (last && last[0]!.group_id === e.group_id) last.push(e); else list.push([e]);
@@ -324,7 +322,7 @@ function History({ movement, context, onChanged }: { movement: MovementDetail; c
                   <li key={e.id}>
                     <small>{i18n.t(`history.action.${e.action}` as MessageKey)} · {i18n.t(`history.record.${e.record_type}` as MessageKey)}
                       {Object.entries(e.changes).map(([field, change]) => (
-                        <span key={field}> · {field}: {value(field, change.before)} → {value(field, change.after)}</span>
+                        <span key={field}> · {fields.name(field)}: {fields.value(field, change.before)} → {fields.value(field, change.after)}</span>
                       ))}
                     </small>
                   </li>
