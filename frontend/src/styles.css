@@ -267,3 +267,6 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .history > li.undone { opacity: 0.6; }
 .history-changes { list-style: none; padding: 0; margin: 0.25rem 0; overflow-wrap: anywhere; }
 .movement-detail section h3 { margin-top: 1.25rem; font-size: 1rem; }
+.price-table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+.price-table td { padding: 0.4rem 0.25rem; border-bottom: 1px solid var(--border); }
+.price-table td.num { text-align: right; white-space: nowrap; }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useI18n } from "../shared/i18n/I18n";
 import { MovementsTab } from "./MovementsTab";
 import { OverviewTab } from "./OverviewTab";
+import { ProductsTab } from "./ProductsTab";
 import { TrendsTab } from "./TrendsTab";
 
 export type DashboardTab = "overview" | "movements" | "products" | "trends";
@@ -23,7 +24,7 @@ export function DashboardScreen({ onReview, onUnprocessed }: { onReview: () => v
         {tab === "overview" && <OverviewTab onReview={onReview} onUnprocessed={onUnprocessed} />}
         {tab === "trends" && <TrendsTab />}
         {tab === "movements" && <MovementsTab />}
-        {tab === "products" && <p className="muted">{i18n.t(`dashboard.tab.${tab}`)}</p>}
+        {tab === "products" && <ProductsTab />}
       </section>
     </main>
   );
