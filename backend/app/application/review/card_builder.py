@@ -48,6 +48,8 @@ class CardBuilder:
             other = ClassifyOption.chosen(str(resolution["option_id"]))
             label = chosen["label"] if chosen else self._category(other, ctx) if other else resolution["option_id"]
             resolution = {**resolution, "label": label}
+        elif resolution and resolution.get("decision") == "values_given":   # DL-124
+            resolution = {**resolution, "label": ctx.text.t("pending_field.given")}
         return {
             "id": item.id,
             "type": "proposed_change" if item.kind is ReviewKind.PROPOSED_CHANGE else "review",

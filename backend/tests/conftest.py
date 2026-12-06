@@ -82,6 +82,19 @@ class Harness:
         return self.register(ctx, amount=100 * len(texts), day=day, merchant=merchant,
                              merchant_status=ValueStatus.CONFIRMED, items=items)
 
+    def seed_document(self, document_id: str = "doc-1") -> str:
+        """A stored photo for evidence to point at (the file itself is not needed)."""
+        from app.domain.models.document import Document
+        from app.domain.models.enums import DocumentKind
+        document = Document(id=document_id, kind=DocumentKind.PHOTO, sha256="0" * 64, received_at=self.container.clock.now())
+
+        async def add() -> None:
+            async with self.container.unit_of_work_factory.begin() as uow:
+                await uow.documents.add(document)
+                await uow.commit()
+        self.sync(add())
+        return document_id
+
     def items_of(self, movement_id: str) -> list[Any]:
         return sorted((i for i in self.rows("items") if i.movement_id == movement_id), key=lambda i: i.position)
 

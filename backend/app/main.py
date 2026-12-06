@@ -345,7 +345,7 @@ class Container:
         self.operations = OperationsService(
             self.unit_of_work_factory, self.dispatcher, ModeAuthorizer(), ReviewItemFactory(self.clock, self.id_generator),
             self.command_serializer, self.event_bus, MovementValidator(), CardNumberMasker(), self.codec,
-            self.clock, self.id_generator, self.review_queries, CardInvalidator(),
+            self.clock, self.id_generator, self.review_queries, CardInvalidator(self.clock),
             RegistrationMatcher(self.text_normalizer, MatchWindow(), CurrencyCatalog()),
             AgentDecider(self.agent_llm, (Path(__file__).resolve().parent / "agents" / "prompts" / "decide.md")
                          .read_text(encoding="utf-8")),

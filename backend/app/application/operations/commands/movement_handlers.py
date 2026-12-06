@@ -16,6 +16,7 @@ from app.application.operations.commands.movements import (
     SoftDeleteCommand,
 )
 from app.application.operations.handler_context import HandlerContext
+from app.domain.rules.pending_fields import PendingFields
 from app.domain.models.document import Evidence
 from app.domain.models.enums import (
     AccountSource,
@@ -85,8 +86,7 @@ class _PendingFromDocument:
     """FR-EXT-4, DL-62: values a document printed but that could not be read are asked in one
     `pending_field` card per movement, with the text as printed (masked). Values not printed are not asked."""
 
-    _MOVEMENT = {"total": "amount_status", "date": "date_status", "merchant": "merchant_status"}
-    _ITEM = {"line_total": "line_total_status", "unit_price": "unit_price_status", "quantity": "quantity_status"}
+    _FIELDS = PendingFields()
     _KINDS = (EvidenceKind.DOCUMENT_TEXT, EvidenceKind.PHOTO)
     _MONEY = {"total", "line_total", "unit_price"}
 
@@ -100,7 +100,7 @@ class _PendingFromDocument:
             if foreign and row.field in self._MONEY:
                 continue   # a foreign amount is asked by its `foreign_currency` card (FR-EXT-7)
             item = by_id.get(row.item_id) if row.item_id else None
-            status_field = (self._ITEM if item else self._MOVEMENT).get(row.field)
+            status_field = self._FIELDS.status_field(row.field, item is not None)
             record = item if item else movement
             if status_field and getattr(record, status_field) is ValueStatus.PENDING:
                 fields.append({"field": row.field, "item_id": item.id if item else None,
@@ -133,7 +133,7 @@ class _LinksOnRegister:
                 "FR-MOV-3", "Several expenses: the owner chooses one on a card.", {"rule": "FR-MOV-3"}))
         linked = await self._links.handle(LinkCommand(kind=kind, from_movement_id=movement.id,
                                                       to_movement_id=candidates[0]), hc)
-        if linked.is_success or linked.error_details is None or linked.error_details.code != "VAL-2":
+        if linked.is_success or linked.error_details is None or linked.error_details.details.get("rule") != "VAL-2":
             return linked
         # VAL-2: more than the expense. Kept unlinked; the owner confirms the link on a card (DL-8).
         hc.follow_ups.append(FollowUp(ReviewKind.PROPOSED_CHANGE, "VAL-2", {
@@ -224,7 +224,7 @@ class _MovementParts:
             account_source = AccountSource.DEFAULT
         if account_id is None:
             return Result.fail(ErrorType.VALIDATION_ERROR,
-                               ErrorDetail("VAL-5", "No account given and no default account set.", {"rule": "VAL-5"}))
+                               ErrorDetail("validation_failed", "No account given and no default account set.", {"rule": "VAL-5"}))
         currency_choice = new.currency_choice
         if new.foreign_currency and currency_choice is None and hc.mode is Mode.AUTOMATIC \
                 and hc.actor.acts_for_agent and not hc.approved_proposal:

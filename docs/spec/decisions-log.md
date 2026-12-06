@@ -127,6 +127,10 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-06 | DL-121 | The Products view ranks products by how often they are bought (`rank`); each opens its price history on the default basis with its pending count. | Epic 11, FR-DSH-1, FR-ANA |
 | 2026-12-06 | DL-122 | From the dashboard an account can be renamed, change kind, get an identifier (last 4 digits only, INV-10), and be deactivated or reactivated; accounts are never hard-deleted. An equivalence group can be renamed and its product texts changed; deleting a group never changes existing records. | Epic 11, FR-SET-2, FR-CLS-9 |
 | 2026-12-06 | DL-123 | Movement filters: date range, type, account, category, text, "has pending values" and "include deleted"; 50 per page with "Load more". | Epic 11, FR-DSH-1 |
+| 2026-12-06 | DL-124 | A "values could not be read" card lists only the values still unread. When the owner gives one of them in the other interface, the card gets a new version without it (the chat shows the old one as outdated); when none is left it closes as resolved by the owner ("All values given"). Other changes to those lines, such as a category, leave the card alone. | Epic 11, FR-DSH-5, FR-EXT-4, AC-11 |
+| 2026-12-06 | DL-125 | Deactivating the default account is refused; the owner first chooses another default in Settings › General. | Epic 11, FR-SET-2, DL-122 |
+| 2026-12-06 | DL-126 | A rule violation is returned as `validation_failed` (422) with the rule ID in `details.rule` (e.g. `VAL-2`), as api.md §1 says; code that reacts to a rule reads `details.rule`. | Epic 11, api.md §1, VAL-7 |
+| 2026-12-06 | DL-127 | The dashboard's history shows field names and known values in words ("Amount: €14.85 → €20.00", "Amount status: read → given by you"). The Back links on Settings, Review and Unprocessed stay. | Epic 11, FR-EDT-3 |
 
 ## Proposed values awaiting the owner's confirmation
 
