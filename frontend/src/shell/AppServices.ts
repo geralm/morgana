@@ -9,6 +9,10 @@ import { CatalogApi } from "../api/CatalogApi";
 import { SetupApi } from "../api/SetupApi";
 import { UnprocessedApi } from "../api/UnprocessedApi";
 import { PlansApi } from "../api/PlansApi";
+import { MovementsApi } from "../api/MovementsApi";
+import { AccountsApi } from "../api/AccountsApi";
+import { HistoryApi } from "../api/HistoryApi";
+import { AnalysisApi } from "../api/AnalysisApi";
 
 /** The API clients and the event stream, built once for the whole app. */
 export class AppServices {
@@ -21,6 +25,10 @@ export class AppServices {
   readonly review = new ReviewApi(this.client);
   readonly unprocessed = new UnprocessedApi(this.client);
   readonly plans = new PlansApi(this.client);
+  readonly movements = new MovementsApi(this.client);
+  readonly accounts = new AccountsApi(this.client);
+  readonly history = new HistoryApi(this.client);
+  readonly analysis = new AnalysisApi(this.client);
   readonly events = new EventStream();
 }
 

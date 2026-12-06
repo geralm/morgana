@@ -60,7 +60,7 @@ fieldset { border: 1px solid var(--border); border-radius: 0.5rem; display: flex
 label.choice { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; min-height: 44px; }
 label.choice input { width: auto; min-height: 0; }
 
-.chat { display: flex; flex-direction: column; height: 100dvh; max-width: 48rem; margin: 0 auto; }
+.chat { display: flex; flex-direction: column; height: 100%; max-width: 48rem; margin: 0 auto; }
 .chat-header {
   display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between;
   padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border);
@@ -198,3 +198,37 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .report-heading { font-weight: 600; margin-top: 0.25rem; }
 .report-decision { border-top: 1px solid var(--border, #ddd); padding-top: 0.4rem; display: flex; flex-direction: column; gap: 0.3rem; }
 .report-review, .report-undo { display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-start; }
+
+/* DL-118: side menu; a drawer below 900 px, always open above */
+.app-layout { display: flex; height: 100dvh; }
+.app-content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.app-main { flex: 1; min-height: 0; overflow-y: auto; }
+.side-menu { width: 15rem; flex-shrink: 0; display: flex; flex-direction: column; gap: 0.25rem; padding: 0.75rem;
+  background: var(--surface); border-right: 1px solid var(--border); overflow-y: auto; }
+.side-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; flex: 1; }
+.side-menu-head { min-height: 44px; padding: 0 0.25rem; }
+.menu-item { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 44px; border: none;
+  background: none; text-align: left; border-radius: 0.5rem; }
+.menu-item.current { background: var(--bg); font-weight: 600; color: var(--accent); }
+.menu-item .count { margin-left: auto; min-width: 1.5rem; padding: 0 0.4rem; border-radius: 999px; text-align: center;
+  background: var(--accent); color: var(--accent-text); font-size: 0.8rem; }
+.menu-item .count.warn { background: #b45309; }
+.menu-icon { flex-shrink: 0; }
+.icon-button { min-width: 44px; min-height: 44px; padding: 0; border: none; background: none; display: inline-flex;
+  align-items: center; justify-content: center; }
+.app-topbar { display: none; align-items: center; gap: 0.5rem; padding: 0 0.5rem; min-height: 52px;
+  border-bottom: 1px solid var(--border); }
+.count-chip { margin-left: auto; min-height: 32px; border-radius: 999px; border: none; background: var(--accent);
+  color: var(--accent-text); padding: 0 0.75rem; }
+.menu-close, .menu-backdrop { display: none; }
+@media (max-width: 899px) {
+  .app-topbar { display: flex; }
+  .side-menu { position: fixed; inset: 0 auto 0 0; z-index: 20; width: min(17rem, 85vw); transform: translateX(-100%);
+    transition: transform 0.15s ease; }
+  .menu-open .side-menu { transform: none; }
+  .menu-close { display: inline-flex; }
+  .menu-backdrop { display: block; position: fixed; inset: 0; z-index: 10; border: none; background: rgb(0 0 0 / 0.4); }
+}
+.tabs { display: flex; gap: 0.25rem; overflow-x: auto; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
+.tabs button { border: none; background: none; border-radius: 0; border-bottom: 2px solid transparent; white-space: nowrap; }
+.tabs button.current { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }

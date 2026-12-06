@@ -5,7 +5,7 @@ import { useI18n } from "../shared/i18n/I18n";
 import { CardTracker } from "../cards/CardTracker";
 import type {
   ApiError, CardEvent, ChatMessage, MessageDoneEvent, Mode, ProgressEvent, ProgressStage, ReviewCard,
-  ReviewCountEvent, TokenEvent,
+  TokenEvent,
 } from "../types/api";
 import { Composer } from "./Composer";
 import { MessageList, type PendingReply } from "./MessageList";
@@ -21,11 +21,8 @@ const PAGE = 50;
  * history is reloaded, so what is shown is what was stored (masked, INV-10). Cards follow
  * `card_created` / `card_updated` events (FR-DSH-5). Opening the chat asks for the review reminder (DL-50).
  */
-export function ChatScreen({ initialMode, onLogout, onSettings, onReview, onUnprocessed }: {
+export function ChatScreen({ initialMode, onUnprocessed }: {
   initialMode: Mode;
-  onLogout: () => void;
-  onSettings: () => void;
-  onReview: () => void;
   onUnprocessed: () => void;
 }) {
   const i18n = useI18n();
@@ -35,7 +32,6 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview, onUnpr
   const [waiting, setWaiting] = useState<string[]>([]);
   const [mode, setMode] = useState<Mode>(initialMode);
   const [modeBusy, setModeBusy] = useState(false);
-  const [reviews, setReviews] = useState(0);
   const [error, setError] = useState<ApiError | null>(null);
   const [cards, setCards] = useState(new CardTracker());
   const [answering, setAnswering] = useState<ReviewCard | null>(null);
@@ -64,7 +60,6 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview, onUnpr
     void reload();
     refreshUnprocessed();
     void services.setup.status().then((r) => r.ok && setVoiceAvailable(r.data.capabilities_configured.includes("transcription")));
-    void services.review.list().then((result) => result.ok && setReviews(result.data.cards.length));
     void services.review.remind().then((result) => result.ok && result.data.message && void reload());
     const offToken = services.events.on("token", (data) => {
       const { message_id, delta } = data as TokenEvent;
@@ -77,9 +72,6 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview, onUnpr
         setWaiting((current) => current.filter((id) => id !== message_id));
         setStreams(({ [message_id]: _done, ...rest }) => rest);
       });
-    });
-    const offReviews = services.events.on("review_count_changed", (data) => {
-      setReviews((data as ReviewCountEvent).open);
     });
     const offCard = services.events.on("card_updated", (data) => onCard((data as CardEvent).card));
     // api.md §3: a card born from a tap (e.g. the pending values after approving a receipt) has no message of its own
@@ -94,7 +86,6 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview, onUnpr
       offCreated();
       offToken();
       offDone();
-      offReviews();
       offCard();
     };
   }, [services, reload, onCard]);
@@ -132,36 +123,18 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview, onUnpr
     }
   }
 
-  async function logout() {
-    await services.auth.logout();
-    onLogout();
-  }
 
   const pending: PendingReply[] = waiting.map((id) => ({ id, text: streams[id] ?? "" }));
 
   return (
     <div className="chat">
       <header className="chat-header">
-        <h1>{i18n.t("app.title")}</h1>
-        <ModeSwitcher mode={mode} disabled={modeBusy} onChange={(next) => void changeMode(next)} />
-        <div className="row end">
-          {openUnprocessed.size > 0 && (
-            <button type="button" className="badge warn" onClick={onUnprocessed}>
-              {i18n.t("unprocessed.link", { count: openUnprocessed.size })}
-            </button>
-          )}
-          {reviews > 0 && (
-            <button type="button" className="badge" onClick={onReview}>
-              {i18n.t("chat.reviews", { count: reviews })}
-            </button>
-          )}
-          <button type="button" className="link" onClick={onSettings}>
-            {i18n.t("chat.settings")}
+                <ModeSwitcher mode={mode} disabled={modeBusy} onChange={(next) => void changeMode(next)} />
+        {openUnprocessed.size > 0 && (
+          <button type="button" className="badge warn" onClick={onUnprocessed}>
+            {i18n.t("unprocessed.link", { count: openUnprocessed.size })}
           </button>
-          <button type="button" className="link" onClick={() => void logout()}>
-            {i18n.t("chat.logout")}
-          </button>
-        </div>
+        )}
       </header>
       <section className="chat-body">
         <ChatModeContext.Provider value={setMode}>

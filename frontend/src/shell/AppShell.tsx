@@ -9,6 +9,8 @@ import { LoginScreen } from "./LoginScreen";
 import { ProviderSetupScreen } from "./ProviderSetupScreen";
 import { SetupScreen } from "./SetupScreen";
 import { SettingsScreen } from "./settings/SettingsScreen";
+import { AppLayout, type Place } from "./SideMenu";
+import { DashboardScreen } from "../dashboard/DashboardScreen";
 
 type Screen =
   | { kind: "loading" }
@@ -19,7 +21,8 @@ type Screen =
   | { kind: "chat"; mode: Mode }
   | { kind: "settings" }
   | { kind: "review" }
-  | { kind: "unprocessed" };
+  | { kind: "unprocessed" }
+  | { kind: "dashboard" };
 
 const RETRY_MS = 3000;
 
@@ -66,7 +69,7 @@ export function AppShell() {
   }, [screen, resolve]);
 
   const loggedIn = screen.kind === "chat" || screen.kind === "settings" || screen.kind === "review"
-    || screen.kind === "unprocessed";
+    || screen.kind === "unprocessed" || screen.kind === "dashboard";
   useEffect(() => {
     if (!loggedIn) {
       return undefined;
@@ -74,6 +77,15 @@ export function AppShell() {
     services.events.open();
     return () => services.events.close();
   }, [loggedIn, services]);
+
+  function toLogin() {
+    setScreen({ kind: "login" });
+  }
+  /** DL-118: the side menu's places; the chat reads the mode again when it opens. */
+  function go(place: Place) {
+    if (place === "chat") void resolve();
+    else setScreen({ kind: place });
+  }
 
   switch (screen.kind) {
     case "loading":
@@ -86,17 +98,15 @@ export function AppShell() {
       return <ProviderSetupScreen onDone={() => void resolve()} />;
     case "login":
       return <LoginScreen onDone={() => void resolve()} />;
-    case "chat":
+    default:
       return (
-        <ChatScreen initialMode={screen.mode} onLogout={() => setScreen({ kind: "login" })}
-          onSettings={() => setScreen({ kind: "settings" })} onReview={() => setScreen({ kind: "review" })}
-          onUnprocessed={() => setScreen({ kind: "unprocessed" })} />
+        <AppLayout current={screen.kind} onGo={go} onLogout={toLogin}>
+          {screen.kind === "chat" && <ChatScreen initialMode={screen.mode} onUnprocessed={() => go("unprocessed")} />}
+          {screen.kind === "dashboard" && <DashboardScreen onUnprocessed={() => go("unprocessed")} />}
+          {screen.kind === "settings" && <SettingsScreen onBack={() => go("chat")} onLoggedOut={toLogin} />}
+          {screen.kind === "review" && <ReviewQueueScreen onBack={() => go("chat")} />}
+          {screen.kind === "unprocessed" && <UnprocessedScreen onBack={() => go("chat")} />}
+        </AppLayout>
       );
-    case "settings":
-      return <SettingsScreen onBack={() => void resolve()} onLoggedOut={() => setScreen({ kind: "login" })} />;
-    case "review":
-      return <ReviewQueueScreen onBack={() => void resolve()} />;
-    case "unprocessed":
-      return <UnprocessedScreen onBack={() => void resolve()} />;
   }
 }

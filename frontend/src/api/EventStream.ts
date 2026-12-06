@@ -16,9 +16,13 @@ export class EventStream {
   private unauthorizedListener: (() => void) | null = null;
 
   on(type: string, handler: EventHandler): () => void {
+    const known = this.handlers.has(type);
     const set = this.handlers.get(type) ?? new Set<EventHandler>();
     set.add(handler);
     this.handlers.set(type, set);
+    if (!known && this.source !== null) {
+      this.listen(this.source, type);   // a view opened after the stream (e.g. the dashboard) still hears its events
+    }
     return () => set.delete(handler);
   }
 
