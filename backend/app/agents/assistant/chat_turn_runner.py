@@ -92,7 +92,18 @@ class ChatTurnRunner:
         while self._tasks:
             await asyncio.gather(*list(self._tasks), return_exceptions=True)
 
-    async def _run(self, accepted: AcceptedMessage) -> None:
+    async def retry_quietly(self, accepted: AcceptedMessage) -> None:
+        """DL-141: an automatic retry of one waiting input. If the provider still does not answer and nothing was
+        saved, nothing is posted (the input is waiting again); otherwise the reply is posted as for any turn."""
+        await self._run(accepted, quiet=True)
+
+    @staticmethod
+    def _still_waiting(outcomes: list[object]) -> bool:
+        """Every input of the turn failed again because the provider did not answer (DL-139)."""
+        reasons = [u.get("reason_code") for o in outcomes for u in getattr(o, "unprocessed", [])]
+        return bool(reasons) and all(r == RetrySchedule.CODE for r in reasons)
+
+    async def _run(self, accepted: AcceptedMessage, quiet: bool = False) -> None:
         async with self._lock:
             started = time.monotonic()
             reply_id = accepted.reply_id
@@ -107,6 +118,8 @@ class ChatTurnRunner:
             notes = [await self._voice.run(f, accepted.message_id) for f in accepted.files if UploadPolicy.is_audio(f.mime_type)]
             outcomes = [await self._ingestion.run(file, accepted.message_id) for file in accepted.files
                         if not UploadPolicy.is_audio(file.mime_type)]
+            if quiet and not accepted.text and self._still_waiting([*outcomes, *notes]):
+                return   # DL-141: waiting again; the item was rescheduled, nothing to say
             text, document_id, evidence_kind = await self._spoken(accepted, notes)
             facts = await self._messages.turn_facts()
             history = await self._store.recent(ConversationMemory.TURNS + 1)
@@ -132,6 +145,8 @@ class ChatTurnRunner:
                     if (RetrySchedule.retryable(result.error_details) and text and document_id
                             and await self._unanswered.writes(accepted.message_id) == writes_before
                             and await self._unanswered.keep(document_id, accepted.message_id)):
+                        if quiet:
+                            return   # DL-141: the message waits again, nothing to say
                         reply = UnansweredMessages.REPLY
             if outcome_code != "ok":
                 # Without the assistant, files that were not processed still say why (FR-ERR-3).

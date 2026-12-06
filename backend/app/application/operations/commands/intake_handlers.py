@@ -11,6 +11,7 @@ from app.application.operations.commands.intake import (
     RecordFileCommand,
     DiscardDocumentFileCommand,
     DismissUnprocessedCommand,
+    EndUnprocessedRetriesCommand,
     MarkUnprocessedRetriedCommand,
     RecordUnprocessedCommand,
     ResolveUnprocessedCommand,
@@ -127,6 +128,15 @@ class MarkUnprocessedRetriedHandler:
             if not updated.is_success:
                 return updated
         return Result.ok(None)
+
+
+class EndUnprocessedRetriesHandler:
+    async def handle(self, command: EndUnprocessedRetriesCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        found = await hc.require("unprocessed", command.unprocessed_id)
+        if not found.is_success:
+            return found
+        updated = await hc.writer.update("unprocessed", found.value, dataclasses.replace(found.value, next_retry_at=None))
+        return updated if not updated.is_success else Result.ok(None)
 
 
 class DiscardDocumentFileHandler:

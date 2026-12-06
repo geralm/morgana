@@ -82,6 +82,15 @@ class MarkUnprocessedRetriedCommand:
 
 
 @dataclass(frozen=True, kw_only=True)
+class EndUnprocessedRetriesCommand:
+    """DL-139: after 24 hours of provider failures an item is no longer retried automatically; it stays open for
+    the owner's Retry or Dismiss. System only."""
+
+    name: ClassVar[str] = "end_unprocessed_retries"
+    unprocessed_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class DiscardDocumentFileCommand:
     """A non-financial input is not kept (FR-CAP-4, DL-96): its document no longer points to a file. The caller
     deletes the bytes afterwards. System only."""

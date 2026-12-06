@@ -20,6 +20,7 @@ from app.application.operations.commands.classification import (
 from app.application.operations.commands.intake import (
     DiscardDocumentFileCommand,
     DismissUnprocessedCommand,
+    EndUnprocessedRetriesCommand,
     MarkUnprocessedRetriedCommand,
     RecordDocumentCommand,
     RecordDocumentResultCommand,
@@ -60,7 +61,7 @@ class ModeAuthorizer:
     # Ingestion bookkeeping runs as the system in every mode (operations.md §2).
     _SYSTEM_ONLY = (InitializeInstanceCommand, SeedCatalogCommand, RecordDocumentCommand, RecordReviewReminderCommand,
                     RecordFileCommand, RecordDocumentResultCommand, RecordUnprocessedCommand, StoreHintEmbeddingsCommand,
-                    MarkUnprocessedRetriedCommand, DiscardDocumentFileCommand)
+                    MarkUnprocessedRetriedCommand, DiscardDocumentFileCommand, EndUnprocessedRetriesCommand)
     _EXECUTOR_ONLY = (InvalidatePlanStepCommand, RecordPlanOutcomeCommand)
     _OWNER_ONLY = (DismissReviewCommand, ResolveBatchCommand, DismissUnprocessedCommand, ResolveUnprocessedCommand,
                    ReviseDecisionCommand)

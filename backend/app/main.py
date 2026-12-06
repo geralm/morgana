@@ -143,6 +143,7 @@ from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.intake import (
     DiscardDocumentFileCommand,
     DismissUnprocessedCommand,
+    EndUnprocessedRetriesCommand,
     MarkUnprocessedRetriedCommand,
     RecordDocumentCommand,
     RecordDocumentResultCommand,
@@ -154,6 +155,7 @@ from app.application.operations.commands.intake import (
 from app.application.operations.commands.intake_handlers import (
     CloseUnprocessedHandler,
     DiscardDocumentFileHandler,
+    EndUnprocessedRetriesHandler,
     MarkUnprocessedRetriedHandler,
     RecordDocumentHandler,
     RecordDocumentResultHandler,
@@ -223,6 +225,7 @@ from app.application.operations.operations_service import OperationsService
 from app.application.review.review_item_factory import ReviewItemFactory
 from app.application.ingestion.document_files import DocumentFiles
 from app.application.ingestion.voice_intake import VoiceIntake
+from app.application.unprocessed.provider_retry_worker import ProviderRetryWorker
 from app.application.unprocessed.unanswered_messages import UnansweredMessages
 from app.application.unprocessed.unprocessed_queries import UnprocessedQueries
 from app.application.unprocessed.unprocessed_retry import UnprocessedRetry
@@ -338,6 +341,7 @@ class Container:
             (DismissUnprocessedCommand, CloseUnprocessedHandler(UnprocessedStatus.DISMISSED)),
             (ResolveUnprocessedCommand, CloseUnprocessedHandler(UnprocessedStatus.RESOLVED_MANUALLY)),
             (MarkUnprocessedRetriedCommand, MarkUnprocessedRetriedHandler()),
+            (EndUnprocessedRetriesCommand, EndUnprocessedRetriesHandler()),
             (DiscardDocumentFileCommand, DiscardDocumentFileHandler()),
             (ResolveReviewCommand, resolve_review),
             (DismissReviewCommand, DismissReviewHandler()),
@@ -429,6 +433,9 @@ class Container:
                                          FilePlan(self.operations, self.command_serializer, self.money),
                                          UnansweredMessages(self.unit_of_work_factory, self.operations))
         document_files = DocumentFiles(self.unit_of_work_factory, self.storage)
+        self.retry_worker = ProviderRetryWorker(   # DL-139: inputs the provider did not answer, retried
+            self.unit_of_work_factory, self.operations, document_files, self.conversation, self.event_bus, self.clock,
+            self.id_generator, self.chat_turns.retry_quietly, self.instance_store.is_open)
         self.documents_controller = DocumentsController(document_files, self.result_http_mapper)
         self.messages_controller = MessagesController(self.messages, self.chat_turns, self.review_queries,
                                                       document_files, self.result_http_mapper)
@@ -512,7 +519,9 @@ def create_app() -> FastAPI:
             if not reader.is_success:
                 _logger.error("startup_refused", extra={"fields": {"code": reader.error_details.code}})
                 raise RuntimeError(reader.error_details.message)
+        container.retry_worker.start()
         yield
+        await container.retry_worker.stop()
         await container.chat_turns.wait_idle()
         await container.event_log.stop()
 
