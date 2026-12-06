@@ -13,7 +13,8 @@ class SessionGuard:
     """Every route and the SSE stream need a session (AD-17), except login, the setup steps that
     run before an owner exists, and health. The session is put on `request.state.session`."""
 
-    OPEN_PATHS = frozenset({"/api/health", "/api/setup/status", "/api/setup/owner", "/api/auth/login"})
+    OPEN_PATHS = frozenset({"/api/health", "/api/setup/status", "/api/setup/owner", "/api/setup/restore",
+                            "/api/auth/login"})
 
     def __init__(self, auth: AuthService, cookie: SessionCookie, mapper: ResultHttpMapper) -> None:
         self._auth = auth

@@ -324,6 +324,15 @@ export interface HintEntry {
   updated_at: string;
 }
 
+/** `POST /api/restore/prepare` (DL-157): what a backup holds against what it would replace. */
+export interface RestorePreview {
+  id: string;
+  created_at: string | null;
+  backup: { movements: number; documents: number; messages: number; files: number };
+  current: { movements: number; documents: number; messages: number };
+  expires_at: string;
+}
+
 /** `POST /api/purge/prepare` (DL-152): what deleting the account removes. */
 export interface PurgePreview {
   id: string;

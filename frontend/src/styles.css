@@ -390,3 +390,6 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 .rename-form { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.35rem 0; }
 .renamed-note { align-items: center; gap: 0.5rem; }
 @media (max-width: 30rem) { .products-table .col-quantity { display: none; } }
+
+/* DL-157: start fresh or restore at first setup */
+.setup-start { border: 1px solid var(--border); border-radius: 8px; margin: 0 0 1rem; padding: 0.5rem 0.75rem; }

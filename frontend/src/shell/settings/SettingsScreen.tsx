@@ -3,6 +3,7 @@ import { useI18n } from "../../shared/i18n/I18n";
 import type { SettingsView } from "../../types/api";
 import { useServices } from "../AppServices";
 import { AccountsSection } from "./AccountsSection";
+import { BackupSection } from "./BackupSection";
 import { DangerZone } from "./DangerZone";
 import { DebugSection } from "./DebugSection";
 import { GeneralSection } from "./GeneralSection";
@@ -45,6 +46,7 @@ export function SettingsScreen({ onBack, onLoggedOut }: { onBack: () => void; on
           <UsageSection settings={settings} />
           <SessionsSection settings={settings} onLoggedOut={onLoggedOut} />
           <DebugSection settings={settings} onChanged={setSettings} />
+          <BackupSection />
           <DangerZone />
         </>
       )}

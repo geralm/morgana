@@ -32,3 +32,14 @@ class IInstanceEraser(Protocol):
     instance holds (store, instance choice, saved secrets, files, traces), so the next start is first-launch setup."""
 
     def erase(self) -> Result[None, ErrorDetail]: ...
+
+
+class IDataSetAside(Protocol):
+    """Restore from Settings (DL-157): the current data (store, stored files, traces) is moved aside, not deleted, so a
+    restore that fails while writing can put it back. Kept in place: the instance choice, secrets and the key."""
+
+    def put_aside(self) -> Result[None, ErrorDetail]: ...
+
+    def bring_back(self) -> Result[None, ErrorDetail]: ...
+
+    def discard(self) -> None: ...

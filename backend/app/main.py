@@ -55,7 +55,9 @@ from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.messages_controller import MessagesController
 from app.api.controllers.undo_controller import UndoController
 from app.api.controllers.plan_controller import PlanController
+from app.application.export.backup_reader import BackupReader
 from app.application.export.full_export import FullExport
+from app.application.operations.backup_restore import BackupRestore
 from app.application.operations.account_purge import AccountPurge
 from app.application.operations.commands.classification import UpdateEquivalenceGroupCommand
 from app.application.operations.commands.catalog import UpdateAccountCommand
@@ -103,6 +105,8 @@ from app.api.session_guard import SessionGuard
 from app.application.auth.auth_service import AuthService
 from app.application.auth.login_rate_limiter import LoginRateLimiter
 from app.application.events.event_log import EventLog
+from app.api.backup_uploads import BackupUploads
+from app.api.controllers.backup_controller import BackupController
 from app.api.controllers.purge_controller import PurgeController
 from app.api.setup_gate import SetupGate
 from app.application.operations.commands.catalog import (
@@ -481,8 +485,14 @@ class Container:
         self.account_purge = AccountPurge(
             self.unit_of_work_factory, InstanceEraser(config.data_dir, config.files_dir, self.unit_of_work_factory),
             self.clock, self.id_generator, self.chat_turns.busy, self._after_purge)
+        eraser = InstanceEraser(config.data_dir, config.files_dir, self.unit_of_work_factory)
+        self.backup_restore = BackupRestore(   # DL-157
+            self.unit_of_work_factory, self.instance_store, eraser, eraser, self.storage, BackupReader(self.codec),
+            self.password_hasher, self.clock, self.id_generator, self.chat_turns.busy, self.event_log.forget)
+        self.backup_controller = BackupController(self.backup_restore, BackupUploads(config.data_dir).clear(), self.setup,
+                                                  self.auth, self.session_cookie, self.result_http_mapper)
         self.purge_controller = PurgeController(
-            self.account_purge, FullExport(self.unit_of_work_factory, self.storage, self.codec), self.session_cookie,
+            self.account_purge, FullExport(self.unit_of_work_factory, self.storage, self.codec, self.clock), self.session_cookie,
             self.clock, self.result_http_mapper)
         self.session_guard = SessionGuard(self.auth, self.session_cookie, self.result_http_mapper)
         self.request_error_handler = RequestErrorHandler(self.result_http_mapper)
@@ -491,6 +501,7 @@ class Container:
     def _after_purge(self) -> None:
         self.setup.forget()
         self.event_log.forget()
+        self.backup_restore.forget()   # a backup waiting to be confirmed is deleted too (DL-157)
 
     def _table_store(self, kind: PersistenceKind) -> TableStore:
         if kind is PersistenceKind.CSV:
@@ -550,6 +561,7 @@ def create_app() -> FastAPI:
     app.include_router(container.auth_controller.router)
     app.include_router(container.settings_controller.router)
     app.include_router(container.purge_controller.router)
+    app.include_router(container.backup_controller.router)
     app.include_router(container.catalog_controller.router)
     app.include_router(container.analysis_controller.router)
     app.include_router(container.events_controller.router)
