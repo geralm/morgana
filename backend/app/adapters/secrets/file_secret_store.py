@@ -44,7 +44,8 @@ class FileSecretStore:
         if not value.is_success or value.value is None:
             return value
         secret = value.value
-        return Result.ok(secret[:3] + self.MASK + secret[-4:] if len(secret) >= 12 else self.HIDDEN)
+        # DL-147: first 3 and last 5 characters; a key shorter than 16 is fully hidden (at least half stays hidden)
+        return Result.ok(secret[:3] + self.MASK + secret[-5:] if len(secret) >= 16 else self.HIDDEN)
 
     async def delete(self, name: str) -> Result[None, ErrorDetail]:
         async with self._lock:

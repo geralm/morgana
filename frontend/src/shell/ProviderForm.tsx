@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useI18n } from "../shared/i18n/I18n";
+import { KeyMask } from "../shared/KeyMask";
 import type { ApiError, Capability, CapabilityView, ModelOption, ProviderKind } from "../types/api";
 import { Field } from "./Field";
 import { useServices } from "./AppServices";
@@ -8,6 +9,7 @@ import { ErrorText } from "./ErrorText";
 const PROVIDERS: ProviderKind[] = ["openai", "anthropic", "local"];
 const OTHER = "\u0000other";
 const LIST_DELAY_MS = 600;
+const keyMask = new KeyMask();
 
 /** What was saved, so the setup screen can offer the same provider for photos (DL-144). The key is only the one
  * the owner just typed, kept in memory; the server never sends a key back (AD-10). */
@@ -128,9 +130,13 @@ export function ProviderForm({ capability, current, onSaved, onSkip, providers =
           <input type="url" required value={endpoint} onChange={(e) => setEndpoint(e.target.value)} />
         </Field>
       )}
+      {/* DL-147: the saved key shows masked in the field (placeholder) and a new key shows how it will be saved */}
       <Field label={i18n.t("provider.apiKey")}
-        hint={current?.api_key_masked ? i18n.t("provider.apiKeyKeep", { masked: current.api_key_masked }) : undefined}>
+        hint={apiKey.trim() ? i18n.t("provider.apiKeyWillSave", { masked: keyMask.mask(apiKey) })
+          : savedKey && current?.api_key_masked ? i18n.t("provider.apiKeyKeep", { masked: current.api_key_masked }) : undefined}>
         <input type="password" autoComplete="off" required={!isLocal && !current?.api_key_masked} value={apiKey}
+          placeholder={savedKey && current?.api_key_masked ? current.api_key_masked : undefined}
+          className={savedKey && current?.api_key_masked ? "saved-key" : undefined}
           onChange={(e) => setApiKey(e.target.value)} />
       </Field>
       <Field label={i18n.t("provider.model")} hint={choosing ? undefined : modelHint}>

@@ -321,3 +321,5 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 /* "Use the same provider and model" on the photos step (DL-144). */
 .same-provider { border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.75rem; margin: 0.75rem 0; }
 .same-provider p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
+/* DL-147: a saved key shows masked in its empty field, darker than an ordinary placeholder. */
+input.saved-key::placeholder { color: var(--text); opacity: 0.75; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }

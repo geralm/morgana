@@ -150,6 +150,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-06 | DL-144 | On the photos step, "Use the same provider and model" is offered only when the provider's model information says the chosen model accepts images; nothing is guessed. | Owner testing note 5 |
 | 2026-12-06 | DL-145 | The product ranking counts, per product, the purchases whose price could not be read (`unread`; `purchases_with_unread_price` for the assistant). The products table shows "—" under Spent when no price was read and "+N unread" when only some were; never €0.00 for an unread price. | Owner testing note 3, FR-ANA-5 |
 | 2026-12-06 | DL-146 | Automatic retries of inputs the provider did not answer end 1 hour after the first failure (was 24 h, DL-139): at the first scheduled try after the hour (in practice +81 min) the assistant says once that it could not be processed. A message of files only, all waiting for the provider, replies with their lines only (no "Try again in a moment"). | Owner: "1 hour is fine — remove the extra line" |
+| 2026-12-06 | DL-147 | A saved API key is shown as its first 3 and last 5 characters (`abc…12345`, was 3 and 4); a key shorter than 16 characters is fully hidden. Settings shows the saved key masked inside the empty key field, and while a new key is typed, "Will be saved as abc…12345". The key itself never reaches the browser (AD-10). | Owner UI/UX note 1 |
 
 ## Proposed values awaiting the owner's confirmation
 

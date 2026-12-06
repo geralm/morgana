@@ -22,7 +22,7 @@ def test_key_is_masked_in_responses_files_and_logs(api, persistence: str, capfd:
         assert "TESTKEY" not in response.text
     agent = next(c for c in responses[-1].json()["capabilities"] if c["capability"] == "agent")
     assert agent["model"] == "gpt-y"
-    assert agent["api_key_masked"] == "sk-…abcd"          # kept by the later save without a key (DL-45)
+    assert agent["api_key_masked"] == "sk-…9abcd"         # kept by the later save without a key (DL-45, DL-147)
 
     for path in api.data_dir.rglob("*"):
         if path.is_file():
