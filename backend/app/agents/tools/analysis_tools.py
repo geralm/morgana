@@ -70,6 +70,21 @@ class RankArgs(BaseModel):
     filters: FilterArgs = Field(default_factory=FilterArgs)
 
 
+class ProductToCompare(BaseModel):
+    name: str = Field(max_length=80, description="A short name for the product, e.g. 'Greek yogurt'.")
+    texts: list[str] = Field(default_factory=list, max_length=20, description=(
+        "Every receipt text you judge to be this same product, exactly as rank or get_record shows them "
+        "(read names vary: 'YOGUR GRIEGO', 'YOGUR GRIEG'). Include texts of different pack sizes too: the "
+        "comparison handles sizes."))
+    equivalence_group_id: str | None = Field(default=None, description="Or a saved equivalence group from list_catalog.")
+
+
+class ComparePricesArgs(BaseModel):
+    products: list[ProductToCompare] = Field(min_length=1, max_length=30)
+    date_from: dt.date | None = None
+    date_to: dt.date | None = None
+
+
 class PriceArgs(BaseModel):
     item_text: str | None = Field(default=None, max_length=200, description=(
         "The product text exactly as printed (from rank or get_record). Not a similar name."))
@@ -96,7 +111,8 @@ class ExportArgs(BaseModel):
 
 
 class AnalysisTools:
-    """`query_spending`, `compare_periods`, `rank`, `price_history`, `make_chart`, `export_excel` (agents.md §3,
+    """`query_spending`, `compare_periods`, `rank`, `price_history`, `compare_prices` (DL-153), `make_chart`,
+    `export_excel` (agents.md §3,
     every mode). Each figure is the engine's, formatted for reading; the model only repeats it (rule 2, FR-ANA-4).
     Charts and exports are attached to the reply (DL-83)."""
 
@@ -156,6 +172,22 @@ class AnalysisTools:
                 "left_out_missing_data": q.excluded_missing_data.get("count", 0),
                 "missing_data_reasons": q.excluded_missing_data.get("reasons", {})})
 
+        async def compare_prices(products: list[ProductToCompare], date_from: dt.date | None = None,
+                                 date_to: dt.date | None = None) -> str:
+            asked = [(p.name, p.texts, p.equivalence_group_id) for p in products]
+            found = await self._engine.compare_prices(asked, date_from, date_to)
+
+            def side(r: dict[str, Any], which: str) -> dict[str, Any]:
+                return {"price": money(r[f"{which}_minor"]), "date": r[f"{which}_date"],
+                        "shop": r[f"{which}_merchant"], "text": r[f"{which}_text"]}
+            return self._answer(turn, "compare_prices", found, lambda q: {
+                "products": [{"name": r["key"], "status": r["status"], "texts_found": r["texts"],
+                              "readable_purchases": r["purchases"],
+                              **({"basis": r["basis"], "before": side(r, "before"), "latest": side(r, "last"),
+                                  "change": money(r["change_minor"]), "change_percent": r["change_percent"]}
+                                 if "basis" in r else {})} for r in q.rows],
+                "texts_not_found": q.extra.get("texts_not_found", [])})
+
         async def make_chart(result_ref: str, title: str, kind: str = "bar") -> str:
             remembered = turn.outputs.results.get(result_ref)
             if remembered is None:
@@ -195,6 +227,10 @@ class AnalysisTools:
                  "Most frequent (count) or most expensive (amount) products, shops or categories."),
             tool(price_history, "price_history", PriceArgs,
                  "Price of one product over time on a basis (default paid unit price)."),
+            tool(compare_prices, "compare_prices", ComparePricesArgs,
+                 "Did prices change? For products you grouped (receipt texts you judge to be the same product), "
+                 "compares each one's latest purchase with the most recent comparable earlier one, like for like "
+                 "(per kg, per litre, per piece or per unit paid)."),
             tool(make_chart, "make_chart", ChartArgs,
                  "Show a chart of a result from this turn, only when useful or asked."),
             tool(export_excel, "export_excel", ExportArgs,
