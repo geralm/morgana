@@ -69,6 +69,10 @@ docker compose run --rm backend python -m app.devtools sandbox-check   # Python 
 docker run --rm -v "$PWD/backend":/src:ro ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
   sh -c 'cp -r /src /w && cd /w && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q && /tmp/venv/bin/python -m pytest -q -p no:cacheprovider'
 
+# Frontend tests: Node's own test runner (no dependency), in a throwaway container
+docker run --rm -v "$PWD/frontend":/src:ro node:22-alpine \
+  sh -c 'cp -r /src /w && cd /w && rm -rf node_modules && corepack enable && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm install --frozen-lockfile --silent && pnpm test'
+
 # Lock files: generated in throwaway containers, nothing installed on the host
 docker run --rm -v "$PWD/backend":/work -w /work ghcr.io/astral-sh/uv:python3.11-bookworm-slim uv lock
 docker run --rm -v "$PWD/frontend":/work -w /work node:22-alpine \
