@@ -79,7 +79,18 @@ export interface ChatMessage {
 }
 
 /** A chart of an engine result (values copied, money in minor units) or an Excel download (DL-83). */
-export type MessageAttachment = ChartAttachment | ExportAttachment | UnprocessedNotice | CompletionReport;
+export type MessageAttachment = ChartAttachment | ExportAttachment | UnprocessedNotice | CompletionReport
+  | CustomCalculationAttachment;
+/** FR-ANA-3, DL-132: what `run_python` stored with the reply. */
+export interface CustomCalculationAttachment {
+  type: "custom_calculation";
+  method: string;
+  assumptions: string[];
+  code: string;
+  tables: Record<string, unknown>[];
+  rows: Record<string, number>;
+  left_out_pending: Record<string, number>;
+}
 /** FR-MOD-5, DL-104: what the assistant did on its own in Automatic Mode, read from the stored records. */
 export interface CompletionReport {
   type: "report";
