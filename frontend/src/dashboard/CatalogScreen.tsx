@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useI18n } from "../shared/i18n/I18n";
 import { CatalogSection } from "../shell/settings/CatalogSection";
-import { EquivalencesSection } from "../shell/settings/EquivalencesSection";
 import { HintsSection } from "../shell/settings/HintsSection";
 import { ProductsTab } from "./ProductsTab";
 
@@ -22,7 +21,7 @@ export function CatalogScreen() {
         ))}
       </div>
       <section role="tabpanel" aria-label={i18n.t(`catalog.tab.${tab}`)}>
-        {tab === "products" && <><ProductsTab /><EquivalencesSection /></>}
+        {tab === "products" && <ProductsTab />}
         {tab === "categories" && <CatalogSection />}
         {tab === "hints" && <HintsSection />}
       </section>

@@ -101,6 +101,16 @@ export interface MovementFilters {
   include_deleted?: boolean;
 }
 
+/** `POST /api/movements/product` (DL-149): a product bought, saved as one expense with that product line. */
+export interface ProductFormBody {
+  name: string;
+  price: string;
+  date: string;
+  quantity?: string;
+  merchant?: string;
+  category_id?: string;
+}
+
 export interface MovementFormBody {
   type?: MovementType;
   amount?: string;

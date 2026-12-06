@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.api.result_http_mapper import ResultHttpMapper
 from app.api.write_response import WriteResponse
-from app.application.dashboard.dashboard_writes import DashboardWrites, MovementForm
+from app.application.dashboard.dashboard_writes import DashboardWrites, MovementForm, ProductForm
 from app.application.query.history_queries import HistoryQueries
 from app.application.query.movement_browser import MovementBrowser, MovementFilter
 from app.domain.models.enums import MovementType
@@ -32,6 +32,18 @@ class MovementBody(BaseModel):
         return MovementForm(**self.model_dump())
 
 
+class ProductBody(BaseModel):
+    """`POST /api/movements/product` (DL-149): a product bought, as one expense with that product line."""
+
+    name: str = Field(min_length=1, max_length=200)
+    price: str = Field(min_length=1, max_length=20)
+    date: dt.date
+    quantity: str | None = Field(default=None, max_length=20)
+    merchant: str | None = Field(default=None, max_length=200)
+    account_id: str | None = Field(default=None, max_length=64)
+    category_id: str | None = Field(default=None, max_length=64)
+
+
 class MovementsController:
     """`GET /api/movements` (filters, DL-123), `GET /api/movements/{id}` with products, evidence, links and history;
     `POST`, `PATCH`, `DELETE` (soft) and `POST /{id}/restore` as `user_dashboard` (api.md, FR-DSH-1, FR-DSH-2)."""
@@ -47,12 +59,16 @@ class MovementsController:
         self.router.add_api_route("", self.list, methods=["GET"])
         self.router.add_api_route("/{movement_id}", self.get, methods=["GET"])
         self.router.add_api_route("", self.create, methods=["POST"])
+        self.router.add_api_route("/product", self.create_product, methods=["POST"])
         self.router.add_api_route("/{movement_id}", self.patch, methods=["PATCH"])
         self.router.add_api_route("/{movement_id}", self.delete, methods=["DELETE"])
         self.router.add_api_route("/{movement_id}/restore", self.restore, methods=["POST"])
 
     async def create(self, body: MovementBody) -> JSONResponse:
         return await self._answer.of(await self._writes.register(body.form()), 201)
+
+    async def create_product(self, body: ProductBody) -> JSONResponse:
+        return await self._answer.of(await self._writes.register_product(ProductForm(**body.model_dump())), 201)
 
     async def patch(self, movement_id: str, body: MovementBody) -> JSONResponse:
         return await self._answer.of(await self._writes.edit(movement_id, body.form()))

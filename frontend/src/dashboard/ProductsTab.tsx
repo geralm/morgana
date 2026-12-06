@@ -11,6 +11,8 @@ import { useLiveRefresh } from "../shared/LiveRefresh";
 import type { ApiError } from "../types/api";
 import type { QueryAnswer } from "../types/dashboard";
 import { SPENDING_RECORDS } from "./OverviewTab";
+import { EquivalencesSection } from "../shell/settings/EquivalencesSection";
+import { ProductFormView } from "./ProductFormView";
 
 interface ProductRow {
   key: string;
@@ -35,6 +37,7 @@ export function ProductsTab() {
   const [metric, setMetric] = useState<"count" | "amount">("count");
   const [ranked, setRanked] = useState<{ answer: QueryAnswer; rows: ProductRow[] } | null>(null);
   const [open, setOpen] = useState<ProductRow | null>(null);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
   const load = useCallback(async () => {
@@ -47,15 +50,19 @@ export function ProductsTab() {
     void load();
   }, [load]);
 
+  if (adding) return <ProductFormView onDone={() => { setAdding(false); void load(); }} />;
   if (open && ranked) return <PriceHistory product={open} currency={ranked.answer.currency} onBack={() => setOpen(null)} />;
   const left = ranked ? Number((ranked.answer.excluded_pending as { count?: number }).count ?? 0) : 0;
   return (
     <div className="products">
+      <div className="row between products-head">
       <div className="segmented" role="radiogroup" aria-label={i18n.t("products.rankBy")}>
         {(["count", "amount"] as const).map((m) => (
           <button key={m} type="button" role="radio" aria-checked={metric === m} className={metric === m ? "current" : ""}
             onClick={() => setMetric(m)}>{i18n.t(`products.metric.${m}`)}</button>
         ))}
+      </div>
+        <button type="button" className="primary" onClick={() => setAdding(true)}>+ {i18n.t("products.add")}</button>
       </div>
       <ErrorText error={error} />
       {ranked && ranked.rows.length === 0 && <p className="muted">{i18n.t("products.none")}</p>}
@@ -93,6 +100,7 @@ export function ProductsTab() {
         </div>
       )}
       {left > 0 && <small className="muted">{i18n.t("chart.pending", { count: left })}</small>}
+      <EquivalencesSection />
     </div>
   );
 }

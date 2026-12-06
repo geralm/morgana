@@ -1,5 +1,5 @@
 import type { ApiResult } from "../types/api";
-import type { ItemFormBody, MovementDetail, MovementFilters, MovementFormBody, MovementRow, WriteResult } from "../types/dashboard";
+import type { ItemFormBody, MovementDetail, MovementFilters, MovementFormBody, MovementRow, ProductFormBody, WriteResult } from "../types/dashboard";
 import type { ApiClient } from "./ApiClient";
 
 /** `/api/movements`, `/api/items`, `/api/links` (api.md): the dashboard's records and forms (FR-DSH-1, FR-DSH-2). */
@@ -16,6 +16,11 @@ export class MovementsApi {
 
   get(id: string): Promise<ApiResult<{ movement: MovementDetail }>> {
     return this.client.get(`/movements/${encodeURIComponent(id)}`);
+  }
+
+  /** DL-149: a product bought, as one expense with that product line. */
+  createProduct(body: ProductFormBody): Promise<ApiResult<WriteResult>> {
+    return this.client.post("/movements/product", body);
   }
 
   create(body: MovementFormBody): Promise<ApiResult<WriteResult>> {

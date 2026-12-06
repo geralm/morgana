@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from app.application.operations.commands.bulk import BulkCommand
@@ -16,6 +17,7 @@ from app.application.operations.commands.classification import (
 from app.application.operations.commands.movements import (
     EditFieldsCommand,
     LinkCommand,
+    NewItem,
     NewMovement,
     RegisterMovementsCommand,
     RestoreCommand,
@@ -27,6 +29,7 @@ from app.application.operations.commands.undo import RevertRecordCommand
 from app.application.operations.context import Context, OperationResult
 from app.application.operations.operations_service import OperationsService
 from app.domain.models.enums import AccountKind, AccountSource, Actor, LinkKind, MovementType, TriggerType, ValueStatus
+from app.domain.models.filter import Filter
 from app.domain.rules.number_text import NumberText
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.money_parser import MoneyParser
@@ -62,6 +65,20 @@ class ItemForm:
     tag_ids: list[str] | None = None
 
 
+@dataclass(frozen=True)
+class ProductForm:
+    """DL-149: a product bought, added from the products table: one expense with that single product line. The price
+    is what was paid for the line, as text in the home currency; the quantity defaults to 1."""
+
+    name: str
+    price: str
+    date: dt.date
+    quantity: str | None = None
+    merchant: str | None = None
+    account_id: str | None = None
+    category_id: str | None = None
+
+
 class DashboardWrites:
     """The dashboard's forms as operation commands, run as `user_dashboard` (FR-DSH-2, FR-DSH-3, AC-11): the same
     commands, validation, matching, audit and undo as the chat; no mode approval for the owner. One form is one
@@ -94,6 +111,41 @@ class DashboardWrites:
         classified = await self._run(ClassifyCommand(classifications=[Classification(
             record_type="movement", record_id=movement_id, category_id=form.category_id, tag_ids=form.tag_ids)]),
             movement_id)
+        return classified if not classified.is_success else done
+
+    async def register_product(self, form: ProductForm) -> Result[OperationResult, ErrorDetail]:
+        """DL-149: the same register command, matching, audit and undo as any new movement; a chosen category is
+        set on the product line afterwards (its own group) as the owner's, so the hint learns it (FR-CLS-4)."""
+        name = form.name.strip()
+        if not name:
+            return self._invalid("Write the product's name.")
+        minor = await self._minor(form.price)
+        if not minor.is_success:
+            return minor
+        quantity = Decimal(1)
+        if form.quantity and form.quantity.strip():
+            parsed = NumberText().read(form.quantity)
+            if parsed.value is None or parsed.value <= 0:
+                return self._invalid("Write the quantity as digits, e.g. 2.")
+            quantity = parsed.value
+        item = NewItem(original_text=name, quantity=quantity, quantity_status=ValueStatus.CONFIRMED,
+                       line_total_minor=minor.value, line_total_status=ValueStatus.CONFIRMED)
+        new = NewMovement(type=MovementType.EXPENSE, date=form.date, date_status=ValueStatus.CONFIRMED,
+                          amount_minor=minor.value, amount_status=ValueStatus.CONFIRMED, original_amount_text=form.price,
+                          account_id=form.account_id,
+                          account_source=AccountSource.USER_STATED if form.account_id else AccountSource.DEFAULT,
+                          merchant=(form.merchant or "").strip() or None,
+                          merchant_status=ValueStatus.CONFIRMED if (form.merchant or "").strip() else None,
+                          items=[item])
+        done = await self._run(RegisterMovementsCommand(movements=[new]), None)
+        if not done.is_success or not form.category_id or not done.value.created_ids:
+            return done
+        async with self._units.read() as uow:
+            items = await uow.items.find(Filter.where(movement_id=done.value.created_ids[0]))
+        if not items.is_success or not items.value:
+            return done
+        classified = await self._run(ClassifyCommand(classifications=[Classification(
+            record_type="item", record_id=items.value[0].id, category_id=form.category_id)]), items.value[0].id)
         return classified if not classified.is_success else done
 
     async def edit(self, movement_id: str, form: MovementForm) -> Result[OperationResult, ErrorDetail]:
