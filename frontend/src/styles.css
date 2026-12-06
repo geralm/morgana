@@ -82,6 +82,14 @@ label.choice input { width: auto; min-height: 0; }
 .bubble.user { align-self: flex-end; background: var(--user); }
 .bubble.assistant { align-self: flex-start; background: var(--surface); }
 .bubble.streaming { opacity: 0.85; }
+/* Thinking dots (owner testing note 7): three dots pulsing in turn; still with "reduce motion". */
+.thinking-dots { display: inline-flex; gap: 0.3rem; align-items: center; min-height: 1.2em; vertical-align: middle; }
+.thinking-dots span { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: currentColor; opacity: 0.3;
+  animation: thinking-pulse 1.2s ease-in-out infinite; }
+.thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+.thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes thinking-pulse { 0%, 80%, 100% { opacity: 0.3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-0.2rem); } }
+@media (prefers-reduced-motion: reduce) { .thinking-dots span { animation: none; opacity: 0.6; } }
 
 .composer { display: flex; gap: 0.5rem; align-items: flex-end; }
 .composer textarea { resize: none; max-height: 8rem; }

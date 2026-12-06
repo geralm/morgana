@@ -1,3 +1,4 @@
+import { ThinkingDots } from "../shared/ThinkingDots";
 import { Fragment, useEffect, useRef } from "react";
 import { Card } from "../cards/Card";
 import { ClassificationBatch } from "../cards/ClassificationBatch";
@@ -83,7 +84,7 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
       ))}
       {pending.map((reply) => (
         <li key={reply.id} className="entry assistant">
-          <div className="bubble assistant streaming">{reply.text || i18n.t("chat.thinking")}</div>
+          <div className="bubble assistant streaming">{reply.text || <ThinkingDots />}</div>
         </li>
       ))}
       <div ref={end} />
@@ -112,7 +113,7 @@ function Attachment({ file, stage }: { file: AttachedFile; stage: ProgressStage 
     return (
       <li className="attachment voice">
         <audio controls preload="none" src={url} aria-label={file.filename} />
-        {stage && stage !== "done" && <span className="muted stage">{i18n.t(`chat.stage.${stage}`)}</span>}
+        {stage && stage !== "done" && <span className="muted stage">{i18n.t(`chat.stage.${stage}`)} <ThinkingDots /></span>}
       </li>
     );
   }
@@ -124,7 +125,7 @@ function Attachment({ file, stage }: { file: AttachedFile; stage: ProgressStage 
           ? <img key={stage ?? "stored"} src={url} alt={file.filename} className="thumb" loading="lazy" />
           : <span className="file-chip">📄 {file.filename}</span>}
       </a>
-      {stage && stage !== "done" && <span className="muted stage">{i18n.t(`chat.stage.${stage}`)}</span>}
+      {stage && stage !== "done" && <span className="muted stage">{i18n.t(`chat.stage.${stage}`)} <ThinkingDots /></span>}
     </li>
   );
 }

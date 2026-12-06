@@ -51,6 +51,7 @@ export const es: Messages = {
   "chat.send": "Enviar",
   "chat.empty": "Cuéntame qué gastaste o recibiste, por ejemplo «Comida 12 euros».",
   "chat.thinking": "…",
+  "chat.thinkingLabel": "Pensando…",
   "chart.data": "Cifras",
   "chart.unclassified": "Sin categoría",
   "chart.basis.net": "Neto: devoluciones y reembolsos descontados",

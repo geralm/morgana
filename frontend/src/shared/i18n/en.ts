@@ -49,6 +49,7 @@ export const en = {
   "chat.send": "Send",
   "chat.empty": "Tell me what you spent or received, for example “Lunch 12 euros”.",
   "chat.thinking": "…",
+  "chat.thinkingLabel": "Thinking…",
   "chart.data": "Figures",
   "chart.unclassified": "Unclassified",
   "chart.basis.net": "Net: refunds and reimbursements subtracted",
