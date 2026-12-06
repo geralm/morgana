@@ -7,13 +7,13 @@ from app.shared.result import ErrorDetail
 
 class RetrySchedule:
     """DL-139: an input the AI provider did not answer is retried 1, 5 and 15 minutes after a failure, then every
-    hour, until 24 hours after its first failure; then it waits for the owner. Fixed in code."""
+    hour, until 1 hour after its first failure (DL-146); then it waits for the owner. Fixed in code."""
 
     CODE = "provider_unavailable"
     TEXT = "The AI provider did not answer. It is retried automatically."
     DELAYS = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=15))
     EVERY = timedelta(hours=1)
-    WINDOW = timedelta(hours=24)
+    WINDOW = timedelta(hours=1)
 
     @staticmethod
     def retryable(error: ErrorDetail | None) -> bool:

@@ -154,7 +154,9 @@ class ChatTurnRunner:
                          if u.get("reason_text")]
                 lines += [f"{o.filename}: already received; nothing new was registered."   # FR-DUP-2
                           for o in outcomes if o.status == "duplicate"]
-                reply = "\n".join([*lines, reply])
+                # DL-146: a message of files only, all waiting for the provider, says only that; no "try again" line
+                waiting = not text and self._still_waiting([*outcomes, *notes])
+                reply = "\n".join(lines if waiting and lines else [*lines, reply])
                 await on_token(reply)
                 await self._events.publish(DomainEvent(EventType.ERROR, {"code": outcome_code, "message": reply}))
             # FR-MOD-5, DL-104: after the agent acted on its own in Automatic, the report, read from the records.

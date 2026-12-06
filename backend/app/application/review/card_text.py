@@ -93,10 +93,10 @@ class CardText:
             "transfer.to": "to {account}",
             "reminder.one": "One card has been waiting for more than a week. You'll find it in the review queue.",
             "reminder.many": "{count} cards have been waiting for more than a week. You'll find them in the review queue.",
-            "retry.gave_up.file": "{name} could not be processed: the AI provider did not answer for 24 hours. "
+            "retry.gave_up.file": "{name} could not be processed: the AI provider did not answer for an hour. "
                                   "Retry it or dismiss it in the unprocessed list.",
             "retry.gave_up.message": "Your message \u201c{name}\u201d could not be answered: the AI provider did not "
-                                     "answer for 24 hours. Retry it or dismiss it in the unprocessed list.",
+                                     "answer for an hour. Retry it or dismiss it in the unprocessed list.",
         },
         "es": {
             "option.approve": "Aprobar", "option.reject": "Rechazar", "option.confirm": "Dejar como está",
@@ -179,10 +179,10 @@ class CardText:
             "transfer.to": "a {account}",
             "reminder.one": "Una tarjeta lleva más de una semana esperando. La tienes en la cola de revisión.",
             "reminder.many": "{count} tarjetas llevan más de una semana esperando. Las tienes en la cola de revisión.",
-            "retry.gave_up.file": "No se pudo procesar {name}: el proveedor de IA no respondió en 24 horas. "
+            "retry.gave_up.file": "No se pudo procesar {name}: el proveedor de IA no respondió durante una hora. "
                                   "Reinténtalo o descártalo en la lista de no procesados.",
             "retry.gave_up.message": "No se pudo responder a tu mensaje \u00ab{name}\u00bb: el proveedor de IA no "
-                                     "respondió en 24 horas. Reinténtalo o descártalo en la lista de no procesados.",
+                                     "respondió durante una hora. Reinténtalo o descártalo en la lista de no procesados.",
         },
     }
     FIELDS: dict[str, dict[str, str]] = {

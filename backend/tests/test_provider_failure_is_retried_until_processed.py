@@ -1,6 +1,6 @@
 """DL-139–141, FR-ERR-2: an input the AI provider did not answer is retried in the background after 1, 5 and 15
 minutes, then hourly, quietly (nothing posted while it still fails); when the provider answers, it is processed and
-no longer waits. After 24 hours of failures the assistant says once that it could not be processed, retries stop
+no longer waits. After an hour of failures (DL-146) the assistant says once that it could not be processed, retries stop
 and the item stays open for the owner. Real store, worker and handlers; the turn is a stand-in that, like the chat
 turn runner, keeps the message again while the provider is down."""
 from __future__ import annotations
@@ -79,23 +79,23 @@ def test_provider_failure_is_retried_until_processed(harness: Harness) -> None:
     assert harness.sync(worker.run_due()) == 0
 
 
-def test_after_24_hours_one_message_and_retries_stop(harness: Harness) -> None:
+def test_after_one_hour_one_message_and_retries_stop(harness: Harness) -> None:
     worker, turn, _ = _setup(harness)
     start = harness.container.clock.now()
     posted = _posted(harness)
     tries = []
     while True:
         [item] = _waiting(harness)
-        if item.next_retry_at is None or item.next_retry_at - start >= timedelta(hours=24):
+        if item.next_retry_at is None or item.next_retry_at - start >= RetrySchedule.WINDOW:
             break
         tries.append(item.next_retry_at - start)
         harness.container.clock.set(item.next_retry_at)
         harness.sync(worker.run_due())
-    assert tries[:5] == [timedelta(minutes=m) for m in (1, 6, 21, 81, 141)]   # +1, +5, +15, then hourly
+    assert tries == [timedelta(minutes=m) for m in (1, 6, 21)]   # +1, +5, +15; the next is an hour later
     assert _posted(harness) == posted
 
-    [item] = _waiting(harness)   # the first try due after the 24 hours ends it
-    assert timedelta(hours=24) <= item.next_retry_at - start < timedelta(hours=25)
+    [item] = _waiting(harness)   # the first try due after the hour ends it
+    assert item.next_retry_at - start == timedelta(minutes=81)
     harness.container.clock.set(item.next_retry_at)
     assert harness.sync(worker.run_due()) == 1
     [item] = _waiting(harness)
@@ -104,6 +104,6 @@ def test_after_24_hours_one_message_and_retries_stop(harness: Harness) -> None:
     said = [m.content for m in harness.sync(harness.container.conversation.recent(100)).value]
     assert sum("could not be answered" in t for t in said) == 1
 
-    harness.container.clock.set(start + timedelta(hours=30))
+    harness.container.clock.set(start + timedelta(hours=5))
     assert harness.sync(worker.run_due()) == 0
     assert _posted(harness) == posted + 1

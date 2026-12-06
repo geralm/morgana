@@ -149,6 +149,7 @@ Append a row whenever the owner decides something the spec did not cover, or cha
 | 2026-12-06 | DL-143 | The provider setup lists the models the key can use, fetched live from the provider (OpenAI, Anthropic or the local endpoint), as a dropdown with an "other model" choice; no prices are shown. | Owner testing note 2 |
 | 2026-12-06 | DL-144 | On the photos step, "Use the same provider and model" is offered only when the provider's model information says the chosen model accepts images; nothing is guessed. | Owner testing note 5 |
 | 2026-12-06 | DL-145 | The product ranking counts, per product, the purchases whose price could not be read (`unread`; `purchases_with_unread_price` for the assistant). The products table shows "—" under Spent when no price was read and "+N unread" when only some were; never €0.00 for an unread price. | Owner testing note 3, FR-ANA-5 |
+| 2026-12-06 | DL-146 | Automatic retries of inputs the provider did not answer end 1 hour after the first failure (was 24 h, DL-139): at the first scheduled try after the hour (in practice +81 min) the assistant says once that it could not be processed. A message of files only, all waiting for the provider, replies with their lines only (no "Try again in a moment"). | Owner: "1 hour is fine — remove the extra line" |
 
 ## Proposed values awaiting the owner's confirmation
 
