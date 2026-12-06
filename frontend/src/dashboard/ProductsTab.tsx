@@ -30,6 +30,7 @@ export function ProductsTab() {
   const i18n = useI18n();
   const services = useServices();
   const money = useMemo(() => new MoneyFormatter(i18n.language), [i18n]);
+  const quantities = useMemo(() => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 3 }), [i18n]);
   const [metric, setMetric] = useState<"count" | "amount">("count");
   const [ranked, setRanked] = useState<{ answer: QueryAnswer; rows: ProductRow[] } | null>(null);
   const [open, setOpen] = useState<ProductRow | null>(null);
@@ -57,22 +58,34 @@ export function ProductsTab() {
       </div>
       <ErrorText error={error} />
       {ranked && ranked.rows.length === 0 && <p className="muted">{i18n.t("products.none")}</p>}
-      <ul className="movement-list">
-        {ranked?.rows.map((p) => (
-          <li key={p.equivalence_group_id ?? p.key}>
-            <button type="button" className="movement-row" onClick={() => setOpen(p)}>
-              <span className="movement-main">
-                <strong>{p.key}</strong>
-                <small className="muted">
-                  {i18n.t("products.bought", { count: p.count })}
-                  {p.equivalence_group_id && <> · {i18n.t("products.group")}</>}
-                </small>
-              </span>
-              {metric === "amount" && <span className="movement-side">{money.fromMinor(p.amount_minor, ranked.answer.currency)}</span>}
-            </button>
-          </li>
-        ))}
-      </ul>
+      {ranked && ranked.rows.length > 0 && (
+        // owner testing note 3: one row per product, its figures in columns; the product opens its price history
+        <div className="table-scroll">
+          <table className="data-table products-table">
+            <thead>
+              <tr>
+                <th scope="col">{i18n.t("products.col.product")}</th>
+                <th scope="col" className="num" aria-sort={metric === "count" ? "descending" : undefined}>{i18n.t("products.col.count")}</th>
+                <th scope="col" className="num">{i18n.t("products.col.quantity")}</th>
+                <th scope="col" className="num" aria-sort={metric === "amount" ? "descending" : undefined}>{i18n.t("products.col.amount")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ranked.rows.map((p) => (
+                <tr key={p.equivalence_group_id ?? p.key} onClick={() => setOpen(p)}>
+                  <th scope="row">
+                    <button type="button" className="link" onClick={(e) => { e.stopPropagation(); setOpen(p); }}>{p.key}</button>
+                    {p.equivalence_group_id && <small className="muted">{i18n.t("products.group")}</small>}
+                  </th>
+                  <td className="num">{p.count}</td>
+                  <td className="num">{quantities.format(Number(p.quantity))}</td>
+                  <td className="num">{money.fromMinor(p.amount_minor, ranked.answer.currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {left > 0 && <small className="muted">{i18n.t("chart.pending", { count: left })}</small>}
     </div>
   );
