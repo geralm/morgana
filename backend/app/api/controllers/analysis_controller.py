@@ -60,6 +60,7 @@ class AnalysisController:
         self.router.add_api_route("/analysis/compare", self.compare, methods=["GET"])
         self.router.add_api_route("/analysis/rank", self.rank, methods=["GET"])
         self.router.add_api_route("/analysis/price-history", self.price_history, methods=["GET"])
+        self.router.add_api_route("/analysis/price-changes", self.price_changes, methods=["GET"])
         self.router.add_api_route("/exports", self.create_export, methods=["POST"])
         self.router.add_api_route("/exports/{export_id}", self.download, methods=["GET"])
 
@@ -75,6 +76,11 @@ class AnalysisController:
         if not periods.is_success:
             return self._mapper.to_response(periods)
         return await self._answer(self._engine.compare_periods(periods.value, f.value, group_by, net))
+
+    async def price_changes(self, top_n: int = Query(5, ge=1, le=50), date_from: dt.date | None = None,
+                            date_to: dt.date | None = None, f: FilterParams = Depends()) -> JSONResponse:
+        """DL-151: products whose price per unit paid changed between their last two readable purchases."""
+        return await self._answer(self._engine.price_changes(top_n, date_from, date_to, f.value))
 
     async def rank(self, by: str = "product", metric: str = "count", top_n: int = Query(10, ge=1, le=100),
                    date_from: dt.date | None = None, date_to: dt.date | None = None, net: bool = True,

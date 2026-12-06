@@ -348,3 +348,13 @@ input.saved-key::placeholder { color: var(--text); opacity: 0.75; font-family: u
 .tag-chip { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
 .tag-dot { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; flex: none; }
 .catalog-tag-dot { margin-right: 0.4rem; vertical-align: middle; }
+/* DL-151: overview charts side by side when there is room; product notes under a bar's name; price changes. */
+.overview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0.75rem; margin: 0.75rem 0; }
+.chart-label .chart-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; font-size: 0.75rem; }
+.chart-label .chart-note .product-marks { margin-top: 0; }
+.chart-title { font-size: 1rem; font-weight: 600; margin: 0 0 0.5rem; }
+.price-changes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.price-changes li { display: grid; grid-template-columns: 1fr auto; gap: 0.1rem 0.5rem; }
+.price-change-name { overflow-wrap: anywhere; font-size: 0.9rem; }
+.price-change-figure { font-variant-numeric: tabular-nums; font-size: 0.9rem; white-space: nowrap; }
+.price-change-detail { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }

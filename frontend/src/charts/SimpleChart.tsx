@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { MoneyFormatter } from "../shared/MoneyFormatter";
 import { useI18n } from "../shared/i18n/I18n";
 import type { MessageKey } from "../shared/i18n/en";
@@ -6,8 +6,9 @@ import type { ChartAttachment } from "../types/api";
 
 /** Bar and line charts without a library (DL-82, FR-ANA-8). It draws the engine's values as they arrive and
  * computes no figure: bar lengths and line heights are only scaled to the largest value. Bars run
- * horizontally so long product names fit at 360 px; the figures are also in a table for screen readers. */
-export function SimpleChart({ chart }: { chart: ChartAttachment }) {
+ * horizontally so long product names fit at 360 px; the figures are also in a table for screen readers. `notes`
+ * (DL-151) are optional marks shown under a bar's name, such as a product's hint and tags. */
+export function SimpleChart({ chart, notes }: { chart: ChartAttachment; notes?: ReactNode[] }) {
   const i18n = useI18n();
   const money = useMemo(() => new MoneyFormatter(i18n.language), [i18n]);
   const show = (value: number) =>
@@ -17,12 +18,12 @@ export function SimpleChart({ chart }: { chart: ChartAttachment }) {
   return (
     <figure className="chart" aria-label={chart.title}>
       <figcaption>{chart.title}</figcaption>
-      {chart.kind === "bar" ? <Bars labels={labels} values={chart.values} show={show} />
+      {chart.kind === "bar" ? <Bars labels={labels} values={chart.values} show={show} notes={notes} />
         : <Line labels={labels} values={chart.values} show={show} />}
       <table className="sr-only">
         <caption>{i18n.t("chart.data")}</caption>
         <tbody>
-          {chart.values.map((value, i) => <tr key={i}><th scope="row">{labels[i]}</th><td>{show(value)}</td></tr>)}
+          {chart.values.map((value, i) => <tr key={i}><th scope="row">{labels[i]} {notes?.[i]}</th><td>{show(value)}</td></tr>)}
         </tbody>
       </table>
       <p className="chart-notes muted">
@@ -34,13 +35,14 @@ export function SimpleChart({ chart }: { chart: ChartAttachment }) {
   );
 }
 
-function Bars({ labels, values, show }: { labels: string[]; values: number[]; show: (v: number) => string }) {
+function Bars({ labels, values, show, notes }: { labels: string[]; values: number[]; show: (v: number) => string;
+                notes?: ReactNode[] }) {
   const top = Math.max(...values.map(Math.abs), 1);
   return (
     <ul className="chart-bars" aria-hidden="true">
       {values.map((value, i) => (
-        <li key={i}>
-          <span className="chart-label">{labels[i]}</span>
+        <li key={i} title={`${labels[i]}: ${show(value)}`}>
+          <span className="chart-label">{labels[i]}{notes?.[i]}</span>
           <span className="chart-track">
             <span className="chart-bar" style={{ width: `${(Math.abs(value) / top) * 100}%` }} />
           </span>

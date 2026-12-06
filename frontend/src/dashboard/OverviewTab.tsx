@@ -7,13 +7,19 @@ import { useI18n } from "../shared/i18n/I18n";
 import { useLiveRefresh } from "../shared/LiveRefresh";
 import type { ApiError, ReviewCountEvent } from "../types/api";
 import type { QueryAnswer } from "../types/dashboard";
+import { ProductMarks, type TagMark } from "../shared/ProductMarks";
 import { AnalysisCharts } from "./AnalysisCharts";
+import { PriceChanges } from "./PriceChanges";
 
 export const SPENDING_RECORDS = ["movement", "item", "link", "category"] as const;
+const OVERVIEW_RECORDS = [...SPENDING_RECORDS, "item_tag", "hint", "equivalence_group", "equivalence_member"];
+const TOP = 5;
 
 /** DL-119: net spending this month, by top-level category, net spending per month for the last 6 months, and the open
  * review and unprocessed counts. Every figure is the query engine's answer to the same call the assistant makes
- * (`compare_periods` for 6 months, `query_spending` for the month), so chat and dashboard agree (FR-ANA-9). */
+ * (`compare_periods` for 6 months, `query_spending` for the month), so chat and dashboard agree (FR-ANA-9).
+ * DL-151: also the month's top products by spending (with their hint and tag marks), top shops, and the products
+ * whose price changed between their last two purchases. */
 export function OverviewTab({ onReview, onUnprocessed }: { onReview: () => void; onUnprocessed: () => void }) {
   const i18n = useI18n();
   const services = useServices();
@@ -22,6 +28,9 @@ export function OverviewTab({ onReview, onUnprocessed }: { onReview: () => void;
     { month: "short", year: "2-digit", timeZone: "UTC" }).format(new Date(`${start}T00:00:00Z`))), [i18n]);
   const [months, setMonths] = useState<QueryAnswer | null>(null);
   const [month, setMonth] = useState<QueryAnswer | null>(null);
+  const [products, setProducts] = useState<QueryAnswer | null>(null);
+  const [shops, setShops] = useState<QueryAnswer | null>(null);
+  const [changes, setChanges] = useState<QueryAnswer | null>(null);
   const [counts, setCounts] = useState<{ reviews: number; unprocessed: number }>({ reviews: 0, unprocessed: 0 });
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -32,15 +41,24 @@ export function OverviewTab({ onReview, onUnprocessed }: { onReview: () => void;
       return;
     }
     const current = trend.data.rows[trend.data.rows.length - 1] as { start: string; end: string };
-    const byCategory = await services.analysis.spending({ date_from: current.start, date_to: current.end,
-                                                          group_by: "top_category" });
-    if (!byCategory.ok) {
-      setError(byCategory.error);
+    const range = { date_from: current.start, date_to: current.end };
+    const [byCategory, byProduct, byShop, changed] = await Promise.all([
+      services.analysis.spending({ ...range, group_by: "top_category" }),
+      services.analysis.rank({ ...range, by: "product", metric: "amount", top_n: TOP }),
+      services.analysis.spending({ ...range, group_by: "merchant" }),
+      services.analysis.priceChanges({ top_n: TOP }),
+    ]);
+    const failed = [byCategory, byProduct, byShop, changed].find((r) => !r.ok);
+    if (failed && !failed.ok) {
+      setError(failed.error);
       return;
     }
     setError(null);
     setMonths(trend.data);
-    setMonth(byCategory.data);
+    if (byCategory.ok) setMonth(byCategory.data);
+    if (byProduct.ok) setProducts(byProduct.data);
+    if (byShop.ok) setShops(byShop.data);
+    if (changed.ok) setChanges(changed.data);
   }, [services]);
   const loadCounts = useCallback(async () => {
     const [reviews, unprocessed] = await Promise.all([services.review.list(), services.unprocessed.list("open")]);
@@ -48,7 +66,7 @@ export function OverviewTab({ onReview, onUnprocessed }: { onReview: () => void;
                 unprocessed: unprocessed.ok ? unprocessed.data.open_count : 0 });
   }, [services]);
 
-  useLiveRefresh(SPENDING_RECORDS, () => void load());
+  useLiveRefresh(OVERVIEW_RECORDS, () => void load());
   useLiveRefresh(["unprocessed_item"], () => void loadCounts());
   useEffect(() => {
     void load();
@@ -84,6 +102,21 @@ export function OverviewTab({ onReview, onUnprocessed }: { onReview: () => void;
       </div>
       {month && month.rows.length > 0 && <SimpleChart chart={charts.perGroup(month, i18n.t("overview.byCategory"))} />}
       {month && month.rows.length === 0 && <p className="muted">{i18n.t("overview.nothingThisMonth")}</p>}
+      <div className="overview-grid">
+        {products && products.rows.length > 0 && (
+          <SimpleChart chart={charts.perProduct(products, i18n.t("overview.topProducts"))}
+            notes={(products.rows as { hint: string | null; tags: TagMark[]; count: number }[]).map((r, i) => (
+              <span key={i} className="chart-note">
+                <span className="muted">{i18n.t("overview.bought", { count: r.count })}</span>
+                <ProductMarks hint={r.hint} tags={r.tags} />
+              </span>
+            ))} />
+        )}
+        {shops && shops.rows.length > 0 && (
+          <SimpleChart chart={charts.perGroup(shops, i18n.t("overview.topShops"), TOP, i18n.t("overview.noShop"))} />
+        )}
+        {changes && <PriceChanges answer={changes} />}
+      </div>
       {months && <SimpleChart chart={charts.perPeriod(months, i18n.t("overview.trend"), "line")} />}
     </div>
   );

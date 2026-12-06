@@ -297,6 +297,55 @@ class QueryEngine:
                                      ds.data_version, {"count": len(missing), "ids": missing, "reasons": reasons},
                                      extra={"texts": sorted(texts)}))
 
+    async def price_changes(self, top_n: int = 5, date_from: dt.date | None = None, date_to: dt.date | None = None,
+                            filters: AnalysisFilters = AnalysisFilters()) -> Result[QueryResult, ErrorDetail]:
+        """DL-151: products whose price per unit paid (FR-ANA-7 default basis) changed between their last two
+        purchases with a readable price, largest change in percent first. A product is its exact text or its
+        equivalence group (FR-CLS-9). Lines whose price could not be read are left out and counted (FR-ANA-5)."""
+        if not 1 <= top_n <= 50:
+            return self._invalid("top_n 1-50.", {"top_n": top_n})
+        loaded = await self._dataset.load(date_from, date_to, filters, (MovementType.EXPENSE,))
+        if not loaded.is_success:
+            return loaded
+        ds = loaded.value
+        categories = self._dataset.expand(ds, filters.category_ids)
+        bought: dict[str, list[tuple[dt.date, int, Movement, Item]]] = {}
+        names: dict[str, str] = {}
+        texts: dict[str, set[str]] = {}
+        pending: list[str] = []
+        for m in ds.movements:
+            for item in ds.items.get(m.id, []):
+                if not self._dataset.item_matches(ds, m, item, filters, categories):
+                    continue
+                norm = self._norm.normalize(item.original_text)
+                group = ds.group_of_text.get(norm)
+                key = f"group:{group}" if group else norm
+                names.setdefault(key, ds.groups[group].name if group else item.original_text)
+                texts.setdefault(key, set()).add(item.original_text)
+                price = self._prices.price(item, Basis.PAID_UNIT_PRICE)
+                if m.date is None or not price.is_success:
+                    pending.append(item.id)
+                    continue
+                bought.setdefault(key, []).append((m.date, item.position, m, item))
+        rows: list[dict[str, Any]] = []
+        for key, lines in bought.items():
+            if len(lines) < 2:
+                continue
+            (before_date, _, before_m, before_i), (last_date, _, last_m, last_i) = sorted(lines, key=lambda l: (l[0], l[1]))[-2:]
+            before = self._prices.price(before_i, Basis.PAID_UNIT_PRICE).value
+            last = self._prices.price(last_i, Basis.PAID_UNIT_PRICE).value
+            if before == last or not before:
+                continue
+            percent = (Decimal(last - before) * 100 / Decimal(before)).quantize(Decimal("0.1"))
+            rows.append({"key": names[key], "equivalence_group_id": key[6:] if key.startswith("group:") else None,
+                         "texts": sorted(texts[key]), "hint": self._hint_of(ds, texts[key]),
+                         "before_minor": before, "before_date": before_date.isoformat(), "before_merchant": before_m.merchant,
+                         "last_minor": last, "last_date": last_date.isoformat(), "last_merchant": last_m.merchant,
+                         "change_minor": last - before, "change_percent": str(percent)})
+        rows.sort(key=lambda r: (-abs(Decimal(r["change_percent"])), r["key"]))
+        return Result.ok(QueryResult(rows[:top_n], {"products_changed": len(rows)}, Basis.PAID_UNIT_PRICE.value,
+                                     {"count": len(pending), "ids": pending}, ds.data_version))
+
     async def movements(self, date_from: dt.date | None = None, date_to: dt.date | None = None,
                         filters: AnalysisFilters = AnalysisFilters(), order: str = "date_desc", offset: int = 0,
                         limit: int = 50) -> Result[QueryResult, ErrorDetail]:

@@ -25,6 +25,11 @@ export class AnalysisApi {
     return this.client.get(`/analysis/price-history?${this.query(params)}`);
   }
 
+  /** DL-151: products whose price per unit paid changed between their last two purchases. */
+  priceChanges(params: Params): Promise<ApiResult<QueryAnswer>> {
+    return this.client.get(`/analysis/price-changes?${this.query(params)}`);
+  }
+
   private query(params: Params): string {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
