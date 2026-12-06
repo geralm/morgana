@@ -87,7 +87,8 @@ export function Composer({ onSend, answering, onCancelAnswer, voiceAvailable }: 
     <form className="composer-wrap" onSubmit={submit}>
       {answering && (
         <div className="answering row between">
-          <span>{i18n.t("chat.answering", { title: answering.title })}</span>
+          <span>{answering.type === "plan" ? i18n.t("chat.answeringPlan", { title: answering.body })
+            : i18n.t("chat.answering", { title: answering.title })}</span>
           <button type="button" className="link" onClick={onCancelAnswer}>{i18n.t("chat.cancelAnswer")}</button>
         </div>
       )}

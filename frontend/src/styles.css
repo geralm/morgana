@@ -115,6 +115,10 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .review-card p { margin: 0; }
 .card-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .card-state { font-size: 0.9rem; }
+.plan-steps { margin: 0; padding-left: 1.4rem; }
+.plan-steps li { margin: 0.15rem 0; }
+.plan-step-state { color: var(--muted); }
+.plan-step-state.invalidated, .plan-step-state.failed { color: var(--warning, #b45309); }
 .evidence summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; min-height: 44px; display: flex; align-items: center; }
 .evidence blockquote { margin: 0.25rem 0; padding-left: 0.75rem; border-left: 2px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; }
 .composer-wrap { display: flex; flex-direction: column; gap: 0.25rem; }

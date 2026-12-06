@@ -219,7 +219,7 @@ export type CardSource = "chat" | "dashboard";
 /** A review card (api.md §4). Text arrives in the owner's card language (DL-48). */
 export interface ReviewCard {
   id: string;
-  type: "proposed_change" | "review";
+  type: "proposed_change" | "review" | "plan";
   kind: string;
   version: number;
   status: "open" | "resolved" | "dismissed";
@@ -237,6 +237,8 @@ export interface ReviewCard {
   message_id: string | null;
   resolution: { option_id?: string; decision: string; label?: string; decided_by?: "agent" | "user";
                 group_id?: string } | null;
+  /** Plan cards only (FR-MOD-2): the steps and, once it ran, each step's outcome (DL-114). */
+  plan?: { steps: PlanStep[]; status: "draft" | "executed" | "partially_executed" | "rejected" };
   /** Classification cards only (FR-REV-6, DL-76): what the batch view groups and changes. */
   classification?: {
     record_type: "item" | "movement";
@@ -246,6 +248,14 @@ export interface ReviewCard {
     suggested_category_id: string | null;
     suggestion: "hint" | "merchant_hint" | "agent" | null;
   };
+}
+
+export interface PlanStep {
+  step_id: string;
+  description: string;
+  depends_on: string[];
+  outcome?: { status: "done" | "invalidated" | "skipped" | "failed"; result?: "committed" | "proposed" | "no_change";
+              code?: string };
 }
 
 export interface ReviewDecision {

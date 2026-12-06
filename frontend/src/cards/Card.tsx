@@ -4,6 +4,7 @@ import { ErrorText } from "../shell/ErrorText";
 import { useI18n } from "../shared/i18n/I18n";
 import type { ApiError, CardSource, ReviewCard } from "../types/api";
 import { CardEvidence } from "./CardEvidence";
+import { PlanCard } from "./PlanCard";
 
 /** One card for chat and dashboard (frontend.md §5, api.md §4). Options are buttons; an outdated
  * version is read-only with "Updated below"; a decided card shows the decision. A tap on a version
@@ -12,6 +13,21 @@ export function Card({ card, source, outdated = false, onChanged, onAnswer, onDi
   card: ReviewCard;
   source: CardSource;
   outdated?: boolean;
+  onChanged: (card: ReviewCard) => void;
+  onAnswer?: (card: ReviewCard) => void;
+  onDismiss?: boolean;
+}) {
+  if (card.type === "plan") {
+    return <PlanCard card={card} outdated={outdated} onChanged={onChanged} onAnswer={onAnswer} />;
+  }
+  return <ReviewItemCard card={card} source={source} outdated={outdated} onChanged={onChanged} onAnswer={onAnswer}
+    onDismiss={onDismiss} />;
+}
+
+function ReviewItemCard({ card, source, outdated, onChanged, onAnswer, onDismiss }: {
+  card: ReviewCard;
+  source: CardSource;
+  outdated: boolean;
   onChanged: (card: ReviewCard) => void;
   onAnswer?: (card: ReviewCard) => void;
   onDismiss?: boolean;

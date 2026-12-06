@@ -11,6 +11,7 @@ import { Composer } from "./Composer";
 import { MessageList, type PendingReply } from "./MessageList";
 import { ModeSwitcher } from "./ModeSwitcher";
 import { UnprocessedContext } from "../unprocessed/UnprocessedNotice";
+import { ChatModeContext } from "../cards/PlanCard";
 
 const PAGE = 50;
 
@@ -163,10 +164,12 @@ export function ChatScreen({ initialMode, onLogout, onSettings, onReview, onUnpr
         </div>
       </header>
       <section className="chat-body">
+        <ChatModeContext.Provider value={setMode}>
         <UnprocessedContext.Provider value={{ open: openUnprocessed, refresh: refreshUnprocessed, showList: onUnprocessed }}>
           <MessageList messages={messages} pending={pending} cards={cards} progress={progress} onCard={onCard}
             onAnswer={setAnswering} />
         </UnprocessedContext.Provider>
+        </ChatModeContext.Provider>
       </section>
       <footer className="chat-footer">
         <ErrorText error={error} />
