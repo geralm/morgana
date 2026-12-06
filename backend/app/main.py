@@ -16,6 +16,7 @@ from app.adapters.llm.agent_llm_resolver import AgentLLMResolver
 from app.adapters.llm.chat_model_factory import ChatModelFactory
 from app.adapters.llm.debug_tracer import DebugTracer
 from app.adapters.llm.langchain_environment import LangChainEnvironment
+from app.adapters.llm.provider_model_catalog import ProviderModelCatalog
 from app.adapters.llm.transcriber_resolver import TranscriberResolver
 from app.adapters.llm.usage_recorder import UsageRecorder
 from app.adapters.llm.vision_llm_resolver import VisionLLMResolver
@@ -372,7 +373,8 @@ class Container:
         self.health_controller = HealthController(self.result_http_mapper)
         self.auth = AuthService(self.unit_of_work_factory, self.password_hasher, LoginRateLimiter(self.clock),
                                 self.clock, self.id_generator)
-        self.capabilities = CapabilitiesService(self.unit_of_work_factory, self.operations, self.secrets)
+        self.capabilities = CapabilitiesService(self.unit_of_work_factory, self.operations, self.secrets,
+                                                ProviderModelCatalog(self.chat_models.gate))
         # The document reader (AD-7, DL-54): off when APP_MODELS_DIR is unset (tests, dev CLI).
         self.document_parser = DocingestParser(
             config.models_dir, OcrLanguageSource(self.unit_of_work_factory, self.instance_store))

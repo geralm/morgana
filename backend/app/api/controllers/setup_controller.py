@@ -33,6 +33,15 @@ class CapabilityBody(BaseModel):
     price_out_per_million: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=6)
 
 
+class ModelsBody(BaseModel):
+    """`POST /api/setup/capabilities/models` (DL-143): POST because it may carry the key just typed."""
+
+    capability: Capability
+    provider: ProviderKind
+    api_key: str | None = Field(default=None, max_length=500)
+    endpoint: str | None = Field(default=None, max_length=500)
+
+
 class CapabilitiesBody(BaseModel):
     """Only the capabilities present are changed; `null` removes one (it becomes disabled, A22)."""
 
@@ -70,6 +79,7 @@ class SetupController:
         self.router.add_api_route("/owner", self.create_owner, methods=["POST"])
         self.router.add_api_route("/capabilities", self.capabilities, methods=["GET"])
         self.router.add_api_route("/capabilities", self.configure, methods=["PUT"])
+        self.router.add_api_route("/capabilities/models", self.models, methods=["POST"])
 
     async def status(self) -> JSONResponse:
         return self._mapper.to_response(await self._setup.status())
@@ -90,6 +100,12 @@ class SetupController:
 
     async def capabilities(self) -> JSONResponse:
         return self._mapper.to_response(await self._capabilities.view())
+
+    async def models(self, body: ModelsBody) -> JSONResponse:
+        found = await self._capabilities.models(body.capability, body.provider, body.api_key, body.endpoint)
+        if not found.is_success:
+            return self._mapper.to_response(found)
+        return JSONResponse({"models": [{"id": m.id, "accepts_images": m.accepts_images} for m in found.value]})
 
     async def configure(self, body: CapabilitiesBody) -> JSONResponse:
         return self._mapper.to_response(await self._capabilities.configure(body.to_inputs()))

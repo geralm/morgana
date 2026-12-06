@@ -5,6 +5,7 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel
 
+from app.domain.models.enums import ProviderKind
 from app.shared.result import ErrorDetail, Result
 
 
@@ -101,3 +102,19 @@ class IEmbedder(Protocol):
     `capability_unavailable`; callers then go on without similar items."""
 
     async def embed(self, texts: list[str]) -> Result[Embeddings, ErrorDetail]: ...
+
+
+@dataclass(frozen=True)
+class ModelOption:
+    """One model a provider offers for a key (owner testing note 2, DL-143). `accepts_images` is what the provider's
+    own model information says: True or False, or None when it says nothing (never guessed, DL-144)."""
+
+    id: str
+    accepts_images: bool | None = None
+
+
+class IModelCatalog(Protocol):
+    """The models a provider lists for a key, asked live (DL-143). The key is used for this call only."""
+
+    async def models(self, provider: ProviderKind, api_key: str | None,
+                     endpoint: str | None) -> Result[list[ModelOption], ErrorDetail]: ...

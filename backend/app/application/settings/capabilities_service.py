@@ -8,6 +8,7 @@ from app.application.operations.commands.catalog import UpdateSettingsCommand
 from app.application.operations.context import Context
 from app.application.operations.operations_service import OperationsService
 from app.domain.models.enums import Actor, Capability, ProviderKind, TriggerType
+from app.ports.llm import IModelCatalog, ModelOption
 from app.ports.persistence import IUnitOfWorkFactory
 from app.ports.secrets import ISecretStore
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -52,10 +53,38 @@ class CapabilitiesService:
     MICROS = Decimal(1_000_000)
     MODEL_MAX = 100
 
-    def __init__(self, units: IUnitOfWorkFactory, operations: OperationsService, secrets: ISecretStore) -> None:
+    def __init__(self, units: IUnitOfWorkFactory, operations: OperationsService, secrets: ISecretStore,
+                 catalog: IModelCatalog) -> None:
         self._units = units
         self._operations = operations
         self._secrets = secrets
+        self._catalog = catalog
+
+    async def models(self, capability: Capability, provider: ProviderKind, api_key: str | None,
+                     endpoint: str | None) -> Result[list[ModelOption], ErrorDetail]:
+        """The models the provider lists for the key just typed or, when none was typed, the capability's saved key
+        (DL-143). A saved key is only sent to the provider it was saved for, and for a local server only to the same
+        endpoint; it never goes back to the browser (AD-10)."""
+        if provider is ProviderKind.LOCAL and (not endpoint or not endpoint.startswith(("http://", "https://"))):
+            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
+                "invalid_input", "A local provider needs an http(s) endpoint.", {"fields": {"endpoint": "required"}}))
+        key = api_key.strip() if api_key and api_key.strip() else None
+        if key is None:
+            current = await self._current()
+            if not current.is_success:
+                return current
+            saved = current.value.get(capability.value) or {}
+            same = saved.get("provider") == provider.value and (
+                provider is not ProviderKind.LOCAL or (saved.get("endpoint") or "") == endpoint.strip())
+            if same and saved.get("secret_name"):
+                stored = await self._secrets.get(saved["secret_name"])
+                if not stored.is_success:
+                    return stored
+                key = stored.value
+        if key is None and provider is not ProviderKind.LOCAL:
+            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
+                "invalid_input", "Type the API key to list the models.", {"fields": {"api_key": "required"}}))
+        return await self._catalog.models(provider, key, endpoint.strip() if endpoint else None)
 
     async def view(self) -> Result[list[CapabilityView], ErrorDetail]:
         current = await self._current()

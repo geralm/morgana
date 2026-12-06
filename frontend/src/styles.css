@@ -318,3 +318,6 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .products-table tbody th .link { text-align: left; padding: 0; min-height: 44px; font-weight: 600; }
 .products-table tbody th small { display: block; }
 .products-table .unread-note { display: block; font-size: 0.75rem; }
+/* "Use the same provider and model" on the photos step (DL-144). */
+.same-provider { border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.75rem; margin: 0.75rem 0; }
+.same-provider p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }

@@ -36,6 +36,12 @@ export interface CapabilityBody {
   price_out_per_million?: string | null;
 }
 
+/** One model the provider lists for the key (DL-143); `accepts_images` only as the provider says (DL-144). */
+export interface ModelOption {
+  id: string;
+  accepts_images: boolean | null;
+}
+
 export interface CapabilityView {
   capability: Capability;
   provider: ProviderKind;
