@@ -49,6 +49,12 @@ from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.messages_controller import MessagesController
 from app.api.controllers.undo_controller import UndoController
 from app.api.controllers.plan_controller import PlanController
+from app.api.controllers.movements_controller import MovementsController
+from app.api.controllers.history_controller import HistoryController
+from app.api.controllers.accounts_controller import AccountsController
+from app.application.query.movement_browser import MovementBrowser
+from app.application.query.history_queries import HistoryQueries
+from app.application.catalog.catalog_queries import CatalogQueries
 from app.application.plans.plan_decisions import PlanDecisions
 from app.application.plans.plan_executor import PlanExecutor
 from app.application.operations.commands.plans import InvalidatePlanStepCommand, RecordPlanOutcomeCommand
@@ -411,6 +417,11 @@ class Container:
                                                       document_files, self.result_http_mapper)
         self.unprocessed_queries = UnprocessedQueries(self.unit_of_work_factory)
         self.undo_controller = UndoController(self.operations, self.result_http_mapper)
+        self.history_queries = HistoryQueries(self.unit_of_work_factory)
+        self.movements_controller = MovementsController(MovementBrowser(self.unit_of_work_factory), self.history_queries,
+                                                        self.result_http_mapper)
+        self.history_controller = HistoryController(self.history_queries, self.result_http_mapper)
+        self.accounts_controller = AccountsController(CatalogQueries(self.unit_of_work_factory), self.result_http_mapper)
         self.plan_decisions = PlanDecisions(self.unit_of_work_factory, self.review_queries)
         self.plan_executor = PlanExecutor(self.unit_of_work_factory, self.operations, self.plan_decisions,
                                           PlanTargets(ReviewSubjects()), self.command_serializer,
@@ -496,6 +507,9 @@ def create_app() -> FastAPI:
     app.include_router(container.messages_controller.router)
     app.include_router(container.undo_controller.router)
     app.include_router(container.plan_controller.router)
+    app.include_router(container.movements_controller.router)
+    app.include_router(container.history_controller.router)
+    app.include_router(container.accounts_controller.router)
     app.include_router(container.agent_decisions_controller.router)
     app.include_router(container.review_controller.router)
     app.include_router(container.documents_controller.router)
