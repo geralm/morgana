@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from app.api.write_response import WriteResponse
+from app.application.dashboard.dashboard_writes import DashboardWrites, ItemForm
+from app.domain.models.enums import LinkKind
+
+
+class ItemBody(BaseModel):
+    line_total: str | None = Field(default=None, max_length=20)
+    unit_price: str | None = Field(default=None, max_length=20)
+    quantity: str | None = Field(default=None, max_length=20)
+    category_id: str | None = Field(default=None, max_length=64)
+    tag_ids: list[str] | None = Field(default=None, max_length=10)
+
+
+class LinkBody(BaseModel):
+    kind: LinkKind
+    from_movement_id: str = Field(max_length=64)   # the refund or reimbursement
+    to_movement_id: str = Field(max_length=64)     # the expense
+    confirmed_over_limit: bool = False             # VAL-2: the owner confirms a link over the expense (DL-8)
+
+
+class RecordsController:
+    """`PATCH /api/items/{id}` (values, category and tags: the hint learns the category, FR-DSH-4), `POST /api/links`
+    and `DELETE /api/links/{id}` (api.md), as `user_dashboard`."""
+
+    def __init__(self, writes: DashboardWrites, answer: WriteResponse) -> None:
+        self._writes = writes
+        self._answer = answer
+        self.router = APIRouter(prefix="/api", tags=["records"])
+        self.router.add_api_route("/items/{item_id}", self.patch_item, methods=["PATCH"])
+        self.router.add_api_route("/links", self.link, methods=["POST"])
+        self.router.add_api_route("/links/{link_id}", self.unlink, methods=["DELETE"])
+
+    async def patch_item(self, item_id: str, body: ItemBody) -> JSONResponse:
+        return await self._answer.of(await self._writes.edit_item(item_id, ItemForm(**body.model_dump())))
+
+    async def link(self, body: LinkBody) -> JSONResponse:
+        return await self._answer.of(await self._writes.link(body.kind, body.from_movement_id, body.to_movement_id,
+                                                             body.confirmed_over_limit), 201)
+
+    async def unlink(self, link_id: str) -> JSONResponse:
+        return await self._answer.of(await self._writes.unlink(link_id))

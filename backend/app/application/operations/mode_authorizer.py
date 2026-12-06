@@ -39,6 +39,8 @@ from app.application.operations.commands.review import (
 )
 from app.application.operations.commands.undo import UndoGroupCommand
 from app.application.operations.commands.plans import InvalidatePlanStepCommand, RecordPlanOutcomeCommand
+from app.application.operations.commands.catalog import UpdateAccountCommand
+from app.application.operations.commands.classification import UpdateEquivalenceGroupCommand
 from app.application.operations.context import Context
 from app.domain.models.enums import Actor, Mode, ReviewKind
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -122,7 +124,8 @@ class ModeAuthorizer:
         equivalence groups (FR-CLS-9)."""
         return any(self._contains(command, t) for t in (CreateAccountCommand, CreateCategoryCommand,
                                                         UpdateHintCommand, DeleteHintCommand,
-                                                        CreateEquivalenceGroupCommand, DeleteEquivalenceGroupCommand))
+                                                        CreateEquivalenceGroupCommand, DeleteEquivalenceGroupCommand,
+                                                        UpdateAccountCommand, UpdateEquivalenceGroupCommand))
 
     def _contains(self, command: Any, command_type: type) -> bool:
         if isinstance(command, BulkCommand):

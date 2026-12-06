@@ -1,0 +1,200 @@
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass
+from typing import Any
+
+from app.application.operations.commands.bulk import BulkCommand
+from app.application.operations.commands.catalog import CreateAccountCommand, UpdateAccountCommand
+from app.application.operations.commands.classification import (
+    Classification,
+    ClassifyCommand,
+    CreateEquivalenceGroupCommand,
+    DeleteEquivalenceGroupCommand,
+    UpdateEquivalenceGroupCommand,
+)
+from app.application.operations.commands.movements import (
+    EditFieldsCommand,
+    LinkCommand,
+    NewMovement,
+    RegisterMovementsCommand,
+    RestoreCommand,
+    SetTypeCommand,
+    SoftDeleteCommand,
+    UnlinkCommand,
+)
+from app.application.operations.commands.undo import RevertRecordCommand
+from app.application.operations.context import Context, OperationResult
+from app.application.operations.operations_service import OperationsService
+from app.domain.models.enums import AccountKind, AccountSource, Actor, LinkKind, MovementType, TriggerType, ValueStatus
+from app.domain.rules.number_text import NumberText
+from app.ports.persistence import IUnitOfWorkFactory
+from app.shared.money_parser import MoneyParser
+from app.shared.result import ErrorDetail, ErrorType, Result
+
+_UNSET: Any = object()
+
+
+@dataclass(frozen=True)
+class MovementForm:
+    """What the dashboard's movement form sends (FR-DSH-2). Amounts are text in the home currency ("12,50"),
+    turned into minor units here (rule 7). In an edit, `None` leaves a field as it is."""
+
+    type: MovementType | None = None
+    amount: str | None = None
+    date: dt.date | None = None
+    merchant: str | None = None
+    note: str | None = None
+    account_id: str | None = None
+    counter_account_id: str | None = None
+    category_id: str | None = None
+    tag_ids: list[str] | None = None
+
+
+@dataclass(frozen=True)
+class ItemForm:
+    """A product line's values and classification (FR-DSH-2, FR-DSH-4). The text as printed never changes (rule 5)."""
+
+    line_total: str | None = None
+    unit_price: str | None = None
+    quantity: str | None = None
+    category_id: str | None = None
+    tag_ids: list[str] | None = None
+
+
+class DashboardWrites:
+    """The dashboard's forms as operation commands, run as `user_dashboard` (FR-DSH-2, FR-DSH-3, AC-11): the same
+    commands, validation, matching, audit and undo as the chat; no mode approval for the owner. One form is one
+    operation group (one undo), except a new movement with a category, which is classified right after it is
+    registered (two groups) so the category is set as the owner's and teaches the hint (FR-CLS-4)."""
+
+    def __init__(self, operations: OperationsService, units: IUnitOfWorkFactory, money: MoneyParser) -> None:
+        self._operations = operations
+        self._units = units
+        self._money = money
+
+    async def register(self, form: MovementForm) -> Result[OperationResult, ErrorDetail]:
+        """DL-120: the same matching as the chat; the result's `details.matching` says what it found."""
+        if form.type is None:
+            return self._invalid("Choose the type.")
+        minor = await self._minor(form.amount) if form.amount else Result.ok(None)
+        if not minor.is_success:
+            return minor
+        new = NewMovement(type=form.type, date=form.date, date_status=ValueStatus.CONFIRMED if form.date
+                          else ValueStatus.PENDING, amount_minor=minor.value,
+                          amount_status=ValueStatus.CONFIRMED if minor.value is not None else ValueStatus.PENDING,
+                          original_amount_text=form.amount, account_id=form.account_id,
+                          account_source=AccountSource.USER_STATED if form.account_id else AccountSource.DEFAULT,
+                          counter_account_id=form.counter_account_id, merchant=form.merchant or None,
+                          merchant_status=ValueStatus.CONFIRMED if form.merchant else None, note=form.note or None)
+        done = await self._run(RegisterMovementsCommand(movements=[new]), None)
+        if not done.is_success or not (form.category_id or form.tag_ids) or not done.value.created_ids:
+            return done
+        movement_id = done.value.created_ids[0]
+        classified = await self._run(ClassifyCommand(classifications=[Classification(
+            record_type="movement", record_id=movement_id, category_id=form.category_id, tag_ids=form.tag_ids)]),
+            movement_id)
+        return classified if not classified.is_success else done
+
+    async def edit(self, movement_id: str, form: MovementForm) -> Result[OperationResult, ErrorDetail]:
+        changes: dict[str, Any] = {}
+        if form.amount is not None:
+            minor = await self._minor(form.amount)
+            if not minor.is_success:
+                return minor
+            changes["amount_minor"] = minor.value
+        if form.date is not None:
+            changes["date"] = form.date.isoformat()
+        for name in ("merchant", "note", "account_id"):
+            if getattr(form, name) is not None:
+                changes[name] = getattr(form, name)
+        commands: list[Any] = []
+        if form.type is not None:
+            commands.append(SetTypeCommand(movement_id=movement_id, type=form.type,
+                                           counter_account_id=form.counter_account_id))
+        if changes:
+            commands.append(EditFieldsCommand(record_type="movement", record_id=movement_id, changes=changes))
+        if form.category_id is not None or form.tag_ids is not None:
+            commands.append(ClassifyCommand(classifications=[Classification(
+                record_type="movement", record_id=movement_id, category_id=form.category_id, tag_ids=form.tag_ids)]))
+        return await self._one(commands, movement_id, "Edit in the dashboard")
+
+    async def edit_item(self, item_id: str, form: ItemForm) -> Result[OperationResult, ErrorDetail]:
+        changes: dict[str, Any] = {}
+        for name, text in (("line_total_minor", form.line_total), ("unit_price_minor", form.unit_price)):
+            if text is not None:
+                minor = await self._minor(text)
+                if not minor.is_success:
+                    return minor
+                changes[name] = minor.value
+        if form.quantity is not None:
+            parsed = NumberText().read(form.quantity)
+            if parsed.value is None or parsed.value <= 0:
+                return self._invalid("Write the quantity as digits, e.g. 2.")
+            changes["quantity"] = str(parsed.value)
+        commands: list[Any] = []
+        if changes:
+            commands.append(EditFieldsCommand(record_type="item", record_id=item_id, changes=changes))
+        if form.category_id is not None or form.tag_ids is not None:   # FR-DSH-4: the hint learns it
+            commands.append(ClassifyCommand(classifications=[Classification(
+                record_type="item", record_id=item_id, category_id=form.category_id, tag_ids=form.tag_ids)]))
+        return await self._one(commands, item_id, "Edit a product in the dashboard")
+
+    async def delete(self, movement_id: str) -> Result[OperationResult, ErrorDetail]:
+        return await self._run(SoftDeleteCommand(movement_ids=[movement_id]), movement_id)
+
+    async def restore(self, movement_id: str) -> Result[OperationResult, ErrorDetail]:
+        return await self._run(RestoreCommand(movement_ids=[movement_id]), movement_id)
+
+    async def link(self, kind: LinkKind, from_id: str, to_id: str,
+                   confirmed_over_limit: bool) -> Result[OperationResult, ErrorDetail]:
+        return await self._run(LinkCommand(kind=kind, from_movement_id=from_id, to_movement_id=to_id,
+                                           confirmed_over_limit=confirmed_over_limit), from_id)
+
+    async def unlink(self, link_id: str) -> Result[OperationResult, ErrorDetail]:
+        return await self._run(UnlinkCommand(link_id=link_id), link_id)
+
+    async def create_account(self, name: str, kind: AccountKind,
+                             identifier: str | None) -> Result[OperationResult, ErrorDetail]:
+        return await self._run(CreateAccountCommand(account_name=name, kind=kind, identifier=identifier), None)
+
+    async def update_account(self, command: UpdateAccountCommand) -> Result[OperationResult, ErrorDetail]:
+        return await self._run(command, command.account_id)
+
+    async def create_group(self, name: str, texts: list[str]) -> Result[OperationResult, ErrorDetail]:
+        return await self._run(CreateEquivalenceGroupCommand(group_name=name, item_texts=texts), None)
+
+    async def update_group(self, command: UpdateEquivalenceGroupCommand) -> Result[OperationResult, ErrorDetail]:
+        return await self._run(command, command.equivalence_group_id)
+
+    async def delete_group(self, group_id: str) -> Result[OperationResult, ErrorDetail]:
+        return await self._run(DeleteEquivalenceGroupCommand(equivalence_group_id=group_id), group_id)
+
+    async def revert(self, record_type: str, record_id: str, to_version: int,
+                     preview: bool) -> Result[OperationResult, ErrorDetail]:
+        """FR-EDT-4: back to an earlier version; `preview` writes nothing."""
+        return await self._run(RevertRecordCommand(record_type=record_type, record_id=record_id,
+                                                   to_version=to_version, preview=preview), record_id)
+
+    async def _one(self, commands: list[Any], record_id: str, label: str) -> Result[OperationResult, ErrorDetail]:
+        if not commands:
+            return self._invalid("Nothing to change.")
+        return await self._run(commands[0] if len(commands) == 1 else BulkCommand(label=label, commands=commands),
+                               record_id)
+
+    async def _run(self, command: Any, record_id: str | None) -> Result[OperationResult, ErrorDetail]:
+        return await self._operations.execute(command, Context(Actor.USER_DASHBOARD, TriggerType.DASHBOARD, record_id))
+
+    async def _minor(self, text: str) -> Result[int, ErrorDetail]:
+        async with self._units.read() as uow:
+            settings = await uow.settings.get()
+        if not settings.is_success:
+            return settings
+        currency = settings.value.home_currency if settings.value else None
+        if currency is None:
+            return Result.fail(ErrorType.CONFLICT, ErrorDetail("setup_required", "Set the home currency first."))
+        return self._money.to_minor(text, currency)
+
+    @staticmethod
+    def _invalid(message: str) -> Result[Any, ErrorDetail]:
+        return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("invalid_input", message))

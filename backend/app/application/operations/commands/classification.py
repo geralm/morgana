@@ -67,6 +67,16 @@ class CreateEquivalenceGroupCommand:
 
 
 @dataclass(frozen=True, kw_only=True)
+class UpdateEquivalenceGroupCommand:
+    """The owner renames a group or changes its product texts (DL-122). Records never change (FR-CLS-9)."""
+
+    name: ClassVar[str] = "update_equivalence_group"
+    equivalence_group_id: str
+    group_name: str | None = None
+    item_texts: list[str] | None = None   # the full new list, as printed; stored normalized
+
+
+@dataclass(frozen=True, kw_only=True)
 class DeleteEquivalenceGroupCommand:
     """Removes a group (soft, undoable): FR-CLS-9 groups are reversible. Products and records don't change.
     From the agent, always a proposal."""

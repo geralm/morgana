@@ -18,6 +18,19 @@ class CreateAccountCommand:
 
 
 @dataclass(frozen=True, kw_only=True)
+class UpdateAccountCommand:
+    """The owner edits an account (DL-122): fields left empty are not changed; `identifier=""` clears it. Accounts
+    are deactivated, never hard-deleted. From an agent this would be a proposal."""
+
+    name: ClassVar[str] = "update_account"
+    account_id: str
+    account_name: str | None = None
+    kind: AccountKind | None = None
+    identifier: str | None = None   # a label or the last 4 digits only (INV-10)
+    active: bool | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
 class CreateCategoryCommand:
     """From an agent this always becomes a `category_proposal` (FR-CLS-2)."""
 

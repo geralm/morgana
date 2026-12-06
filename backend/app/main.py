@@ -49,8 +49,15 @@ from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.messages_controller import MessagesController
 from app.api.controllers.undo_controller import UndoController
 from app.api.controllers.plan_controller import PlanController
+from app.application.operations.commands.classification import UpdateEquivalenceGroupCommand
+from app.application.operations.commands.catalog import UpdateAccountCommand
+from app.application.operations.commands.classification_handlers import UpdateEquivalenceGroupHandler
+from app.application.operations.commands.catalog_handlers import UpdateAccountHandler
 from app.api.controllers.movements_controller import MovementsController
 from app.api.controllers.history_controller import HistoryController
+from app.api.controllers.records_controller import RecordsController
+from app.api.write_response import WriteResponse
+from app.application.dashboard.dashboard_writes import DashboardWrites
 from app.api.controllers.accounts_controller import AccountsController
 from app.application.query.movement_browser import MovementBrowser
 from app.application.query.history_queries import HistoryQueries
@@ -299,6 +306,7 @@ class Container:
             (LinkCommand, LinkHandler()),
             (UnlinkCommand, UnlinkHandler()),
             (CreateAccountCommand, CreateAccountHandler(self.text_normalizer)),
+            (UpdateAccountCommand, UpdateAccountHandler(self.text_normalizer)),
             (CreateCategoryCommand, CreateCategoryHandler(self.text_normalizer)),
             (UpdateSettingsCommand, UpdateSettingsHandler(CurrencyCatalog(), TimezoneCatalog())),
             (InitializeInstanceCommand, InitializeInstanceHandler()),
@@ -310,6 +318,7 @@ class Container:
             (DeleteHintCommand, DeleteHintHandler()),
             (CreateEquivalenceGroupCommand, CreateEquivalenceGroupHandler(self.text_normalizer)),
             (DeleteEquivalenceGroupCommand, DeleteEquivalenceGroupHandler()),
+            (UpdateEquivalenceGroupCommand, UpdateEquivalenceGroupHandler(self.text_normalizer)),
             (StoreHintEmbeddingsCommand, StoreHintEmbeddingsHandler()),
             (UndoGroupCommand, UndoGroupHandler(UndoPlanner(self.codec))),
             (RevertRecordCommand, RevertRecordHandler(UndoPlanner(self.codec))),
@@ -418,10 +427,15 @@ class Container:
         self.unprocessed_queries = UnprocessedQueries(self.unit_of_work_factory)
         self.undo_controller = UndoController(self.operations, self.result_http_mapper)
         self.history_queries = HistoryQueries(self.unit_of_work_factory)
+        self.dashboard_writes = DashboardWrites(self.operations, self.unit_of_work_factory, self.money)
+        write_response = WriteResponse(self.review_queries, self.result_http_mapper)
         self.movements_controller = MovementsController(MovementBrowser(self.unit_of_work_factory), self.history_queries,
-                                                        self.result_http_mapper)
-        self.history_controller = HistoryController(self.history_queries, self.result_http_mapper)
-        self.accounts_controller = AccountsController(CatalogQueries(self.unit_of_work_factory), self.result_http_mapper)
+                                                        self.dashboard_writes, write_response, self.result_http_mapper)
+        self.records_controller = RecordsController(self.dashboard_writes, write_response)
+        self.history_controller = HistoryController(self.history_queries, self.dashboard_writes, write_response,
+                                                    self.result_http_mapper)
+        self.accounts_controller = AccountsController(CatalogQueries(self.unit_of_work_factory), self.dashboard_writes,
+                                                      write_response, self.result_http_mapper)
         self.plan_decisions = PlanDecisions(self.unit_of_work_factory, self.review_queries)
         self.plan_executor = PlanExecutor(self.unit_of_work_factory, self.operations, self.plan_decisions,
                                           PlanTargets(ReviewSubjects()), self.command_serializer,
@@ -509,6 +523,8 @@ def create_app() -> FastAPI:
     app.include_router(container.plan_controller.router)
     app.include_router(container.movements_controller.router)
     app.include_router(container.history_controller.router)
+    app.include_router(container.history_controller.undo_router)
+    app.include_router(container.records_controller.router)
     app.include_router(container.accounts_controller.router)
     app.include_router(container.agent_decisions_controller.router)
     app.include_router(container.review_controller.router)

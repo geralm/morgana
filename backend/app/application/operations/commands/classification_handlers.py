@@ -12,6 +12,7 @@ from app.application.operations.commands.classification import (
     DeleteEquivalenceGroupCommand,
     DeleteHintCommand,
     StoreHintEmbeddingsCommand,
+    UpdateEquivalenceGroupCommand,
     UpdateHintCommand,
 )
 from app.application.operations.handler_context import HandlerContext
@@ -274,6 +275,59 @@ class CreateEquivalenceGroupHandler:
     @staticmethod
     def _invalid(message: str) -> Result[None, ErrorDetail]:
         return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("invalid_input", message))
+
+
+class UpdateEquivalenceGroupHandler:
+    """DL-122: rename an active group (not to another active group's name) or replace its product texts (2 to 50
+    different ones). Members that stay are untouched; removed ones are deleted with audit, so undo restores them."""
+
+    def __init__(self, normalizer: TextNormalizer) -> None:
+        self._normalizer = normalizer
+
+    async def handle(self, command: UpdateEquivalenceGroupCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        current = await hc.require("equivalences", command.equivalence_group_id)
+        if not current.is_success:
+            return current
+        group = current.value
+        if group.lifecycle is not Lifecycle.ACTIVE:
+            return Result.fail(ErrorType.CONFLICT, ErrorDetail("not_active", "This group was removed."))
+        if command.group_name is not None:
+            name = command.group_name.strip()
+            if not name or len(name) > 80:
+                return CreateEquivalenceGroupHandler._invalid("A group needs a name of up to 80 characters.")
+            groups = await hc.uow.equivalences.find(Filter.where(lifecycle=Lifecycle.ACTIVE))
+            if not groups.is_success:
+                return groups
+            wanted = self._normalizer.normalize(name)
+            if any(g.id != group.id and self._normalizer.normalize(g.name) == wanted for g in groups.value):
+                return Result.fail(ErrorType.CONFLICT, ErrorDetail("name_taken", "A group with this name exists."))
+            masked = hc.mask(name) or name
+            if masked != group.name:
+                updated = await hc.writer.update("equivalences", group, dataclasses.replace(group, name=masked))
+                if not updated.is_success:
+                    return updated
+        if command.item_texts is None:
+            return _OK
+        texts = list(dict.fromkeys(t for t in (self._normalizer.normalize(x) for x in command.item_texts) if t))
+        if not 2 <= len(texts) <= CreateEquivalenceGroupHandler._MAX_TEXTS:
+            return CreateEquivalenceGroupHandler._invalid(
+                f"A group needs between 2 and {CreateEquivalenceGroupHandler._MAX_TEXTS} different product texts.")
+        members = await hc.uow.equivalence_members.find(Filter.where(group_id=group.id))
+        if not members.is_success:
+            return members
+        have = {m.item_text_norm: m for m in members.value}
+        for text, member in have.items():
+            if text not in texts:
+                removed = await hc.writer.remove("equivalence_members", member)
+                if not removed.is_success:
+                    return removed
+        for text in texts:
+            if text not in have:
+                added = await hc.writer.add("equivalence_members",
+                                            EquivalenceMember(id=hc.ids.new_id(), group_id=group.id, item_text_norm=text))
+                if not added.is_success:
+                    return added
+        return _OK
 
 
 class DeleteEquivalenceGroupHandler:

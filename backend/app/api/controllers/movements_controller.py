@@ -4,25 +4,64 @@ import datetime as dt
 
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.write_response import WriteResponse
+from app.application.dashboard.dashboard_writes import DashboardWrites, MovementForm
 from app.application.query.history_queries import HistoryQueries
 from app.application.query.movement_browser import MovementBrowser, MovementFilter
 from app.domain.models.enums import MovementType
 from app.shared.result import Result
 
 
-class MovementsController:
-    """`GET /api/movements` (filters, DL-123) and `GET /api/movements/{id}` with products, evidence, links and history
-    (api.md, FR-DSH-1). The dashboard's forms are added in Epic 11 step 2."""
+class MovementBody(BaseModel):
+    """The movement form (FR-DSH-2). Amounts as text in the home currency; in a PATCH, missing fields stay."""
 
-    def __init__(self, browser: MovementBrowser, history: HistoryQueries, mapper: ResultHttpMapper) -> None:
+    type: MovementType | None = None
+    amount: str | None = Field(default=None, max_length=20)
+    date: dt.date | None = None
+    merchant: str | None = Field(default=None, max_length=200)
+    note: str | None = Field(default=None, max_length=500)
+    account_id: str | None = Field(default=None, max_length=64)
+    counter_account_id: str | None = Field(default=None, max_length=64)
+    category_id: str | None = Field(default=None, max_length=64)
+    tag_ids: list[str] | None = Field(default=None, max_length=10)
+
+    def form(self) -> MovementForm:
+        return MovementForm(**self.model_dump())
+
+
+class MovementsController:
+    """`GET /api/movements` (filters, DL-123), `GET /api/movements/{id}` with products, evidence, links and history;
+    `POST`, `PATCH`, `DELETE` (soft) and `POST /{id}/restore` as `user_dashboard` (api.md, FR-DSH-1, FR-DSH-2)."""
+
+    def __init__(self, browser: MovementBrowser, history: HistoryQueries, writes: DashboardWrites,
+                 answer: WriteResponse, mapper: ResultHttpMapper) -> None:
+        self._writes = writes
+        self._answer = answer
         self._browser = browser
         self._history = history
         self._mapper = mapper
         self.router = APIRouter(prefix="/api/movements", tags=["movements"])
         self.router.add_api_route("", self.list, methods=["GET"])
         self.router.add_api_route("/{movement_id}", self.get, methods=["GET"])
+        self.router.add_api_route("", self.create, methods=["POST"])
+        self.router.add_api_route("/{movement_id}", self.patch, methods=["PATCH"])
+        self.router.add_api_route("/{movement_id}", self.delete, methods=["DELETE"])
+        self.router.add_api_route("/{movement_id}/restore", self.restore, methods=["POST"])
+
+    async def create(self, body: MovementBody) -> JSONResponse:
+        return await self._answer.of(await self._writes.register(body.form()), 201)
+
+    async def patch(self, movement_id: str, body: MovementBody) -> JSONResponse:
+        return await self._answer.of(await self._writes.edit(movement_id, body.form()))
+
+    async def delete(self, movement_id: str) -> JSONResponse:
+        return await self._answer.of(await self._writes.delete(movement_id))
+
+    async def restore(self, movement_id: str) -> JSONResponse:
+        return await self._answer.of(await self._writes.restore(movement_id))
 
     async def list(self, date_from: dt.date | None = None, date_to: dt.date | None = None,
                    type: MovementType | None = None, account_id: str | None = Query(default=None, max_length=64),

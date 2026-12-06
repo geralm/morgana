@@ -7,6 +7,7 @@ from typing import Any
 from app.application.operations.audited_writer import REPOSITORIES
 from app.domain.models.audit import AuditEntry
 from app.domain.models.document import Evidence
+from app.domain.models.classification import EquivalenceMember
 from app.domain.models.movement import ItemTag, MovementTag
 from app.domain.models.enums import AuditAction, Lifecycle, ReviewStatus
 from app.domain.models.filter import Filter
@@ -15,7 +16,9 @@ from app.shared.dataclass_codec import DataclassCodec
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 # DL-71: no lifecycle; undo removes the row, the audit keeps it. Tags too, since `classify` replaces tag sets.
-_REMOVABLE: dict[str, type] = {"evidence": Evidence, "item_tag": ItemTag, "movement_tag": MovementTag}
+# Rows without a lifecycle: undo removes the ones a group added and adds back the ones it removed (DL-71, DL-122).
+_REMOVABLE: dict[str, type] = {"evidence": Evidence, "item_tag": ItemTag, "movement_tag": MovementTag,
+                               "equivalence_member": EquivalenceMember}
 _BOOKKEEPING = frozenset({"version", "updated_at", "card_version"})   # card_version only rises (DL-52, OPS-4)
 
 

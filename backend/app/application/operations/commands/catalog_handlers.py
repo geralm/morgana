@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+from typing import Any
 from datetime import timedelta
 
 from app.application.operations.commands.catalog import (
@@ -12,6 +13,7 @@ from app.application.operations.commands.catalog import (
     RenameCategoryCommand,
     SeedCatalogCommand,
     SetCategoryActiveCommand,
+    UpdateAccountCommand,
     UpdateSettingsCommand,
 )
 from app.application.operations.handler_context import HandlerContext
@@ -73,6 +75,49 @@ class CreateAccountHandler:
                           created_at=now, updated_at=now)
         added = await hc.writer.add("accounts", account)
         return added if not added.is_success else Result.ok(None)
+
+
+class UpdateAccountHandler:
+    """DL-122: rename (VAL-5: not the name of another active account), kind, identifier (INV-10: a number keeps only
+    its last 4 digits), deactivate or reactivate. The default account cannot be deactivated: every movement without
+    an account goes to it (VAL-5)."""
+
+    def __init__(self, normalizer: TextNormalizer) -> None:
+        self._normalizer = normalizer
+
+    async def handle(self, command: UpdateAccountCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        current = await hc.require("accounts", command.account_id)
+        if not current.is_success:
+            return current
+        before = current.value
+        changes: dict[str, Any] = {}
+        if command.account_name is not None:
+            name = command.account_name.strip()
+            if not name or len(name) > 80:
+                return _Names.invalid("An account needs a name of up to 80 characters.")
+            accounts = await hc.accounts()
+            if not accounts.is_success:
+                return accounts
+            wanted = self._normalizer.normalize(name)
+            if any(a.id != before.id and a.lifecycle is Lifecycle.ACTIVE and self._normalizer.normalize(a.name) == wanted
+                   for a in accounts.value.values()):
+                return _Names.taken("An account with this name exists.")
+            changes["name"] = hc.mask(name) or name
+        if command.kind is not None:
+            changes["kind"] = command.kind
+        if command.identifier is not None:
+            text = command.identifier.strip()
+            changes["identifier"] = (hc.masker.last4(text) or hc.mask(text)) if text else None
+        if command.active is not None:
+            if not command.active and hc.settings is not None and hc.settings.default_account_id == before.id:
+                return Result.fail(ErrorType.CONFLICT, ErrorDetail(
+                    "default_account", "Choose another default account before deactivating this one."))
+            changes["lifecycle"] = Lifecycle.ACTIVE if command.active else Lifecycle.DELETED
+        changes = {k: v for k, v in changes.items() if getattr(before, k) != v}
+        if not changes:
+            return Result.ok(None)
+        updated = await hc.writer.update("accounts", before, dataclasses.replace(before, **changes))
+        return updated if not updated.is_success else Result.ok(None)
 
 
 class CreateCategoryHandler:
