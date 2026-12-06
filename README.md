@@ -1,60 +1,61 @@
-# Finance Assistant
+<div align="center">
 
-A self-hosted, single-owner personal finance assistant. You send receipts, invoices, PDFs, text and voice notes. The app turns them into financial records you can question in a chat and a dashboard.
+# Morgana
 
-The product and architecture are specified in [`docs/spec/`](docs/spec/README.md). Coding agents start with [`AGENTS.md`](AGENTS.md).
+**Turns the receipts, invoices and voice notes you already have into clear, trustworthy records you can question.**
 
-## Run it
+Self-hosted · single owner · your data stays on your machine
 
-You need Docker with Docker Compose v2.
+</div>
 
-```sh
-docker compose up --build -d     # build and start backend and frontend
-docker compose ps                # both services should be "running" / "healthy"
-```
+---
 
-Open <http://localhost:8080>. Only the frontend port (8080) is published. The frontend serves the web app and forwards `/api` to the backend, which is not reachable from the host.
+## Install
 
-Stop it with `docker compose down`. Your data stays in the volumes.
+You only need **Docker** with Compose v2.
 
-On first visit the app shows the setup screen: owner password, where records are kept (CSV, the default, or SQLite, recommended), home currency and time zone. The storage choice is fixed after setup.
-
-The backend runs exactly one worker process. Do not add `--workers`: a second worker is refused and only logs `startup_refused` with `"code": "single_worker"`.
-
-## Where your data lives
-
-| Volume | Mounted at (backend) | Holds |
-| --- | --- | --- |
-| `data` | `/app/data` | Records (CSV or SQLite), settings, `instance.json` (the storage choice), the encrypted secrets (`secrets.enc`) and the instance key (`secret.key`) |
-| `files` | `/app/files` | Original documents, audio and exports (local storage) |
-
-Both folders belong to the backend's `app` user, mode `0700`. Back them up with the stack stopped, for example:
+**1 · Get the code**
 
 ```sh
-docker compose down
-docker run --rm -v <project>_data:/v -v "$PWD":/backup alpine tar czf /backup/data.tgz -C /v .
+git clone git@github.com:geralm/jp-morgana.git morgana
+cd morgana
 ```
 
-Keep `secret.key` with the rest of `data`: without it, the stored API keys and documents cannot be decrypted.
+**2 · Start it**
 
-`<project>` is the Compose project name (by default, this folder's name). `docker volume ls` shows the exact volume names.
+```sh
+docker compose up --build -d
+```
 
-**Never run `docker compose down -v` or `docker volume rm` on these volumes unless you mean to delete all your data.**
+**3 · Open it**
 
-## HTTPS is your responsibility
+Go to **<http://localhost:8080>** and follow the setup screen:
 
-The app serves plain HTTP on port 8080 (AD-18). If you reach it from anything other than `localhost`, put it behind a reverse proxy that terminates HTTPS (for example Caddy, Traefik or nginx with a certificate), or use a private network such as a VPN.
+- choose a password;
+- pick where records are kept (CSV or SQLite; it can't be changed later);
+- set your currency;
+- add an AI provider key, now or later in Settings.
 
-Without HTTPS:
+Already have a backup? Choose **Restore from a backup** on that screen instead.
 
-- Your password and session cookie travel unencrypted.
-- The browser blocks voice recording; the app offers audio upload instead (A23).
+---
 
-## Object storage (MinIO)
+## Everyday
 
-Optional MinIO storage is planned as a Compose profile, but it is not available yet. Local storage in the `files` volume is the default.
+| | |
+| --- | --- |
+| Stop | `docker compose down` (your data stays) |
+| Update | `git pull && docker compose up --build -d` |
+| Back up | **Settings › Backup and restore › Download a backup** |
+| Move to another machine | Install there, then **Restore from a backup** at setup |
 
-## Development
+> [!WARNING]
+> Never run `docker compose down -v` or `docker volume rm`: they delete all your data.
+> Backups hold your data unencrypted and leave out API keys. Keep them somewhere safe.
 
-- Backend: Python 3.11, FastAPI, dependencies locked with [uv](https://docs.astral.sh/uv/) (`backend/pyproject.toml`, `backend/uv.lock`).
-- Frontend: Vite + React + TypeScript with pnpm (`frontend/package.json`, `frontend/pnpm-lock.yaml`). `pnpm dev` serves the app on port 5173 and forwards `/api` to a backend on `localhost:8000`.
+> [!NOTE]
+> Morgana serves plain HTTP. Beyond `localhost`, put it behind an HTTPS reverse proxy (Caddy, Traefik, nginx) or a VPN.
+
+---
+
+<sub>Product spec: [`docs/spec/`](docs/spec/README.md) · Contributors and coding agents: [`AGENTS.md`](AGENTS.md)</sub>
