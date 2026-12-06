@@ -35,6 +35,10 @@ from app.agents.assistant.assistant_graph import AssistantGraph
 from app.agents.assistant.chat_turn_runner import ChatTurnRunner
 from app.agents.assistant.conversation_memory import ConversationMemory
 from app.agents.assistant.prompt_builder import PromptBuilder
+from app.adapters.sandbox.subprocess.subprocess_sandbox import SubprocessSandbox
+from app.agents.tools.python_tools import PythonTools
+from app.domain.rules.import_allowlist import ImportAllowlist
+from app.ports.sandbox import ISandbox
 from app.agents.binding import ToolBinder
 from app.agents.ingestion.ingestion_graph import IngestionGraph
 from app.agents.tools.plan_tools import PlanTools
@@ -398,6 +402,7 @@ class Container:
         self.excel_exporter = ExcelExporter(self.unit_of_work_factory, self.text_normalizer, OpenpyxlWriter(),
                                             self.storage, CurrencyCatalog(), self.id_generator, self.clock)
         self.query_engine = QueryEngine(self.unit_of_work_factory, self.text_normalizer)   # chat and API (FR-ANA-9)
+        self.sandbox: ISandbox = SubprocessSandbox(ImportAllowlist())   # AD-14: generated Python only here (rule 12)
         self.analysis_controller = AnalysisController(self.query_engine, self.excel_exporter, self.messages,
                                                       self.result_http_mapper)
         tool_results = ToolResult()
@@ -411,7 +416,8 @@ class Container:
             ProposeTools(self.operations, tool_results),
             PlanTools(self.operations, self.write_commands, self.command_serializer, tool_results),
             ReviewTools(self.review_queries, self.operations, tool_results),
-            AnalysisTools(self.query_engine, self.excel_exporter, ChartSeries(), self.money, tool_results))
+            AnalysisTools(self.query_engine, self.excel_exporter, ChartSeries(), self.money, tool_results),
+            PythonTools(self.query_engine, self.sandbox, tool_results))
         self.assistant = AssistantGraph(self.agent_llm, self.tool_binder, PromptBuilder())
         self.chat_turns = ChatTurnRunner(self.assistant, self.messages, self.conversation, ConversationMemory(),
                                          self.event_bus, self.review_queries, self.ingestion,
