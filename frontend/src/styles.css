@@ -82,6 +82,27 @@ label.choice input { width: auto; min-height: 0; }
 .bubble.user { align-self: flex-end; background: var(--user); }
 .bubble.assistant { align-self: flex-start; background: var(--surface); }
 .bubble.streaming { opacity: 0.85; }
+/* Formatted replies (owner testing note 6, MarkdownText). */
+.markdown { white-space: normal; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown p, .markdown ul, .markdown ol, .markdown pre, .markdown .markdown-table { margin: 0.4rem 0; }
+.markdown h3, .markdown h4, .markdown h5, .markdown h6 { margin: 0.6rem 0 0.3rem; font-size: 1rem; }
+.markdown h3 { font-size: 1.05rem; }
+.markdown ul, .markdown ol { padding-left: 1.25rem; }
+.markdown li + li { margin-top: 0.15rem; }
+.markdown code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; background: var(--bg); border-radius: 0.25rem; padding: 0 0.2rem; }
+.markdown pre { background: var(--bg); border: 1px solid var(--border); border-radius: 0.4rem; padding: 0.5rem; overflow-x: auto; white-space: pre; }
+.markdown pre code { background: none; padding: 0; }
+.markdown hr { border: 0; border-top: 1px solid var(--border); margin: 0.6rem 0; }
+.markdown-table { max-width: 100%; overflow-x: auto; }
+.markdown-table table { border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.markdown-table th, .markdown-table td { border-bottom: 1px solid var(--border); padding: 0.3rem 0.5rem; text-align: left; vertical-align: top; }
+.markdown-table th { white-space: nowrap; }
+.markdown-table td { min-width: 4.5rem; overflow-wrap: normal; }
+.markdown-table td.nowrap { white-space: nowrap; }
+.markdown-table th { font-weight: 600; }
+.markdown-table tbody tr:last-child td { border-bottom: 0; }
 /* Thinking dots (owner testing note 7): three dots pulsing in turn; still with "reduce motion". */
 .thinking-dots { display: inline-flex; gap: 0.3rem; align-items: center; min-height: 1.2em; vertical-align: middle; }
 .thinking-dots span { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: currentColor; opacity: 0.3;

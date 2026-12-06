@@ -1,3 +1,4 @@
+import { MarkdownText } from "../shared/markdown/MarkdownText";
 import { ThinkingDots } from "../shared/ThinkingDots";
 import { Fragment, useEffect, useRef } from "react";
 import { Card } from "../cards/Card";
@@ -50,7 +51,9 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
                 ))}
               </ul>
             )}
-            {message.content && <div className={`bubble ${message.role}`}>{message.content}</div>}
+            {message.content && (message.role === "assistant"
+              ? <MarkdownText className="bubble assistant" text={message.content} />
+              : <div className={`bubble ${message.role}`}>{message.content}</div>)}
             {(message.attachments?.length ?? 0) > 0 && <MessageAttachments attachments={message.attachments ?? []} />}
             {others(message.cards).map((card) => card.type === "plan" ? (
               <Card key={card.id} card={planHolder[card.id] === message.id ? cards.current(card) : card} source="chat"
@@ -84,7 +87,9 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
       ))}
       {pending.map((reply) => (
         <li key={reply.id} className="entry assistant">
-          <div className="bubble assistant streaming">{reply.text || <ThinkingDots />}</div>
+          {reply.text
+            ? <MarkdownText className="bubble assistant streaming" text={reply.text} />
+            : <div className="bubble assistant streaming"><ThinkingDots /></div>}
         </li>
       ))}
       <div ref={end} />
