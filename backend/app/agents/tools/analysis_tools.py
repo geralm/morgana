@@ -132,7 +132,7 @@ class AnalysisTools:
             found = await self._engine.compare_periods(chosen.value, (filters or FilterArgs()).filters(), group_by, net)
             return self._answer(turn, "compare_periods", found, lambda q: {"periods": [
                 {"period": r["period"], "partial": r["partial"], "total": money(r["amount_minor"]),
-                 "movements": r["movements"], "pending": r["pending"],
+                 "movements": r["movements"], "left_out_unread_values": r["pending"],
                  **({"groups": [{"group": g["group"] or "unclassified", "total": money(g["amount_minor"])}
                                 for g in r["groups"]]} if "groups" in r else {})} for r in q.rows]})
 
@@ -206,7 +206,8 @@ class AnalysisTools:
             return self._results.failure(found.error_details)
         q = found.value
         out: dict[str, Any] = {"currency": turn.facts.home_currency, "basis": q.basis, **shape(q),
-                               "left_out_pending": q.excluded_pending.get("count", 0),
+                               # records left out because a value could not be read (INV-2); never "awaiting approval"
+                               "left_out_unread_values": q.excluded_pending.get("count", 0),
                                "result_ref": turn.outputs.remember(kind, q)}
         if "unclassified" in q.extra:
             out["left_out_unclassified"] = q.extra["unclassified"]["count"]

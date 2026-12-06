@@ -43,7 +43,7 @@ def test_run_python_attaches_custom_calculation(harness: Harness) -> None:
     said, turn = _run(harness, sandbox)
 
     assert said["status"] == "done" and said["result"] == {"median_minor": 1000}
-    assert said["left_out_pending"] == {"movements": 1}
+    assert said["left_out_unread_values"] == {"movements": 1}
     [(code, tables)] = sandbox.calls
     assert code == CODE and sorted(r["amount_minor"] for r in tables["movements"]) == [500, 1000, 3000]
     assert turn.outputs.attachments == [{

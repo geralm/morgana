@@ -74,7 +74,7 @@ class PythonTools:
                                  "code": code, "tables": [t.model_dump(mode="json", exclude_defaults=True) for t in tables],
                                  "rows": {k: len(v) for k, v in data.items()}, "left_out_pending": left_out})
             return self._results.dump({"status": "done", "result": ran.result, "rows_used": {k: len(v) for k, v in data.items()},
-                                       "left_out_pending": left_out, "note": (
+                                       "left_out_unread_values": left_out, "note": (
                                            "Amounts in the result are in cents of the home currency. Say this is a "
                                            "custom calculation, state the method and how many rows were left out "
                                            "for unread values. The label and the code are shown under your reply.")})
