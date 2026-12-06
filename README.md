@@ -17,9 +17,11 @@ You only need **Docker** with Compose v2.
 **1 · Get the code**
 
 ```sh
-git clone git@github.com:geralm/jp-morgana.git morgana
+git clone https://github.com/geralm/jp-morgana.git morgana
 cd morgana
 ```
+
+<sub>The repository is private: sign in to GitHub when asked (with a [token](https://github.com/settings/tokens) as the password), or run `gh auth login` first.</sub>
 
 **2 · Start it**
 
