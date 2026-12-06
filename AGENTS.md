@@ -52,12 +52,34 @@ These hold in every epic. If a task seems to require breaking one, stop and ask.
 
 ## Commands
 
-Fill these in as Epic 1 and Epic 2 create them.
+Add to these as later epics create commands.
 
 ```
-docker compose up --build        # run everything
-docker compose run backend ...   # backend one-off commands
+docker compose up --build -d                       # build and run backend + frontend (http://localhost:8080)
+docker compose ps                                  # service status and health
+docker compose logs -f backend                     # backend logs
+docker compose down                                # stop; keeps the data and files volumes
+curl -s localhost:8080/api/health                  # health through the frontend proxy → {"status":"ok"}
+docker compose run --rm backend python -m <module> # backend one-off commands (runs as user app)
+docker compose run --rm backend python -m app.devtools --help   # dev CLI: run, list, history, parity (stop the server first)
+docker compose run --rm backend python -m app.devtools parity   # CSV vs SQLite parity on temporary stores
+docker compose run --rm backend python -m app.devtools sandbox-check   # Python sandbox limits and refusals (~15 s; exit 0 = all pass)
+
+# Tests (pytest is dev-only, DL-36): a throwaway container on a copy of backend/, nothing installed on the host
+docker run --rm -v "$PWD/backend":/src:ro ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
+  sh -c 'cp -r /src /w && cd /w && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q && /tmp/venv/bin/python -m pytest -q -p no:cacheprovider'
+
+# Frontend tests: Node's own test runner (no dependency), in a throwaway container
+docker run --rm -v "$PWD/frontend":/src:ro node:22-alpine \
+  sh -c 'cp -r /src /w && cd /w && rm -rf node_modules && corepack enable && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm install --frozen-lockfile --silent && pnpm test'
+
+# Lock files: generated in throwaway containers, nothing installed on the host
+docker run --rm -v "$PWD/backend":/work -w /work ghcr.io/astral-sh/uv:python3.11-bookworm-slim uv lock
+docker run --rm -v "$PWD/frontend":/work -w /work node:22-alpine \
+  sh -c 'corepack enable && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm install --lockfile-only'
 ```
+
+Never run `docker compose down -v`, `docker volume rm` or `docker system prune` without the owner's approval.
 
 ## Repository layout
 

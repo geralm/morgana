@@ -1,0 +1,47 @@
+# Finance Assistant (architecture.md §2, AD-9).
+# Only the frontend port is published to the host; it proxies /api to the backend.
+# HTTPS is the owner's responsibility (AD-18): see README.md.
+
+services:
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      # Bootstrap config (architecture.md §4). Not secret.
+      APP_DATA_DIR: /app/data
+      APP_FILES_DIR: /app/files
+      APP_LOG_LEVEL: INFO
+    volumes:
+      - data:/app/data
+      - files:/app/files
+    # The sandbox needs SETUID/SETGID added here in Epic 12 (AD-14).
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    cap_drop:
+      - ALL
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Optional object storage (AD-5), started only with `--profile minio`.
+  # Not defined yet: the official MinIO images can no longer be pulled. See the Phase 1 report.
+
+volumes:
+  data:
+  files:

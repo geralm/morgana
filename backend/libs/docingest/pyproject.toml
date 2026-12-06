@@ -1,0 +1,27 @@
+[project]
+name = "docingest"
+version = "0.1.0"
+description = "Local document ingestion for RAG / GraphRAG (LiteParse + Docling, page-level routing)"
+requires-python = ">=3.11"
+dependencies = [
+    "docling==2.104.0",
+    "liteparse==2.19.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest", "pytest-asyncio"]
+llamaindex = ["llama-index-core"]  # only for infrastructure/readers/llamaindex_reader.py
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["docingest*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["slow: runs the real tools on the corpus (deselect with -m 'not slow')"]

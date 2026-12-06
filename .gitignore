@@ -1,0 +1,18 @@
+# OS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+# docingest's own test corpus stays local (DL-54)
+backend/libs/docingest/tests/
+
+# Frontend
+node_modules/
+dist/
+
+# Local secrets (never committed)
+minio.env

@@ -1,0 +1,344 @@
+/** API types (api.md), kept in sync with the backend models. */
+
+export type Mode = "planning" | "pilot" | "automatic";
+export type Persistence = "csv" | "sqlite";
+export type ProviderKind = "openai" | "anthropic" | "local";
+export type Capability = "agent" | "vision" | "transcription" | "embeddings";
+
+export interface ApiError {
+  code: string;
+  message: string;
+  details: Record<string, unknown>;
+}
+
+export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; error: ApiError };
+
+export interface SetupStatus {
+  owner_exists: boolean;
+  capabilities_configured: Capability[];
+  persistence: Persistence | null;
+}
+
+export interface OwnerSetupBody {
+  password: string;
+  persistence: Persistence;
+  home_currency: string;
+  timezone: string | null;
+  language: string;   // browser language tag; the server keeps en or es (DL-48)
+}
+
+export interface CapabilityBody {
+  provider: ProviderKind;
+  model: string;
+  endpoint?: string | null;
+  api_key?: string | null;
+  price_in_per_million?: string | null;
+  price_out_per_million?: string | null;
+}
+
+/** One model the provider lists for the key (DL-143); `accepts_images` only as the provider says (DL-144). */
+export interface ModelOption {
+  id: string;
+  accepts_images: boolean | null;
+}
+
+export interface CapabilityView {
+  capability: Capability;
+  provider: ProviderKind;
+  model: string;
+  endpoint: string | null;
+  api_key_masked: string | null;
+  price_in_per_million: string | null;
+  price_out_per_million: string | null;
+}
+
+export interface AccountOption {
+  id: string;
+  name: string;
+  kind: string;
+}
+
+export interface SettingsView {
+  mode: Mode;
+  default_account_id: string | null;
+  accounts: AccountOption[];
+  home_currency: string | null;
+  timezone: string | null;
+  language: CardLanguage;
+  ocr_languages: string;
+  persistence: Persistence;
+  storage: string;
+  debug_tracing_until: string | null;
+  records_exist: boolean;
+  capabilities: CapabilityView[];
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  document_ids: string[];
+  files: AttachedFile[];
+  cards: ReviewCard[];
+  attachments?: MessageAttachment[];
+  created_at: string;
+}
+
+/** A chart of an engine result (values copied, money in minor units) or an Excel download (DL-83). */
+export type MessageAttachment = ChartAttachment | ExportAttachment | UnprocessedNotice | CompletionReport
+  | CustomCalculationAttachment;
+/** FR-ANA-3, DL-132: what `run_python` stored with the reply. */
+export interface CustomCalculationAttachment {
+  type: "custom_calculation";
+  method: string;
+  assumptions: string[];
+  code: string;
+  tables: Record<string, unknown>[];
+  rows: Record<string, number>;
+  left_out_pending: Record<string, number>;
+}
+/** FR-MOD-5, DL-104: what the assistant did on its own in Automatic Mode, read from the stored records. */
+export interface CompletionReport {
+  type: "report";
+  currency: string | null;
+  registered: { id: string; type: string; date: string | null; amount_minor: number | null; merchant: string | null;
+                note: string | null }[];
+  attached: number;
+  linked: number;
+  classified: { by_hint: number; by_agent: number };
+  pending_values: number;
+  foreign_pending: number;
+  deleted: { group_id: string; records: number; total_amount_minor: number; pending_amounts: number;
+             user_reviewed: number; links_removed: number }[];
+  changed: number;
+  cards_open: number;
+  decisions: AgentDecision[];
+}
+/** One decision the assistant took on its own: one operation group, the unit of Review and Undo (DL-101, DL-106). */
+export interface AgentDecision {
+  group_id: string;
+  kind: string;
+  decided_at?: string | null;
+  cards: { review_item_id: string; version?: number; title: string; body: string | null; chosen: string | null;
+           options?: { id: string; label: string }[] }[];
+}
+/** What an undo would change (FR-EDT-6, DL-20). */
+export interface UndoSummary {
+  records_affected: number;
+  total_amount_minor: number;
+  pending_amounts: number;
+  user_reviewed: number;
+  links_removed: number;
+}
+/** FR-ERR-3: what was not processed, shown under the reply whatever the assistant wrote. */
+export interface UnprocessedNotice {
+  type: "unprocessed";
+  items: { unprocessed_id: string; filename: string | null; part: string; reason_code: string; reason_text: string;
+           has_file: boolean }[];
+}
+export interface ChartAttachment {
+  type: "chart";
+  kind: "bar" | "line";
+  title: string;
+  unit: "money" | "count";
+  currency: string | null;
+  labels: (string | null)[];
+  values: number[];
+  basis: string;
+  pending: number;
+  missing: number;
+  data_version: number;
+}
+export interface ExportAttachment {
+  type: "export";
+  export_id: string;
+  filename: string;
+  movements: number;
+  products: number;
+  with_pending: number;
+}
+
+/** A photo or PDF sent with a message; its original is at `/api/documents/{id}/file`. */
+export interface AttachedFile {
+  id: string;
+  filename: string;
+  mime_type: string;
+  kind: "photo" | "pdf" | "voice";
+  kept?: boolean;   // false: a non-financial input whose file was not kept (FR-CAP-4, DL-96)
+}
+
+/** An input, or part of one, that could not be processed (FR-ERR-2, `GET /api/unprocessed`). */
+export interface UnprocessedItem {
+  id: string;
+  document_id: string;
+  part: string;
+  reason_code: string;
+  reason_text: string;
+  status: "open" | "retried" | "resolved_manually" | "dismissed";
+  created_at: string;
+  filename: string | null;
+  kind: string | null;
+  message_id: string | null;
+  has_file: boolean;
+}
+
+export interface AcceptedMessage {
+  message_id: string;
+  reply_id: string;
+  document_ids: string[]; // the files, in the order they were sent
+}
+
+/** `progress` (api.md §3, NFR-10): one file's stage while it is read. */
+export type ProgressStage = "storing" | "reading" | "extracting" | "matching" | "classifying" | "transcribing" | "done";
+export interface ProgressEvent {
+  document_id: string;
+  stage: ProgressStage;
+  detail: string | null;
+}
+
+/** SSE event payloads (api.md §3) used in this epic. */
+export interface TokenEvent {
+  message_id: string;
+  delta: string;
+}
+export interface MessageDoneEvent {
+  message_id: string;
+  cards: ReviewCard[];
+}
+export interface CardEvent {
+  card: ReviewCard;
+}
+export interface CardOutdatedEvent {
+  card_id: string;
+  current_version: number;
+}
+export interface ReviewCountEvent {
+  open: number;
+}
+export interface StreamErrorEvent {
+  code: string;
+  message: string;
+}
+
+export interface SettingsChange {
+  mode?: Mode;
+  default_account_id?: string;
+  home_currency?: string;
+  confirm_currency_change?: boolean;
+  timezone?: string;
+  language?: CardLanguage;
+  debug_tracing?: boolean;
+}
+
+export type CardLanguage = "en" | "es";
+export type CardSource = "chat" | "dashboard";
+
+/** A review card (api.md §4). Text arrives in the owner's card language (DL-48). */
+export interface ReviewCard {
+  id: string;
+  type: "proposed_change" | "review" | "plan";
+  kind: string;
+  version: number;
+  status: "open" | "resolved" | "dismissed";
+  title: string;
+  body: string;
+  evidence: { document_id: string; page: number | null; source_text: string | null; thumbnail: boolean }[];
+  options: { id: string; label: string; primary: boolean }[];
+  allows_text_reply: boolean;
+  batchable: boolean;
+  decided_by: "agent" | null;
+  /** DL-101: a card the assistant settled in Automatic; the owner may pick another option. */
+  revisable?: boolean;
+  warning: string | null;
+  created_at: string;
+  message_id: string | null;
+  resolution: { option_id?: string; decision: string; label?: string; decided_by?: "agent" | "user";
+                group_id?: string } | null;
+  /** Plan cards only (FR-MOD-2): the steps and, once it ran, each step's outcome (DL-114). */
+  plan?: { steps: PlanStep[]; status: "draft" | "executed" | "partially_executed" | "rejected" };
+  /** Classification cards only (FR-REV-6, DL-76): what the batch view groups and changes. */
+  classification?: {
+    record_type: "item" | "movement";
+    record_id: string;
+    movement_id: string;
+    text: string | null;
+    suggested_category_id: string | null;
+    suggestion: "hint" | "merchant_hint" | "agent" | null;
+  };
+}
+
+export interface PlanStep {
+  step_id: string;
+  description: string;
+  depends_on: string[];
+  outcome?: { status: "done" | "invalidated" | "skipped" | "failed"; result?: "committed" | "proposed" | "no_change";
+              code?: string };
+}
+
+export interface ReviewDecision {
+  cards: ReviewCard[];
+}
+
+export interface SessionView {
+  id: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  user_agent: string | null;
+  current: boolean;
+}
+
+export interface CapabilityUsage {
+  capability: Capability;
+  calls: number;
+  tokens_in: number;
+  tokens_out: number;
+  cost_estimate_micros: number | null;
+  calls_without_price: number;
+}
+
+export interface UsageSummary {
+  month: string;
+  currency: string | null;
+  capabilities: CapabilityUsage[];
+}
+
+/** `GET /api/categories` (api.md, FR-CLS-1). */
+export interface CatalogEntry {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  kind: "category" | "tag";
+  origin: "standard" | "user";
+  active: boolean;
+  color_slot: number | null;   // tags only (DL-150)
+}
+
+/** `GET /api/hints` (Settings › Learned categories, FR-CLS-6, DL-80). */
+export interface HintEntry {
+  id: string;
+  key_type: "item_text" | "merchant";
+  text: string;
+  category_id: string;
+  confirmations: number;
+  updated_at: string;
+}
+
+/** `POST /api/restore/prepare` (DL-157): what a backup holds against what it would replace. */
+export interface RestorePreview {
+  id: string;
+  created_at: string | null;
+  backup: { movements: number; documents: number; messages: number; files: number };
+  current: { movements: number; documents: number; messages: number };
+  expires_at: string;
+}
+
+/** `POST /api/purge/prepare` (DL-152): what deleting the account removes. */
+export interface PurgePreview {
+  id: string;
+  scope: "account";
+  movements: number;
+  documents: number;
+  messages: number;
+  expires_at: string;
+}

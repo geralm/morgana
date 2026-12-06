@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+import asyncio
+import dataclasses
+import json
+import os
+import shutil
+import signal
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from app.domain.rules.import_allowlist import ImportAllowlist
+from app.ports.sandbox import SandboxError, SandboxLimits, SandboxResult
+
+
+class SubprocessSandbox:
+    """`ISandbox` as a child process of the app (DL-128): `python -I -B` running `sandbox_bootstrap.py` in a fresh
+    private temp directory (its cwd, deleted afterwards), with only the thread-count variables in its environment
+    (DL-129), code and tables on stdin and one JSON envelope on stdout. The child sets its own CPU, memory, process and
+    file-size limits and adds the audit hook (DL-130); this side enforces the wall-clock limit and runs one at a time.
+    Nothing about the code, the tables or the result is logged (AD-21)."""
+
+    _ENV = {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
+    _BOOTSTRAP = Path(__file__).with_name("sandbox_bootstrap.py")
+
+    def __init__(self, allowlist: ImportAllowlist, python: str = sys.executable) -> None:
+        self._allowlist = allowlist
+        self._python = python
+        self._lock = asyncio.Lock()
+
+    async def run(self, code: str, tables: dict[str, list[dict[str, Any]]],
+                  limits: SandboxLimits | None = None) -> SandboxResult:
+        limits = limits or SandboxLimits()
+        checked = self._allowlist.check(code)
+        if not checked.is_success:
+            kind = SandboxError.IMPORT_REFUSED if checked.error_details.code == "import_refused" else SandboxError.CODE_ERROR
+            return SandboxResult(False, None, "", kind, checked.error_details.message)
+        async with self._lock:
+            work = tempfile.mkdtemp(prefix="sandbox-")   # 0700, owned by the app user
+            try:
+                return await self._run(code, tables, limits, work)
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+
+    async def _run(self, code: str, tables: dict[str, list[dict[str, Any]]], limits: SandboxLimits,
+                   work: str) -> SandboxResult:
+        request = json.dumps({"code": code, "tables": tables, "limits": dataclasses.asdict(limits)},
+                             default=str).encode()
+        try:
+            process = await asyncio.create_subprocess_exec(
+                self._python, "-I", "-B", str(self._BOOTSTRAP), cwd=work, env=dict(self._ENV),
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                start_new_session=True)
+        except OSError:
+            return SandboxResult(False, None, "", SandboxError.UNAVAILABLE, "The sandbox could not be started.")
+        try:
+            out, _ = await asyncio.wait_for(process.communicate(request), timeout=limits.wall_seconds)
+        except asyncio.TimeoutError:
+            self._kill(process)
+            await process.wait()
+            return SandboxResult(False, None, "", SandboxError.TIMEOUT, f"Stopped after {limits.wall_seconds:g} s.")
+        return self._read(process.returncode, out, limits)
+
+    def _read(self, returncode: int | None, out: bytes, limits: SandboxLimits) -> SandboxResult:
+        if returncode in (-signal.SIGXCPU, -signal.SIGKILL) and not out:
+            return SandboxResult(False, None, "", SandboxError.TIMEOUT, f"Stopped after {limits.cpu_seconds} s of CPU.")
+        try:
+            envelope = json.loads(out.decode("utf-8", errors="replace"))
+        except ValueError:
+            # the child died before answering: out of memory while importing or allocating, most often
+            kind = SandboxError.MEMORY if returncode not in (0, None) else SandboxError.CODE_ERROR
+            return SandboxResult(False, None, "", kind, f"The calculation ended without a result (exit {returncode}).")
+        error = envelope.get("error")
+        return SandboxResult(bool(envelope.get("ok")), envelope.get("result"), str(envelope.get("stdout") or ""),
+                             SandboxError(error) if error else None, envelope.get("detail"))
+
+    @staticmethod
+    def _kill(process: asyncio.subprocess.Process) -> None:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass

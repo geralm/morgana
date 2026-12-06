@@ -1,0 +1,56 @@
+[project]
+name = "finance-assistant-backend"
+version = "0.1.0"
+description = "Finance Assistant backend: FastAPI app, operations layer and agents."
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "langgraph>=0.2",
+    "langchain-openai>=0.2",
+    "langchain-anthropic>=0.2",
+    "argon2-cffi>=23",
+    "cryptography>=42",
+    "python-multipart>=0.0.9",
+    "openpyxl>=3.1",   # Excel export (operations.md §8, Epic 7)
+    "openai>=1.40",    # speech-to-text for voice notes (ITranscriber, DL-97)
+    "pandas>=2.2",     # custom calculations in the sandbox (architecture.md §6, DL-129)
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+# The document reader (AD-7, DL-54, DL-61): installed in the image, not in the unit-test environment.
+reader = [
+    "docingest",
+    "onnxruntime>=1.7,<2",   # RapidOCR's engine for the provisioned ONNX OCR models (DL-61)
+    "torch",                 # pinned to the CPU index below; docling needs it
+    "torchvision",
+]
+
+[dependency-groups]
+# Dev only (DL-36): the image installs with --no-dev.
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.uv]
+# The app is run from source (`app` package under /app); it is not built or installed.
+package = false
+# fastapi 0.165.1 calls opentelemetry-api's get_logger() with a signature that
+# 1.46.0 no longer accepts (every request fails with 500). Not a new dependency:
+# fastapi already requires opentelemetry-api>=1.44. Revisit when fastapi is upgraded.
+constraint-dependencies = ["opentelemetry-api<1.46"]
+
+[tool.uv.sources]
+docingest = { path = "libs/docingest" }   # the owner's library, vendored (DL-54)
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+# CPU-only wheels: the server has no GPU, and the default ARM64 wheel bundles CUDA (DL-61).
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
