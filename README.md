@@ -56,7 +56,29 @@ Already have a backup? Choose **Restore from a backup** on that screen instead.
 > Backups hold your data unencrypted and leave out API keys. Keep them somewhere safe.
 
 > [!NOTE]
-> Morgana serves plain HTTP. Beyond `localhost`, put it behind an HTTPS reverse proxy (Caddy, Traefik, nginx) or a VPN.
+> Morgana serves plain HTTP. Beyond `localhost`, put it behind HTTPS: [Tailscale](#private-https-with-tailscale) below, or a reverse proxy (Caddy, Traefik, nginx).
+
+---
+
+## Private HTTPS with Tailscale
+
+Reach Morgana from your phone or laptop at a private `https://…ts.net` address, with no ports opened to the internet.
+
+**1 · Once, in the [Tailscale admin console](https://login.tailscale.com/admin/dns):** enable **MagicDNS** and **HTTPS Certificates**.
+
+**2 · On the machine running Morgana:**
+
+```sh
+tailscale serve --bg 8080
+```
+
+If Tailscale runs in a container with `network_mode: host`, prefix the command with `docker exec <tailscale-container>`.
+
+**3 · Open** the address it prints, e.g. `https://<machine>.<tailnet>.ts.net`, from any device on your tailnet.
+
+**Optional · close plain HTTP.** In `docker-compose.yml`, set the frontend's port to `"127.0.0.1:8080:8080"`, then run `docker compose up -d`. Morgana then answers only through Tailscale and on the machine itself.
+
+<sub>Use `serve`, not `funnel`: funnel makes the app public. To turn it off: `tailscale serve --https=443 off`.</sub>
 
 ---
 
