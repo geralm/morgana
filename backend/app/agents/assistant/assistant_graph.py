@@ -13,7 +13,7 @@ from app.agents.assistant.conversation_memory import ConversationMemory
 from app.agents.assistant.prompt_builder import PromptBuilder
 from app.agents.binding import ToolBinder
 from app.agents.tools.turn_context import TurnContext
-from app.ports.llm import IAgentLLMResolver
+from app.ports.llm import IAgentLLMResolver, ProviderCallFailed
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 
@@ -75,6 +75,10 @@ class AssistantGraph:
                             await on_token(delta)
                 else:
                     final = payload["messages"]
+        except ProviderCallFailed as failed:   # DL-139: say whether trying later can succeed
+            return Result.fail(ErrorType.INTERNAL_ERROR, ErrorDetail(
+                "provider_failure", "The AI provider did not answer. Try again in a moment.",
+                {"retryable": failed.retryable}))
         except GraphRecursionError:
             return Result.fail(ErrorType.INTERNAL_ERROR, ErrorDetail(
                 "turn_too_long", "That took too many steps. Please split the request."))

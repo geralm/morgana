@@ -24,6 +24,7 @@ from app.domain.models.document import Document, UnprocessedItem
 from app.domain.models.enums import PlanStatus, ProcessingStatus, UnprocessedStatus
 from app.domain.models.filter import Filter
 from app.domain.models.plan import Plan
+from app.domain.rules.retry_schedule import RetrySchedule
 from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.text_normalizer import TextNormalizer
 
@@ -80,6 +81,18 @@ class RecordUnprocessedHandler:
         item = UnprocessedItem(id=hc.ids.new_id(), document_id=command.document_id, part=command.part,
                                reason_code=command.reason_code, reason_text=command.reason_text,
                                created_at=now, updated_at=now)
+        if command.reason_code == RetrySchedule.CODE:   # DL-139: count the failures of this input and schedule
+            # the same input sent again or retried is a new document with the same content (DL-93)
+            same = {command.document_id}
+            if found.value.sha256:
+                copies = await hc.uow.documents.find(Filter.where(sha256=found.value.sha256))
+                same |= {d.id for d in (copies.value if copies.is_success else [])}
+            earlier = await hc.uow.unprocessed.find(Filter.where(reason_code=RetrySchedule.CODE))
+            before = [e for e in (earlier.value if earlier.is_success else []) if e.document_id in same]
+            attempts = 1 + max((e.attempts for e in before), default=0)
+            first = min((e.first_failed_at or e.created_at for e in before), default=now)
+            item = dataclasses.replace(item, attempts=attempts, first_failed_at=first,
+                                       next_retry_at=RetrySchedule().next_try(attempts, now))
         added = await hc.writer.add("unprocessed", item)
         return added if not added.is_success else Result.ok(None)
 

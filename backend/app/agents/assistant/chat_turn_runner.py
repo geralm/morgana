@@ -12,12 +12,14 @@ from app.agents.tools.turn_context import TurnContext
 from app.application.ingestion.incoming_file import UploadPolicy
 from app.application.ingestion.voice_intake import VoiceIntake, VoiceOutcome
 from app.application.reports.completion_report import CompletionReport
+from app.application.unprocessed.unanswered_messages import UnansweredMessages
 from app.application.unprocessed.unprocessed_queries import UnprocessedQueries
 from app.application.conversation.conversation_store import ConversationStore
 from app.application.conversation.message_service import AcceptedMessage, MessageService
 from app.application.review.review_queries import ReviewQueries
 from app.domain.models.enums import EvidenceKind, MessageRole
 from app.domain.models.events import DomainEvent, EventType
+from app.domain.rules.retry_schedule import RetrySchedule
 from app.ports.events import IEventBus
 
 _logger = logging.getLogger("app.assistant")
@@ -34,8 +36,9 @@ class ChatTurnRunner:
     def __init__(self, graph: AssistantGraph, messages: MessageService, store: ConversationStore,
                  memory: ConversationMemory, events: IEventBus, cards: ReviewQueries,
                  ingestion: IngestionGraph, voice: VoiceIntake, unprocessed: UnprocessedQueries,
-                 report: CompletionReport, file_plan: FilePlan) -> None:
+                 report: CompletionReport, file_plan: FilePlan, unanswered: UnansweredMessages) -> None:
         self._graph = graph
+        self._unanswered = unanswered
         self._file_plan = file_plan
         self._report = report
         self._unprocessed = unprocessed
@@ -115,6 +118,7 @@ class ChatTurnRunner:
                                    tuple([*(self._facts(o) for o in outcomes), *(self._note(n) for n in notes if not n.transcript)]),
                                    evidence_kind=evidence_kind, answers_plan=accepted.answers_plan)
                 turn.outputs.planned_steps = self._file_plan.steps(outcomes, facts.value.home_currency)   # DL-115
+                writes_before = await self._unanswered.writes(accepted.message_id)
                 result = await self._graph.run(turn, self._memory.messages(history.value, accepted.message_id),
                                                on_token)
                 attachments = turn.outputs.attachments   # charts and export links of this reply (DL-83)
@@ -124,6 +128,11 @@ class ChatTurnRunner:
                     reply, tool_calls = result.value.reply, result.value.tool_calls
                 else:
                     reply, outcome_code = result.error_details.message, result.error_details.code
+                    # DL-140: the provider did not answer and nothing was saved: keep the message to answer later
+                    if (RetrySchedule.retryable(result.error_details) and text and document_id
+                            and await self._unanswered.writes(accepted.message_id) == writes_before
+                            and await self._unanswered.keep(document_id, accepted.message_id)):
+                        reply = UnansweredMessages.REPLY
             if outcome_code != "ok":
                 # Without the assistant, files that were not processed still say why (FR-ERR-3).
                 lines = [f"{o.filename}: {u['reason_text']}" for o in [*outcomes, *notes] for u in o.unprocessed

@@ -71,13 +71,9 @@ class ProviderFailure:
     the provider did not answer (timeout, rate limit, connection, server error): trying later can succeed, so the
     input is retried automatically (DL-139). Any other error (a bad key, a refused request) is not."""
 
-    RETRYABLE = frozenset({"APITimeoutError", "APIConnectionError", "RateLimitError", "InternalServerError",
-                           "OverloadedError", "ServiceUnavailableError", "TimeoutException", "TimeoutError",
-                           "ConnectError", "ReadTimeout", "ConnectTimeout", "RemoteProtocolError"})
-
     @classmethod
     def from_error(cls, who: ProviderIdentity, error: BaseException) -> Result[Any, ErrorDetail]:
-        retryable = any(c.__name__ in cls.RETRYABLE for c in type(error).__mro__)
+        retryable = ProviderGate.retryable(error)
         _logger.warning("llm_call_failed", extra={"fields": {
             "capability": who.capability.value, "provider": who.provider, "model": who.model,
             "error_type": type(error).__name__, "retryable": retryable}})

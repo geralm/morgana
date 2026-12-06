@@ -223,6 +223,7 @@ from app.application.operations.operations_service import OperationsService
 from app.application.review.review_item_factory import ReviewItemFactory
 from app.application.ingestion.document_files import DocumentFiles
 from app.application.ingestion.voice_intake import VoiceIntake
+from app.application.unprocessed.unanswered_messages import UnansweredMessages
 from app.application.unprocessed.unprocessed_queries import UnprocessedQueries
 from app.application.unprocessed.unprocessed_retry import UnprocessedRetry
 from app.application.ingestion.extraction_checker import ExtractionChecker
@@ -425,7 +426,8 @@ class Container:
                                                      self.transcriber, CardNumberMasker(), self.event_bus, self.clock),
                                          UnprocessedQueries(self.unit_of_work_factory),
                                          CompletionReport(self.unit_of_work_factory, self.review_queries),
-                                         FilePlan(self.operations, self.command_serializer, self.money))
+                                         FilePlan(self.operations, self.command_serializer, self.money),
+                                         UnansweredMessages(self.unit_of_work_factory, self.operations))
         document_files = DocumentFiles(self.unit_of_work_factory, self.storage)
         self.documents_controller = DocumentsController(document_files, self.result_http_mapper)
         self.messages_controller = MessagesController(self.messages, self.chat_turns, self.review_queries,

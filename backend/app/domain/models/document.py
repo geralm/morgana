@@ -59,3 +59,6 @@ class UnprocessedItem:
     status: UnprocessedStatus = UnprocessedStatus.OPEN
     created_at: datetime
     updated_at: datetime
+    attempts: int = 0                          # DL-139: provider failures of this input so far
+    first_failed_at: datetime | None = None    # the first of them: retries stop 24 h later
+    next_retry_at: datetime | None = None      # when the retry worker tries again; None = not retried automatically

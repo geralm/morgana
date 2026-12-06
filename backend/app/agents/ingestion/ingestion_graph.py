@@ -36,6 +36,7 @@ from app.domain.models.enums import (
 from app.domain.models.events import DomainEvent, EventType
 from app.domain.models.filter import Filter
 from app.domain.rules.card_number_masker import CardNumberMasker
+from app.domain.rules.retry_schedule import RetrySchedule
 from app.ports.document_parser import IDocumentParser, ParsedDocument
 from app.ports.events import IEventBus
 from app.ports.llm import ContentPart, IAgentLLMResolver, IVisionLLMResolver
@@ -309,6 +310,8 @@ class IngestionGraph:
             code = result.error_details.code
             text = ("Reading documents needs an AI provider." if code == "capability_unavailable"
                     else "The AI provider did not answer. Try again later.")
+            if RetrySchedule.retryable(result.error_details):   # DL-139: retried automatically
+                code, text = RetrySchedule.CODE, RetrySchedule.TEXT
             return await self._unprocessed(state, "whole", code, text, ProcessingStatus.FAILED)
         return {"batch": result.value}
 

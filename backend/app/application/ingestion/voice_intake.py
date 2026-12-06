@@ -18,6 +18,7 @@ from app.domain.models.enums import Actor, DocumentKind, ProcessingStatus, Trigg
 from app.domain.models.filter import Filter
 from app.domain.models.events import DomainEvent, EventType
 from app.domain.rules.card_number_masker import CardNumberMasker
+from app.domain.rules.retry_schedule import RetrySchedule
 from app.ports.events import IEventBus
 from app.ports.llm import ITranscriberResolver
 from app.ports.persistence import IUnitOfWorkFactory
@@ -92,6 +93,8 @@ class VoiceIntake:
                  if resolved.is_success else resolved)
         if not heard.is_success:
             code = heard.error_details.code
+            if RetrySchedule.retryable(heard.error_details):   # DL-139: retried automatically
+                return await self._unprocessed(outcome, RetrySchedule.CODE, RetrySchedule.TEXT, system)
             return await self._unprocessed(outcome, code if code in self.REASONS else "transcription_failed",
                                            self.REASONS.get(code, self.FAILED), system)
         text = self._masker.mask(heard.value.text.strip())

@@ -17,6 +17,15 @@ class ContentPart:
     mime_type: str | None = None
 
 
+class ProviderCallFailed(Exception):
+    """Raised by the chat model given to LangGraph (`IAgentLLM.chat_model`) when the provider call fails, in place
+    of the library's own exception (rule 14). `retryable`: trying later can succeed (DL-139)."""
+
+    def __init__(self, retryable: bool) -> None:
+        super().__init__("provider call failed")
+        self.retryable = retryable
+
+
 class IAgentLLM(Protocol):
     """The `agent` capability (ports.md "LLM capabilities", AD-6).
 

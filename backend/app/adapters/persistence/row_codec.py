@@ -72,9 +72,9 @@ class RowCodec:
             if column not in cells:
                 continue
             value = cells[column]
-            if value is None and not optional:
-                # A column added in a later epic is empty in older SQLite rows: use the field's
-                # default, as CSV does for a missing column.
+            if not optional and (value is None or (value == "" and kind is not _Kind.TEXT)):
+                # A column added later is empty in older rows (NULL in SQLite, an empty cell in a CSV file
+                # rewritten since): use the field's default, as for a missing column.
                 continue
             if value is None or (value == "" and (optional or kind is not _Kind.TEXT)):
                 row[column] = None
