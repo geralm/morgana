@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.application.query.analysis_dataset import AnalysisDataset, Dataset
+from app.application.query.sandbox_tables import SandboxTable, SandboxTables
 from app.application.query.analysis_filters import AnalysisFilters
 from decimal import Decimal
 
@@ -59,6 +60,7 @@ class QueryEngine:
 
     def __init__(self, units: IUnitOfWorkFactory, normalizer: TextNormalizer) -> None:
         self._dataset = AnalysisDataset(units, normalizer)
+        self._tables = SandboxTables(self._dataset)
         self._norm = normalizer
         self._rule = SpendingRule()
         self._prices = PriceBasis()
@@ -303,6 +305,12 @@ class QueryEngine:
                 for m in ordered[offset:offset + limit]]
         return Result.ok(QueryResult(rows, {"count": len(kept)}, "listing", {}, ds.data_version,
                                      extra={"offset": offset, "limit": limit, "order": order}))
+
+    async def table_for_sandbox(self, kind: str, date_from: dt.date | None = None, date_to: dt.date | None = None,
+                                filters: AnalysisFilters = AnalysisFilters(),
+                                columns: tuple[str, ...] = ()) -> Result[SandboxTable, ErrorDetail]:
+        """operations.md §8: an input table for a custom calculation, under the same rules (FR-ANA-2, DL-131)."""
+        return await self._tables.table(kind, date_from, date_to, filters, columns)
 
     @staticmethod
     def _quantity(item: Item) -> Decimal:
