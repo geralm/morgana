@@ -232,3 +232,14 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .tabs { display: flex; gap: 0.25rem; overflow-x: auto; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
 .tabs button { border: none; background: none; border-radius: 0; border-bottom: 2px solid transparent; white-space: nowrap; }
 .tabs button.current { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+.stat { display: flex; flex-direction: column; justify-content: flex-start; text-align: left; padding: 0.75rem; border: 1px solid var(--border); border-radius: 0.75rem;
+  background: var(--surface); min-height: 44px; }
+.stat h2 { margin: 0; font-size: 0.85rem; font-weight: 500; color: var(--muted); }
+.stat-value { margin: 0.25rem 0; font-size: 1.5rem; font-weight: 600; }
+.stat.warn .stat-value { color: #b45309; }
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 0.5rem; overflow: hidden; }
+.segmented button { border: none; border-radius: 0; background: none; }
+.segmented button.current { background: var(--accent); color: var(--accent-text); }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0 0.75rem; }
+.dashboard h2 { font-size: 1rem; }

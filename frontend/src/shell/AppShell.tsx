@@ -102,7 +102,7 @@ export function AppShell() {
       return (
         <AppLayout current={screen.kind} onGo={go} onLogout={toLogin}>
           {screen.kind === "chat" && <ChatScreen initialMode={screen.mode} onUnprocessed={() => go("unprocessed")} />}
-          {screen.kind === "dashboard" && <DashboardScreen onUnprocessed={() => go("unprocessed")} />}
+          {screen.kind === "dashboard" && <DashboardScreen onReview={() => go("review")} onUnprocessed={() => go("unprocessed")} />}
           {screen.kind === "settings" && <SettingsScreen onBack={() => go("chat")} onLoggedOut={toLogin} />}
           {screen.kind === "review" && <ReviewQueueScreen onBack={() => go("chat")} />}
           {screen.kind === "unprocessed" && <UnprocessedScreen onBack={() => go("chat")} />}
