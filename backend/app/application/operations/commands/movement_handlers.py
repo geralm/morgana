@@ -393,7 +393,10 @@ class EditFieldsHandler:
             row[name] = hc.mask(value) if name in self._TEXT and isinstance(value, str) else value
             status_field = f"{name.removesuffix('_minor')}_status"   # amount_minor → amount_status
             if status_field in row:
-                row[status_field] = (ValueStatus.PENDING if value is None else ValueStatus.USER_PROVIDED).value
+                if value is None and name in command.not_given:   # DL-154: emptied by the owner: not known
+                    row[status_field] = None
+                else:
+                    row[status_field] = (ValueStatus.PENDING if value is None else ValueStatus.USER_PROVIDED).value
             if name == "category_id":
                 row["category_source"] = None if value is None else _Edits.category_source(hc).value
                 row["category_status"] = None if value is None else ValueStatus.USER_PROVIDED.value

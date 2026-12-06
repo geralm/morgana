@@ -116,6 +116,9 @@ class EditFieldsCommand:
     record_type: str          # "movement" | "item"
     record_id: str
     changes: dict[str, Any]
+    # DL-154: fields the owner emptied on purpose: stored empty with no status ("not known", e.g. a quantity that
+    # then counts as 1), not as an unread value waiting for completion (pending)
+    not_given: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True, kw_only=True)

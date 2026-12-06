@@ -373,3 +373,6 @@ button.danger:disabled { opacity: 0.5; }
 a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border: 1px solid var(--border); border-radius: 8px; color: var(--text); text-decoration: none; background: var(--bg); }
 .danger-dialog p { margin: 0; }
 .danger-export a.button { margin-top: 0.5rem; }
+/* DL-154: a product line's field problems and the totals warning. */
+.field-error { font-size: 0.8rem; }
+.item-warning { margin: 0.5rem 0 0; padding: 0.5rem 0.75rem; border-left: 3px solid var(--badge); background: var(--surface); font-size: 0.9rem; }

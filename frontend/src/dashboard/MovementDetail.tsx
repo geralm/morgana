@@ -8,7 +8,7 @@ import { useI18n } from "../shared/i18n/I18n";
 import { useLiveRefresh } from "../shared/LiveRefresh";
 import type { MessageKey } from "../shared/i18n/en";
 import type { ApiError } from "../types/api";
-import type { HistoryEntry, ItemFormBody, MovementBrief, MovementDetail, MovementItem, WriteResult } from "../types/dashboard";
+import type { HistoryEntry, ItemCheck, ItemFormBody, MovementBrief, MovementDetail, MovementItem, WriteResult } from "../types/dashboard";
 import { HistoryFields } from "./HistoryFields";
 import { MovementFormView } from "./MovementForm";
 import { MOVEMENT_RECORDS, type MovementContext } from "./MovementsTab";
@@ -138,6 +138,8 @@ function Evidence({ list }: { list: MovementDetail["evidence"] }) {
   );
 }
 
+const CHECK_DELAY_MS = 400;
+
 /** A product line; "Edit" changes its amounts, quantity or category (FR-DSH-2; the category teaches the hint, FR-DSH-4). */
 function ItemRow({ item, context, readOnly, evidence, onSaved }: {
   item: MovementItem; context: MovementContext; readOnly: boolean; evidence: MovementDetail["evidence"]; onSaved: () => void;
@@ -149,17 +151,42 @@ function ItemRow({ item, context, readOnly, evidence, onSaved }: {
     unit_price: plain(item.unit_price_minor), quantity: item.quantity ?? "", category_id: item.category_id ?? "" };
   const [form, setForm] = useState<typeof start | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [check, setCheck] = useState<ItemCheck | null>(null);
+  const changed = (f: typeof start) => {
+    const body: ItemFormBody = {};
+    for (const key of Object.keys(start) as (keyof typeof start)[]) if (f[key] !== start[key]) body[key] = f[key];
+    return body;
+  };
+
+  // DL-154: the server reads the values as they are typed (the same reading as saving), so a problem shows under
+  // its field before Save, and a quantity × unit price that does not match the line total is a warning.
+  const formKey = form ? JSON.stringify(changed(form)) : null;
+  useEffect(() => {
+    if (!form || formKey === "{}") {
+      setCheck(null);
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      const answer = await services.movements.checkItem(item.id, changed(form));
+      setCheck(answer.ok ? answer.data : null);
+    }, CHECK_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [formKey, services, item.id]);
+  const fieldError = (name: "line_total" | "unit_price" | "quantity") => {
+    const code = check?.fields[name];
+    return code ? i18n.t(`item.error.${code}` as MessageKey) : undefined;
+  };
+  const blocked = Boolean(check && Object.keys(check.fields).length > 0);
   const show = (minor: number | null) => minor === null ? i18n.t("value.unread") : context.money.fromMinor(minor, context.currency);
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!form) return;
-    const body: ItemFormBody = {};
-    for (const key of Object.keys(start) as (keyof typeof start)[]) if (form[key] !== start[key]) body[key] = form[key];
-    const answer = await services.movements.updateItem(item.id, body);
+    if (!form || blocked) return;
+    const answer = await services.movements.updateItem(item.id, changed(form));
     setError(answer.ok ? null : answer.error);
     if (answer.ok) {
       setForm(null);
+      setCheck(null);
       onSaved();
     }
   }
@@ -181,9 +208,9 @@ function ItemRow({ item, context, readOnly, evidence, onSaved }: {
       {form && (
         <form className="item-form" onSubmit={(e) => void save(e)}>
           <div className="filters">
-            <Field label={i18n.t("item.lineTotal")}><input inputMode="decimal" value={form.line_total} onChange={(e) => setForm({ ...form, line_total: e.target.value })} /></Field>
-            <Field label={i18n.t("item.unitPrice")}><input inputMode="decimal" value={form.unit_price} onChange={(e) => setForm({ ...form, unit_price: e.target.value })} /></Field>
-            <Field label={i18n.t("item.quantity")}><input inputMode="decimal" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></Field>
+            <Field label={i18n.t("item.lineTotal")} error={fieldError("line_total")}><input inputMode="decimal" value={form.line_total} onChange={(e) => setForm({ ...form, line_total: e.target.value })} /></Field>
+            <Field label={i18n.t("item.unitPrice")} error={fieldError("unit_price")} hint={i18n.t("item.emptyHint")}><input inputMode="decimal" value={form.unit_price} onChange={(e) => setForm({ ...form, unit_price: e.target.value })} /></Field>
+            <Field label={i18n.t("item.quantity")} error={fieldError("quantity")} hint={i18n.t("item.emptyHint")}><input inputMode="decimal" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></Field>
             <Field label={i18n.t("movement.category")}>
               <select value={form.category_id} onChange={(e) => setForm({ ...form, category_id: e.target.value })}>
                 <option value="">{i18n.t("movement.noCategory")}</option>
@@ -191,10 +218,14 @@ function ItemRow({ item, context, readOnly, evidence, onSaved }: {
               </select>
             </Field>
           </div>
+          {check?.expected_minor != null && check.line_total_minor != null && (
+            <p className="item-warning" role="status">{i18n.t("item.totalMismatch", {
+              expected: show(check.expected_minor), total: show(check.line_total_minor) })}</p>
+          )}
           <ErrorText error={error} />
           <div className="row">
-            <button type="submit" className="primary">{i18n.t("movements.save")}</button>
-            <button type="button" className="link" onClick={() => { setForm(null); setError(null); }}>{i18n.t("report.cancel")}</button>
+            <button type="submit" className="primary" disabled={blocked}>{i18n.t("movements.save")}</button>
+            <button type="button" className="link" onClick={() => { setForm(null); setError(null); setCheck(null); }}>{i18n.t("report.cancel")}</button>
           </div>
         </form>
       )}

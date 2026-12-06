@@ -131,6 +131,15 @@ export interface ItemFormBody {
   tag_ids?: string[];
 }
 
+/** `POST /api/items/{id}/check` (DL-154): problems per field (codes) and the totals warning, before saving. */
+export interface ItemCheck {
+  fields: Partial<Record<"line_total" | "unit_price" | "quantity", "line_total_required" | "invalid_amount" | "invalid_quantity">>;
+  line_total_minor: number | null;
+  unit_price_minor: number | null;
+  quantity: string | null;
+  expected_minor: number | null;
+}
+
 /** A dashboard write's answer: the operation result and the cards it opened (DL-120). */
 export interface WriteResult {
   status: "committed" | "proposed" | "preview" | "no_change";

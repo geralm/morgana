@@ -452,7 +452,7 @@ class Container:
         write_response = WriteResponse(self.review_queries, self.result_http_mapper)
         self.movements_controller = MovementsController(MovementBrowser(self.unit_of_work_factory), self.history_queries,
                                                         self.dashboard_writes, write_response, self.result_http_mapper)
-        self.records_controller = RecordsController(self.dashboard_writes, write_response)
+        self.records_controller = RecordsController(self.dashboard_writes, write_response, self.result_http_mapper)
         self.history_controller = HistoryController(self.history_queries, self.dashboard_writes, write_response,
                                                     self.result_http_mapper)
         self.accounts_controller = AccountsController(CatalogQueries(self.unit_of_work_factory), self.dashboard_writes,

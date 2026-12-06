@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
@@ -30,6 +30,7 @@ from app.application.operations.context import Context, OperationResult
 from app.application.operations.operations_service import OperationsService
 from app.domain.models.enums import AccountKind, AccountSource, Actor, LinkKind, MovementType, TriggerType, ValueStatus
 from app.domain.models.filter import Filter
+from app.domain.rules.line_total_check import LineTotalCheck
 from app.domain.rules.number_text import NumberText
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.money_parser import MoneyParser
@@ -52,6 +53,18 @@ class MovementForm:
     counter_account_id: str | None = None
     category_id: str | None = None
     tag_ids: list[str] | None = None
+
+
+@dataclass
+class _ItemValues:
+    """A product-line edit, read (DL-154): the changes, emptied fields, problems per field, and resulting values."""
+
+    line_total: int | None
+    unit_price: int | None
+    quantity: Decimal | None
+    changes: dict[str, Any] = field(default_factory=dict)
+    not_given: list[str] = field(default_factory=list)
+    errors: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -171,26 +184,85 @@ class DashboardWrites:
                 record_type="movement", record_id=movement_id, category_id=form.category_id, tag_ids=form.tag_ids)]))
         return await self._one(commands, movement_id, "Edit in the dashboard")
 
+    _ITEM_ERRORS = {"line_total_required": "A product line needs its price, e.g. 4.10.",
+                    "invalid_amount": "Write the amount as digits with an optional decimal part, e.g. 12.50.",
+                    "invalid_quantity": "Write the quantity as digits, e.g. 2 or 0,5."}
+
     async def edit_item(self, item_id: str, form: ItemForm) -> Result[OperationResult, ErrorDetail]:
-        changes: dict[str, Any] = {}
-        for name, text in (("line_total_minor", form.line_total), ("unit_price_minor", form.unit_price)):
-            if text is not None:
-                minor = await self._minor(text)
-                if not minor.is_success:
-                    return minor
-                changes[name] = minor.value
-        if form.quantity is not None:
-            parsed = NumberText().read(form.quantity)
-            if parsed.value is None or parsed.value <= 0:
-                return self._invalid("Write the quantity as digits, e.g. 2.")
-            changes["quantity"] = str(parsed.value)
+        read = await self._item_values(item_id, form)
+        if not read.is_success:
+            return read
+        values = read.value
+        if values.errors:
+            first = self._ITEM_ERRORS[next(iter(values.errors.values()))]
+            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("invalid_input", first, {"fields": values.errors}))
         commands: list[Any] = []
-        if changes:
-            commands.append(EditFieldsCommand(record_type="item", record_id=item_id, changes=changes))
+        if values.changes:
+            commands.append(EditFieldsCommand(record_type="item", record_id=item_id, changes=values.changes,
+                                              not_given=values.not_given))
         if form.category_id is not None or form.tag_ids is not None:   # FR-DSH-4: the hint learns it
             commands.append(ClassifyCommand(classifications=[Classification(
                 record_type="item", record_id=item_id, category_id=form.category_id, tag_ids=form.tag_ids)]))
         return await self._one(commands, item_id, "Edit a product in the dashboard")
+
+    async def check_item(self, item_id: str, form: ItemForm) -> Result[dict[str, Any], ErrorDetail]:
+        """DL-154: what a product-line edit would save, before saving: a message per field that cannot be read, and
+        a warning when quantity × unit price would not match the line total. Field problems are codes
+        (`line_total_required`, `invalid_amount`, `invalid_quantity`) for the browser to word. Reads only."""
+        read = await self._item_values(item_id, form)
+        if not read.is_success:
+            return read
+        v = read.value
+        return Result.ok({"fields": v.errors, "line_total_minor": v.line_total, "unit_price_minor": v.unit_price,
+                          "quantity": None if v.quantity is None else str(v.quantity),
+                          "expected_minor": None if v.errors else LineTotalCheck().mismatch(v.line_total, v.quantity,
+                                                                                             v.unit_price)})
+
+    async def _item_values(self, item_id: str, form: ItemForm) -> Result[_ItemValues, ErrorDetail]:
+        """The edit's changes and the line's resulting values. Emptied fields mean "not known" (DL-154): the unit
+        price and the quantity can be emptied (no quantity counts as 1, DL-85); the line total cannot."""
+        async with self._units.read() as uow:
+            found = await uow.items.get(item_id)
+        if not found.is_success:
+            return found
+        item = found.value
+        if item is None:
+            return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "No such product line."))
+        v = _ItemValues(line_total=item.line_total_minor, unit_price=item.unit_price_minor,
+                        quantity=Decimal(item.quantity) if item.quantity is not None else None)
+        for name, attribute, text in (("line_total", "line_total_minor", form.line_total),
+                                      ("unit_price", "unit_price_minor", form.unit_price)):
+            if text is None:
+                continue
+            if not text.strip():
+                if name == "line_total":
+                    v.errors[name] = "line_total_required"
+                else:
+                    v.changes[attribute] = None
+                    v.not_given.append(attribute)
+                    v.unit_price = None
+                continue
+            minor = await self._minor(text)
+            if not minor.is_success:
+                if minor.error_details.code != "invalid_amount":
+                    return minor
+                v.errors[name] = "invalid_amount"
+                continue
+            v.changes[attribute] = minor.value
+            setattr(v, name if name == "unit_price" else "line_total", minor.value)
+        if form.quantity is not None:
+            if not form.quantity.strip():
+                v.changes["quantity"] = None
+                v.not_given.append("quantity")
+                v.quantity = None
+            else:
+                parsed = NumberText().read(form.quantity)
+                if parsed.value is None or parsed.value <= 0:
+                    v.errors["quantity"] = "invalid_quantity"
+                else:
+                    v.changes["quantity"] = str(parsed.value)
+                    v.quantity = Decimal(parsed.value)
+        return Result.ok(v)
 
     async def delete(self, movement_id: str) -> Result[OperationResult, ErrorDetail]:
         return await self._run(SoftDeleteCommand(movement_ids=[movement_id]), movement_id)

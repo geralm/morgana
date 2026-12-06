@@ -1,5 +1,5 @@
 import type { ApiResult } from "../types/api";
-import type { ItemFormBody, MovementDetail, MovementFilters, MovementFormBody, MovementRow, ProductFormBody, WriteResult } from "../types/dashboard";
+import type { ItemCheck, ItemFormBody, MovementDetail, MovementFilters, MovementFormBody, MovementRow, ProductFormBody, WriteResult } from "../types/dashboard";
 import type { ApiClient } from "./ApiClient";
 
 /** `/api/movements`, `/api/items`, `/api/links` (api.md): the dashboard's records and forms (FR-DSH-1, FR-DSH-2). */
@@ -37,6 +37,11 @@ export class MovementsApi {
 
   restore(id: string): Promise<ApiResult<WriteResult>> {
     return this.client.post(`/movements/${encodeURIComponent(id)}/restore`);
+  }
+
+  /** DL-154: what an edit of this product line would save, without saving. */
+  checkItem(id: string, body: ItemFormBody): Promise<ApiResult<ItemCheck>> {
+    return this.client.post(`/items/${encodeURIComponent(id)}/check`, body);
   }
 
   updateItem(id: string, body: ItemFormBody): Promise<ApiResult<WriteResult>> {
