@@ -12,6 +12,7 @@ from app.application.operations.context import Context, OperationResult
 from app.application.operations.operations_service import OperationsService
 from app.domain.models.enums import Actor, CategoryKind, Lifecycle, TriggerType
 from app.domain.models.filter import Filter
+from app.domain.rules.tag_palette import TagPalette
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.result import ErrorDetail, ErrorType, Result
 
@@ -26,6 +27,7 @@ class CatalogEntry:
     kind: str
     origin: str
     active: bool
+    color_slot: int | None = None   # tags only (DL-150)
 
 
 class CatalogService:
@@ -44,8 +46,10 @@ class CatalogService:
         if not found.is_success:
             return found
         rows = sorted(found.value, key=lambda c: (c.kind.value, c.name.casefold()))
+        slots = TagPalette().slots(found.value)
         return Result.ok([CatalogEntry(id=c.id, name=c.name, parent_id=c.parent_id, kind=c.kind.value,
-                                       origin=c.origin.value, active=c.lifecycle is Lifecycle.ACTIVE) for c in rows])
+                                       origin=c.origin.value, active=c.lifecycle is Lifecycle.ACTIVE,
+                                       color_slot=slots.get(c.id)) for c in rows])
 
     async def create(self, name: str, kind: CategoryKind, parent_id: str | None) -> Result[OperationResult, ErrorDetail]:
         return await self._operations.execute(

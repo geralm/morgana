@@ -6,7 +6,7 @@ from app.application.query.analysis_filters import AnalysisFilters
 from app.domain.models.account import Account
 from app.domain.models.category import Category
 from app.domain.models.classification import EquivalenceGroup, EquivalenceMember
-from app.domain.models.enums import Lifecycle, MovementType
+from app.domain.models.enums import HintKeyType, Lifecycle, MovementType
 from app.domain.models.filter import Filter
 from app.domain.models.movement import Item, Movement, ReceiptDiscount
 from app.domain.rules.spending_rule import SpendingRule
@@ -30,6 +30,7 @@ class Dataset:
     accounts: dict[str, Account] = field(default_factory=dict)
     groups: dict[str, EquivalenceGroup] = field(default_factory=dict)    # active equivalence groups
     group_of_text: dict[str, str] = field(default_factory=dict)          # norm(text) → active group id
+    item_hints: dict[str, str] = field(default_factory=dict)             # norm(text) → category of its active hint
 
     def category_path(self, category_id: str | None) -> str | None:
         category = self.categories.get(category_id or "")
@@ -74,6 +75,7 @@ class AnalysisDataset:
                 "accounts": await uow.accounts.find(Filter.all()),
                 "groups": await uow.equivalences.find(active),
                 "members": await uow.equivalence_members.find(Filter.all()),
+                "hints": await uow.hints.find(Filter.where(lifecycle=Lifecycle.ACTIVE, key_type=HintKeyType.ITEM_TEXT)),
             }
         for found in reads.values():
             if not found.is_success:
@@ -109,7 +111,8 @@ class AnalysisDataset:
                                                             types, account_id)],
             items=items, linked_back=linked_back, receipt_discounts=discounts,
             categories={c.id: c for c in v["categories"]}, accounts=accounts, groups=groups,
-            group_of_text={m.item_text_norm: m.group_id for m in v["members"] if m.group_id in groups})
+            group_of_text={m.item_text_norm: m.group_id for m in v["members"] if m.group_id in groups},
+            item_hints={h.key_norm: h.category_id for h in v["hints"]})
         for tag in v["item_tags"]:
             dataset.item_tags.setdefault(tag.item_id, set()).add(tag.category_id)
         for tag in v["movement_tags"]:

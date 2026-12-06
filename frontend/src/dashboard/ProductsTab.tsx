@@ -8,6 +8,7 @@ import { MoneyFormatter } from "../shared/MoneyFormatter";
 import { useI18n } from "../shared/i18n/I18n";
 import type { MessageKey } from "../shared/i18n/en";
 import { useLiveRefresh } from "../shared/LiveRefresh";
+import { ProductMarks, type TagMark } from "../shared/ProductMarks";
 import type { ApiError } from "../types/api";
 import type { QueryAnswer } from "../types/dashboard";
 import { SPENDING_RECORDS } from "./OverviewTab";
@@ -22,10 +23,12 @@ interface ProductRow {
   quantity: string;
   amount_minor: number;
   unread: number;
+  hint: string | null;
+  tags: TagMark[];
 }
 
 const BASES = ["paid_unit_price", "listed_unit_price", "per_package", "per_kg", "per_l"] as const;
-const PRODUCT_RECORDS = [...SPENDING_RECORDS, "equivalence_group", "equivalence_member"];
+const PRODUCT_RECORDS = [...SPENDING_RECORDS, "equivalence_group", "equivalence_member", "hint", "item_tag"];
 
 /** DL-121: products ranked by how often they are bought (or by what was spent on them), as the engine's `rank`
  * gives them; a product opens its price history on a basis, with what was left out (FR-ANA-7, FR-CLS-9). */
@@ -83,6 +86,7 @@ export function ProductsTab() {
                 <tr key={p.equivalence_group_id ?? p.key} onClick={() => setOpen(p)}>
                   <th scope="row">
                     <button type="button" className="link" onClick={(e) => { e.stopPropagation(); setOpen(p); }}>{p.key}</button>
+                    <ProductMarks hint={p.hint} tags={p.tags} />
                     {p.equivalence_group_id && <small className="muted">{i18n.t("products.group")}</small>}
                   </th>
                   <td className="num">{p.count}</td>

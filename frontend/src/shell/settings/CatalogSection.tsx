@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { TagColors } from "../../shared/TagColors";
 import { useI18n } from "../../shared/i18n/I18n";
 import type { ApiError, ApiResult, CatalogEntry } from "../../types/api";
 import { useServices } from "../AppServices";
 import { ErrorText } from "../ErrorText";
 import { Field } from "../Field";
+
+const tagColors = new TagColors();
 
 /** Categories and tags (FR-CLS-1, DL-79): add, rename, deactivate and reactivate. Records keep their
  * category whatever happens here; an inactive entry is no longer offered or assignable (INV-7). */
@@ -104,6 +107,8 @@ function CatalogRow({ entry, run }: { entry: CatalogEntry; run: Run }) {
   return (
     <div className={`row between${entry.active ? "" : " muted"}`}>
       <span>
+        {entry.kind === "tag" && <span className="tag-dot catalog-tag-dot" style={{ background: tagColors.variable(entry.color_slot) }}
+          aria-hidden="true" />}
         {entry.name}
         {!entry.active && <> · {i18n.t("settings.catalogInactive")}</>}
       </span>

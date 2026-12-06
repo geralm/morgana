@@ -297,6 +297,8 @@ export const en = {
   "products.save": "Save product",
   "products.cancel": "Cancel",
   "products.backToTable": "Back to products",
+  "marks.hint": "Learned category: {category}",
+  "marks.tag": "Tag: {tag}",
   "products.group": "equivalent products",
   "products.back": "Back to products",
   "products.basis": "Price basis",

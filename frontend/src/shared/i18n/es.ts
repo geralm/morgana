@@ -300,6 +300,8 @@ export const es: Messages = {
   "products.save": "Guardar producto",
   "products.cancel": "Cancelar",
   "products.backToTable": "Volver a los productos",
+  "marks.hint": "Categoría aprendida: {category}",
+  "marks.tag": "Etiqueta: {tag}",
   "products.group": "productos equivalentes",
   "products.back": "Volver a productos",
   "products.basis": "Base del precio",

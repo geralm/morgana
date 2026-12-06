@@ -15,6 +15,7 @@ from app.domain.models.movement import Item, Movement
 from app.domain.rules.month_periods import Period
 from app.domain.rules.price_basis import Basis, PriceBasis
 from app.domain.rules.spending_rule import SpendingRule
+from app.domain.rules.tag_palette import TagPalette
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.text_normalizer import TextNormalizer
@@ -200,7 +201,8 @@ class QueryEngine:
             key = f"group:{group}" if group else norm
             return products.setdefault(key, {"key": ds.groups[group].name if group else item.original_text,
                                              "equivalence_group_id": group, "texts": set(), "count": 0,
-                                             "quantity": Decimal(0), "amount_minor": 0, "unread": 0})
+                                             "quantity": Decimal(0), "amount_minor": 0, "unread": 0,
+                                             "tag_set": set()})
 
         for part in parts:
             if part.item is None:
@@ -208,6 +210,7 @@ class QueryEngine:
             row = product(part.item)
             row["count"] += 1
             row["texts"].add(part.item.original_text)
+            row["tag_set"] |= ds.item_tags.get(part.item.id, set())
             row["quantity"] += self._quantity(part.item)
             row["amount_minor"] += part.gross - (part.back if net else 0)
         amount_pending = [i for i in pending if i in items]
@@ -215,14 +218,29 @@ class QueryEngine:
             row = product(items[item_id][1])
             row["count"] += 1
             row["texts"].add(items[item_id][1].original_text)
+            row["tag_set"] |= ds.item_tags.get(item_id, set())
             row["quantity"] += self._quantity(items[item_id][1])
             row["unread"] += 1             # FR-ANA-5: its amount is not in amount_minor; counted per product
-        rows = [{**r, "texts": sorted(r["texts"]), "quantity": str(r["quantity"])} for r in products.values()]
+        slots = TagPalette().slots(list(ds.categories.values()))
+        # DL-150: whether a product has a hint (its exact text, FR-CLS-5) and which tags its lines carry
+        rows = [{**{k: v for k, v in r.items() if k != "tag_set"}, "texts": sorted(r["texts"]),
+                 "quantity": str(r["quantity"]), "hint": self._hint_of(ds, r["texts"]),
+                 "tags": sorted(({"name": ds.categories[t].name, "slot": slots.get(t, 0)} for t in r["tag_set"]
+                                 if t in ds.categories), key=lambda t: t["name"].casefold())}
+                for r in products.values()]
         undated = [i for i in pending if i not in items]
         left_out = amount_pending if metric == "amount" else []
         return Result.ok(QueryResult(self._top(rows, metric, top_n), {"products": len(rows)}, "net" if net else "gross",
                                      {"count": len(left_out) + len(undated), "ids": left_out + undated},
                                      ds.data_version, extra={"by": by, "metric": metric}))
+
+    def _hint_of(self, ds: Dataset, texts: set[str]) -> str | None:
+        """The category of the active hint learned for one of the product's exact texts, or None."""
+        for text in sorted(texts):
+            category = ds.item_hints.get(self._norm.normalize(text))
+            if category:
+                return ds.category_path(category)
+        return None
 
     async def price_history(self, basis: str = Basis.PAID_UNIT_PRICE.value, item_text: str | None = None,
                             equivalence_group_id: str | None = None, date_from: dt.date | None = None,

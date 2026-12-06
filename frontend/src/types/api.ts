@@ -311,6 +311,7 @@ export interface CatalogEntry {
   kind: "category" | "tag";
   origin: "standard" | "user";
   active: boolean;
+  color_slot: number | null;   // tags only (DL-150)
 }
 
 /** `GET /api/hints` (Settings › Learned categories, FR-CLS-6, DL-80). */

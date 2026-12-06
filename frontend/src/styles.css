@@ -11,6 +11,15 @@
   --user: #dbeafe;
   --error: #b91c1c;
   --badge: #f59e0b;
+  /* DL-150: tag colors, the validated 8-hue categorical palette (light steps) */
+  --tag-0: #257de0;
+  --tag-1: #f47230;
+  --tag-2: #00b894;
+  --tag-3: #f2a600;
+  --tag-4: #ee7fac;
+  --tag-5: #008a17;
+  --tag-6: #6a4ce2;
+  --tag-7: #ec4647;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 16px;
   line-height: 1.45;
@@ -27,6 +36,14 @@
     --accent: #3b82f6;
     --user: #1e3a8a;
     --error: #f87171;
+    --tag-0: #338ced;
+    --tag-1: #e76624;
+    --tag-2: #00a888;
+    --tag-3: #d28e05;
+    --tag-4: #e24d8b;
+    --tag-5: #0aac23;
+    --tag-6: #9887ef;
+    --tag-7: #eb6263;
   }
 }
 * { box-sizing: border-box; }
@@ -325,3 +342,9 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 input.saved-key::placeholder { color: var(--text); opacity: 0.75; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* DL-149: ranking switch and "Add product" on one line; they wrap on a narrow screen. */
 .products-head { flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+/* DL-150: a product's marks: a bulb for a learned hint, and each tag as a colored dot with its name (never color alone). */
+.product-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin-top: 0.15rem; font-size: 0.75rem; color: var(--muted); }
+.hint-mark { display: inline-flex; color: var(--accent); }
+.tag-chip { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
+.tag-dot { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; flex: none; }
+.catalog-tag-dot { margin-right: 0.4rem; vertical-align: middle; }
