@@ -21,6 +21,7 @@ from app.adapters.llm.transcriber_resolver import TranscriberResolver
 from app.adapters.llm.usage_recorder import UsageRecorder
 from app.adapters.llm.vision_llm_resolver import VisionLLMResolver
 from app.adapters.persistence.csv.csv_table_store import CsvTableStore
+from app.adapters.persistence.instance_eraser import InstanceEraser
 from app.adapters.persistence.instance_store_manager import InstanceStoreManager
 from app.adapters.persistence.row_codec import RowCodec
 from app.adapters.persistence.single_process_guard import SingleProcessGuard
@@ -54,6 +55,8 @@ from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.messages_controller import MessagesController
 from app.api.controllers.undo_controller import UndoController
 from app.api.controllers.plan_controller import PlanController
+from app.application.export.full_export import FullExport
+from app.application.operations.account_purge import AccountPurge
 from app.application.operations.commands.classification import UpdateEquivalenceGroupCommand
 from app.application.operations.commands.catalog import UpdateAccountCommand
 from app.application.operations.commands.classification_handlers import UpdateEquivalenceGroupHandler
@@ -100,6 +103,7 @@ from app.api.session_guard import SessionGuard
 from app.application.auth.auth_service import AuthService
 from app.application.auth.login_rate_limiter import LoginRateLimiter
 from app.application.events.event_log import EventLog
+from app.api.controllers.purge_controller import PurgeController
 from app.api.setup_gate import SetupGate
 from app.application.operations.commands.catalog import (
     CreateAccountCommand,
@@ -473,9 +477,20 @@ class Container:
                                                                  self.id_generator, CurrencyCatalog()),
                                                   self.result_http_mapper)
         self.setup_gate = SetupGate(self.setup, self.result_http_mapper)
+        # DL-152: the account purge (operations.md §7) and the full export offered before it (FR-DEL-5)
+        self.account_purge = AccountPurge(
+            self.unit_of_work_factory, InstanceEraser(config.data_dir, config.files_dir, self.unit_of_work_factory),
+            self.clock, self.id_generator, self.chat_turns.busy, self._after_purge)
+        self.purge_controller = PurgeController(
+            self.account_purge, FullExport(self.unit_of_work_factory, self.storage, self.codec), self.session_cookie,
+            self.clock, self.result_http_mapper)
         self.session_guard = SessionGuard(self.auth, self.session_cookie, self.result_http_mapper)
         self.request_error_handler = RequestErrorHandler(self.result_http_mapper)
         self.route_error_handler = RouteErrorHandler(self.result_http_mapper)
+
+    def _after_purge(self) -> None:
+        self.setup.forget()
+        self.event_log.forget()
 
     def _table_store(self, kind: PersistenceKind) -> TableStore:
         if kind is PersistenceKind.CSV:
@@ -534,6 +549,7 @@ def create_app() -> FastAPI:
     app.include_router(container.setup_controller.router)
     app.include_router(container.auth_controller.router)
     app.include_router(container.settings_controller.router)
+    app.include_router(container.purge_controller.router)
     app.include_router(container.catalog_controller.router)
     app.include_router(container.analysis_controller.router)
     app.include_router(container.events_controller.router)

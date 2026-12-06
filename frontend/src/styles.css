@@ -10,6 +10,7 @@
   --accent-text: #ffffff;
   --user: #dbeafe;
   --error: #b91c1c;
+  --danger-bg: #b91c1c;
   --badge: #f59e0b;
   /* DL-150: tag colors, the validated 8-hue categorical palette (light steps) */
   --tag-0: #257de0;
@@ -36,6 +37,7 @@
     --accent: #3b82f6;
     --user: #1e3a8a;
     --error: #f87171;
+    --danger-bg: #dc2626;
     --tag-0: #338ced;
     --tag-1: #e76624;
     --tag-2: #00a888;
@@ -358,3 +360,16 @@ input.saved-key::placeholder { color: var(--text); opacity: 0.75; font-family: u
 .price-change-name { overflow-wrap: anywhere; font-size: 0.9rem; }
 .price-change-figure { font-variant-numeric: tabular-nums; font-size: 0.9rem; white-space: nowrap; }
 .price-change-detail { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
+/* DL-152: the danger zone and its confirmation dialog. White on the danger red is ≥ 4.5:1 in both themes. */
+.danger-zone { border-color: var(--error); margin-top: 1.5rem; }
+.danger-zone h2 { color: var(--error); }
+button.danger { background: var(--danger-bg); color: #ffffff; border-color: var(--danger-bg); }
+button.danger:disabled { opacity: 0.5; }
+.danger-dialog { max-width: min(30rem, calc(100vw - 2rem)); border: 1px solid var(--error); border-radius: 12px; padding: 1rem; background: var(--bg); color: var(--text); }
+.danger-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+.danger-dialog h2 { margin-top: 0; }
+.danger-export { padding: 0.75rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.danger-export p { margin-top: 0; }
+a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border: 1px solid var(--border); border-radius: 8px; color: var(--text); text-decoration: none; background: var(--bg); }
+.danger-dialog p { margin: 0; }
+.danger-export a.button { margin-top: 0.5rem; }

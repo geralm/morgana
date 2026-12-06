@@ -365,6 +365,10 @@ class TableUnitOfWorkFactory:
     def is_open(self) -> bool:
         return self._store is not None
 
+    def close(self) -> None:
+        """Account purge only (DL-152): forgets the store, so nothing reads or writes until setup opens one again."""
+        self._store = None
+
     def begin(self) -> TableUnitOfWork:
         return TableUnitOfWork(self._require_store(), self._lock, self._codec, writable=True)
 

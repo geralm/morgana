@@ -48,6 +48,10 @@ class EventLog:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
 
+    def forget(self) -> None:
+        """After the account purge (DL-152): no event of the deleted data is replayed to a reconnecting client."""
+        self._buffer.clear()
+
     def after(self, last_id: str | None) -> list[LoggedEvent]:
         """Events newer than `last_id`; all buffered ones if it is unknown or from an earlier start."""
         events = list(self._buffer)

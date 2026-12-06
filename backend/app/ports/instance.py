@@ -25,3 +25,10 @@ class IInstanceStore(Protocol):
         ...
 
     def is_open(self) -> bool: ...
+
+
+class IInstanceEraser(Protocol):
+    """Account purge only (operations.md §7 scope `account`, FR-DEL-1): closes the store and deletes everything the
+    instance holds (store, instance choice, saved secrets, files, traces), so the next start is first-launch setup."""
+
+    def erase(self) -> Result[None, ErrorDetail]: ...

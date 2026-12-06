@@ -1,4 +1,4 @@
-import type { ApiResult, Mode, SettingsChange, SettingsView, UsageSummary } from "../types/api";
+import type { ApiResult, Mode, PurgePreview, SettingsChange, SettingsView, UsageSummary } from "../types/api";
 import type { ApiClient } from "./ApiClient";
 
 /** `/api/settings` (api.md, FR-SET-2, FR-SET-3). */
@@ -15,6 +15,15 @@ export class SettingsApi {
 
   setMode(mode: Mode): Promise<ApiResult<SettingsView>> {
     return this.update({ mode });
+  }
+
+  /** DL-152: the account purge (operations.md §7): a summary first, then the only route that deletes. */
+  preparePurge(): Promise<ApiResult<PurgePreview>> {
+    return this.client.post("/purge/prepare", { scope: "account" });
+  }
+
+  confirmPurge(id: string, confirm: string): Promise<ApiResult<{ deleted: boolean }>> {
+    return this.client.post(`/purge/${encodeURIComponent(id)}/confirm`, { confirm });
   }
 
   usage(month: string): Promise<ApiResult<UsageSummary>> {

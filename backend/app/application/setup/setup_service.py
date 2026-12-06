@@ -92,6 +92,10 @@ class SetupService:
             self._complete = status.is_success and status.value.owner_exists
         return self._complete
 
+    def forget(self) -> None:
+        """After the account purge (DL-152): setup is asked again from the (now empty) instance."""
+        self._complete = False
+
     async def create_owner(self, request: OwnerSetup) -> Result[SetupStatus, ErrorDetail]:
         invalid = self._validate(request)
         if invalid is not None:

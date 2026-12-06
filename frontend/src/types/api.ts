@@ -323,3 +323,13 @@ export interface HintEntry {
   confirmations: number;
   updated_at: string;
 }
+
+/** `POST /api/purge/prepare` (DL-152): what deleting the account removes. */
+export interface PurgePreview {
+  id: string;
+  scope: "account";
+  movements: number;
+  documents: number;
+  messages: number;
+  expires_at: string;
+}

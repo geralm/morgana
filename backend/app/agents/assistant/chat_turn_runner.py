@@ -87,6 +87,10 @@ class ChatTurnRunner:
             return text, heard[0].document_id, EvidenceKind.TRANSCRIPT
         return text, accepted.document_id, EvidenceKind.MESSAGE
 
+    def busy(self) -> bool:
+        """A turn is running (DL-152: the account cannot be deleted under it)."""
+        return bool(self._tasks)
+
     async def wait_idle(self) -> None:
         """For shutdown and checks: waits for running turns."""
         while self._tasks:
