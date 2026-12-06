@@ -10,6 +10,7 @@ import { ProviderSetupScreen } from "./ProviderSetupScreen";
 import { SetupScreen } from "./SetupScreen";
 import { SettingsScreen } from "./settings/SettingsScreen";
 import { AppLayout, type Place } from "./SideMenu";
+import { CatalogScreen } from "../dashboard/CatalogScreen";
 import { DashboardScreen } from "../dashboard/DashboardScreen";
 
 type Screen =
@@ -22,7 +23,8 @@ type Screen =
   | { kind: "settings" }
   | { kind: "review" }
   | { kind: "unprocessed" }
-  | { kind: "dashboard" };
+  | { kind: "dashboard" }
+  | { kind: "catalog" };
 
 const RETRY_MS = 3000;
 
@@ -69,7 +71,7 @@ export function AppShell() {
   }, [screen, resolve]);
 
   const loggedIn = screen.kind === "chat" || screen.kind === "settings" || screen.kind === "review"
-    || screen.kind === "unprocessed" || screen.kind === "dashboard";
+    || screen.kind === "unprocessed" || screen.kind === "dashboard" || screen.kind === "catalog";
   useEffect(() => {
     if (!loggedIn) {
       return undefined;
@@ -103,6 +105,7 @@ export function AppShell() {
         <AppLayout current={screen.kind} onGo={go} onLogout={toLogin}>
           {screen.kind === "chat" && <ChatScreen initialMode={screen.mode} onUnprocessed={() => go("unprocessed")} />}
           {screen.kind === "dashboard" && <DashboardScreen onReview={() => go("review")} onUnprocessed={() => go("unprocessed")} />}
+          {screen.kind === "catalog" && <CatalogScreen />}
           {screen.kind === "settings" && <SettingsScreen onBack={() => go("chat")} onLoggedOut={toLogin} />}
           {screen.kind === "review" && <ReviewQueueScreen onBack={() => go("chat")} />}
           {screen.kind === "unprocessed" && <UnprocessedScreen onBack={() => go("chat")} />}

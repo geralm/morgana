@@ -5,10 +5,11 @@ import type { ReviewCountEvent } from "../types/api";
 import { useServices } from "./AppServices";
 import { MenuIcon, type MenuIconName } from "./MenuIcon";
 
-export type Place = "chat" | "dashboard" | "review" | "unprocessed" | "settings";
+export type Place = "chat" | "dashboard" | "catalog" | "review" | "unprocessed" | "settings";
 
 const PLACES: { place: Place; icon: MenuIconName }[] = [
-  { place: "chat", icon: "chat" }, { place: "dashboard", icon: "dashboard" }, { place: "review", icon: "review" },
+  { place: "chat", icon: "chat" }, { place: "dashboard", icon: "dashboard" }, { place: "catalog", icon: "catalog" },
+  { place: "review", icon: "review" },
   { place: "unprocessed", icon: "unprocessed" }, { place: "settings", icon: "settings" },
 ];
 
@@ -37,7 +38,8 @@ export function AppLayout({ current, onGo, onLogout, children }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [services]);
 
-  const counts: Partial<Record<Place, number>> = { review: reviews, unprocessed };
+  // DL-148: the dashboard's badge is everything that needs the owner: open cards plus unprocessed items
+  const counts: Partial<Record<Place, number>> = { dashboard: reviews + unprocessed, review: reviews, unprocessed };
   function go(place: Place) {
     setOpen(false);
     onGo(place);

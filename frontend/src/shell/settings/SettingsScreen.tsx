@@ -3,10 +3,7 @@ import { useI18n } from "../../shared/i18n/I18n";
 import type { SettingsView } from "../../types/api";
 import { useServices } from "../AppServices";
 import { AccountsSection } from "./AccountsSection";
-import { CatalogSection } from "./CatalogSection";
-import { EquivalencesSection } from "./EquivalencesSection";
 import { DebugSection } from "./DebugSection";
-import { HintsSection } from "./HintsSection";
 import { GeneralSection } from "./GeneralSection";
 import { ProviderSection } from "./ProviderSection";
 import { SessionsSection } from "./SessionsSection";
@@ -43,9 +40,7 @@ export function SettingsScreen({ onBack, onLoggedOut }: { onBack: () => void; on
           <ProviderSection settings={settings} capability="transcription" onChanged={() => void load()} />
           <ProviderSection settings={settings} capability="embeddings" onChanged={() => void load()} />
           <AccountsSection onChanged={() => void load()} />
-          <CatalogSection />
-          <EquivalencesSection />
-          <HintsSection />
+          {/* categories, tags, hints and equivalence groups are in the Catalog place (DL-148) */}
           <UsageSection settings={settings} />
           <SessionsSection settings={settings} onLoggedOut={onLoggedOut} />
           <DebugSection settings={settings} onChanged={setSettings} />

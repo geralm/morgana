@@ -2,13 +2,13 @@ import { useState } from "react";
 import { useI18n } from "../shared/i18n/I18n";
 import { MovementsTab } from "./MovementsTab";
 import { OverviewTab } from "./OverviewTab";
-import { ProductsTab } from "./ProductsTab";
 import { TrendsTab } from "./TrendsTab";
 
-export type DashboardTab = "overview" | "movements" | "products" | "trends";
-const TABS: DashboardTab[] = ["overview", "movements", "products", "trends"];
+export type DashboardTab = "overview" | "movements" | "trends";
+const TABS: DashboardTab[] = ["overview", "movements", "trends"];
 
-/** The dashboard (frontend.md §3, FR-DSH-1, DL-118): Overview · Movements · Products · Trends. */
+/** The dashboard (frontend.md §3, FR-DSH-1, DL-118): Overview · Movements · Trends. Products moved to the Catalog
+ * place with categories and hints (DL-148). */
 export function DashboardScreen({ onReview, onUnprocessed }: { onReview: () => void; onUnprocessed: () => void }) {
   const i18n = useI18n();
   const [tab, setTab] = useState<DashboardTab>("overview");
@@ -24,7 +24,6 @@ export function DashboardScreen({ onReview, onUnprocessed }: { onReview: () => v
         {tab === "overview" && <OverviewTab onReview={onReview} onUnprocessed={onUnprocessed} />}
         {tab === "trends" && <TrendsTab />}
         {tab === "movements" && <MovementsTab />}
-        {tab === "products" && <ProductsTab />}
       </section>
     </main>
   );
