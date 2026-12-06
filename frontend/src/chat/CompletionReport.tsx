@@ -6,7 +6,7 @@ import { DateFormatter } from "../shared/DateFormatter";
 import { MoneyFormatter } from "../shared/MoneyFormatter";
 import { useI18n } from "../shared/i18n/I18n";
 import type { MessageKey } from "../shared/i18n/en";
-import type { AgentDecision, ApiError, CompletionReport as Report, UndoSummary } from "../types/api";
+import type { AgentDecision, ApiError, CardSource, CompletionReport as Report, UndoSummary } from "../types/api";
 
 type DecisionState = "standing" | "reviewed" | "undone" | "gone";
 
@@ -196,7 +196,9 @@ function Review({ decision, onDone, onCancel }: { decision: AgentDecision; onDon
 
 /** DL-102: Undo shows what it would change first (nothing is written); when later changes would be
  * overwritten the server answers `undo_conflicts` and the owner confirms again (§6). */
-function UndoButton({ groupId, currency, onDone }: { groupId: string; currency: string; onDone: () => void }) {
+export function UndoButton({ groupId, currency, onDone, source = "chat" }: {
+  groupId: string; currency: string; onDone: () => void; source?: CardSource;
+}) {
   const i18n = useI18n();
   const services = useServices();
   const money = useMemo(() => new MoneyFormatter(i18n.language), [i18n]);
@@ -208,7 +210,7 @@ function UndoButton({ groupId, currency, onDone }: { groupId: string; currency: 
   async function run(options: { preview?: boolean; confirm?: boolean }) {
     setBusy(true);
     setError(null);
-    const result = await services.review.undoGroup(groupId, options, "chat");
+    const result = await services.review.undoGroup(groupId, options, source);
     setBusy(false);
     if (result.ok) {
       if (options.preview) setPreview(result.data.summary);

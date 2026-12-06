@@ -36,7 +36,7 @@ export function CardEvidence({ evidence }: { evidence: ReviewCard["evidence"] })
 }
 
 /** Links to an original file (`GET /api/documents/{id}/file`); `#page=` opens a PDF at that page. */
-class EvidenceLink {
+export class EvidenceLink {
   static file(documentId: string): string {
     return `/api/documents/${encodeURIComponent(documentId)}/file`;
   }

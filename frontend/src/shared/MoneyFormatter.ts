@@ -13,6 +13,11 @@ export class MoneyFormatter {
     return this.format(this.shift(micros, 6), currency, Math.max(this.exponent(currency), 4));
   }
 
+  /** 1250 EUR → "12.50": the plain decimal for a form field, which the server reads back into minor units. */
+  plain(minor: number, currency: string): string {
+    return this.shift(minor, this.exponent(currency));
+  }
+
   exponent(currency: string): number {
     try {
       return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;

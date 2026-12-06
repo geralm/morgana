@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useI18n } from "../shared/i18n/I18n";
+import { MovementsTab } from "./MovementsTab";
 import { OverviewTab } from "./OverviewTab";
 import { TrendsTab } from "./TrendsTab";
 
@@ -21,7 +22,8 @@ export function DashboardScreen({ onReview, onUnprocessed }: { onReview: () => v
       <section role="tabpanel" aria-label={i18n.t(`dashboard.tab.${tab}`)}>
         {tab === "overview" && <OverviewTab onReview={onReview} onUnprocessed={onUnprocessed} />}
         {tab === "trends" && <TrendsTab />}
-        {(tab === "movements" || tab === "products") && <p className="muted">{i18n.t(`dashboard.tab.${tab}`)}</p>}
+        {tab === "movements" && <MovementsTab />}
+        {tab === "products" && <p className="muted">{i18n.t(`dashboard.tab.${tab}`)}</p>}
       </section>
     </main>
   );
