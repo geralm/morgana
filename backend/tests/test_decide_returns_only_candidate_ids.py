@@ -6,7 +6,8 @@ from __future__ import annotations
 import datetime as dt
 
 from app.application.automatic.agent_decider import DecisionQuestion
-from app.domain.models.enums import Lifecycle, Mode, ReviewStatus, ValueStatus
+from app.application.operations.commands.movements import NewEvidence
+from app.domain.models.enums import EvidenceKind, Lifecycle, Mode, ReviewStatus, ValueStatus
 from tests.conftest import TODAY, Harness, StandIns
 
 YESTERDAY = TODAY - dt.timedelta(days=1)
@@ -33,7 +34,11 @@ def test_unusable_answer_leaves_the_card_open(harness: Harness) -> None:
     harness.set_mode(Mode.AUTOMATIC)
     StandIns.install_decider(harness.container, StandIns.Decider(answers=[{"question": "q1", "option": "o3"}]))
 
-    harness.register(harness.AGENT, 1250, YESTERDAY, merchant="BAR PEPE", merchant_status=ValueStatus.CONFIRMED)
+    harness.register(harness.AGENT, 1250, YESTERDAY, merchant="BAR PEPE", merchant_status=ValueStatus.CONFIRMED,
+
+        evidence=[NewEvidence(document_id=harness.seed_document(), kind=EvidenceKind.PHOTO, field="total",
+
+                              source_text="12,50")])
 
     [lunch] = [m for m in harness.rows("movements") if m.lifecycle is Lifecycle.ACTIVE]
     assert (lunch.amount_minor, lunch.merchant, lunch.decided_by.value) == (1200, None, "user")

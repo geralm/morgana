@@ -88,11 +88,18 @@ class RegistrationMatcher:
         if not documents.is_success:
             return documents.propagate()
         docs = {d.id: d for d in documents.value}
+        items = await uow.items.find(Filter.where(lifecycle=Lifecycle.ACTIVE))
+        if not items.is_success:
+            return items.propagate()
+        products: dict[str, list[str]] = {}
+        for item in sorted(items.value, key=lambda i: i.position):
+            products.setdefault(item.movement_id, []).append(self._normalizer.normalize(item.original_text))
         from_document = {e.movement_id for e in evidence.value
                          if e.kind in (EvidenceKind.PHOTO, EvidenceKind.DOCUMENT_TEXT)}
         existing = [MatchSubject(m.type, m.amount_minor, m.date, m.merchant, m.account_id,
                                  m.account_source is not AccountSource.DEFAULT, m.id in from_document, m.id,
-                                 frozenset(m.separate_from_json)) for m in movements.value]
+                                 frozenset(m.separate_from_json), tuple(products.get(m.id, ())))
+                    for m in movements.value]
         active_ids = {m.id for m in movements.value}
         routed = RoutedRegistration()
         for new in command.movements:
@@ -104,7 +111,8 @@ class RegistrationMatcher:
                 new.type, new.amount_minor, new.date, new.merchant, new.account_id,
                 new.account_id is not None and new.account_source is not AccountSource.DEFAULT,
                 any(e.kind in (EvidenceKind.PHOTO, EvidenceKind.DOCUMENT_TEXT) for e in new.evidence),
-                separate_from=frozenset(new.separate_from))
+                separate_from=frozenset(new.separate_from),
+                products=tuple(self._normalizer.normalize(i.original_text) for i in new.items))
             verdict = matcher.match(subject, existing)
             if verdict.kind is MatchKind.DUPLICATE:
                 routed.duplicates.append(Duplicate(new, verdict.candidate_ids[0], verdict.rule or "FR-DUP-2"))

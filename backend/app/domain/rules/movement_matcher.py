@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 from app.domain.models.enums import MovementType
+from app.domain.rules.footprint_matcher import FootprintMatcher
 from app.shared.text_normalizer import TextNormalizer
 
 
@@ -43,6 +44,7 @@ class MatchSubject:
     from_document: bool = False          # has photo or document-text evidence (DL-68)
     id: str | None = None                # existing movements only
     separate_from: frozenset[str] = field(default_factory=frozenset)
+    products: tuple[str, ...] = ()       # normalized names of its product lines (DL-160)
 
 
 @dataclass(frozen=True)
@@ -57,12 +59,16 @@ class MovementMatcher:
 
     1–6 order: a pair the owner called separate is never compared (rule 5, DL-65); same receipt content →
     duplicate (rule 2, both from documents); exactly one exact candidate → exact (rule 3); several exact
-    or any plausible one → uncertain (rule 4). A movement without amount or date is not compared: nothing
+    or any plausible one → uncertain (rule 4). A plausible one is asked about only when it can be the same
+    purchase (DL-160): a typed entry against a document, or two documents from the same merchant whose
+    footprints are alike; two typed entries never are. A movement without amount or date is not compared: nothing
     certain can be said about it. Rules 1 and 6 (same file, resends) work on documents, not movements.
     """
 
-    def __init__(self, normalizer: TextNormalizer, window: MatchWindow, exponent: int) -> None:
+    def __init__(self, normalizer: TextNormalizer, window: MatchWindow, exponent: int,
+                 footprints: FootprintMatcher | None = None) -> None:
         self._norm = normalizer
+        self._footprints = footprints or FootprintMatcher()
         self._window = window
         self._exponent = exponent
 
@@ -83,7 +89,8 @@ class MovementMatcher:
                     and not self._accounts_conflict(new, old)):
                 exact.append(old.id)
             elif (days <= self._window.uncertain_days and abs(old.amount_minor - new.amount_minor)
-                  <= self._window.uncertain_tolerance(old.amount_minor, new.amount_minor, self._exponent)):
+                  <= self._window.uncertain_tolerance(old.amount_minor, new.amount_minor, self._exponent)
+                  and self._can_be_same_purchase(new, old)):
                 uncertain.append(old.id)
         if len(exact) == 1:
             return MatchVerdict(MatchKind.EXACT, tuple(exact), "FR-DUP-3")
@@ -99,6 +106,15 @@ class MovementMatcher:
         return (new.from_document and old.from_document and new.merchant is not None and old.merchant is not None
                 and self._norm.normalize(new.merchant) == self._norm.normalize(old.merchant)
                 and new.date == old.date and new.amount_minor == old.amount_minor)
+
+    def _can_be_same_purchase(self, new: MatchSubject, old: MatchSubject) -> bool:
+        """DL-160: who may be asked "same purchase?"."""
+        if new.from_document != old.from_document:
+            return True                                   # a typed entry against a document
+        if not new.from_document:
+            return False                                  # two typed entries
+        return (bool(new.merchant) and bool(old.merchant) and not self._merchants_conflict(new.merchant, old.merchant)
+                and self._footprints.alike(new.products, old.products))
 
     def _merchants_conflict(self, a: str | None, b: str | None) -> bool:
         if not a or not b:

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import datetime as dt
 
-from app.application.operations.commands.movements import EditFieldsCommand
+from app.application.operations.commands.movements import EditFieldsCommand, NewEvidence
 from app.application.operations.commands.review import ReviseDecisionCommand
 from app.application.operations.commands.undo import UndoGroupCommand
-from app.domain.models.enums import Lifecycle, Mode, MovementType, ReviewStatus, ValueStatus
+from app.domain.models.enums import EvidenceKind, Lifecycle, Mode, MovementType, ReviewStatus, ValueStatus
 from tests.conftest import TODAY, Harness, StandIns
 
 YESTERDAY = TODAY - dt.timedelta(days=1)
@@ -23,7 +23,9 @@ def _decide_same_purchase(harness: Harness) -> str:
     harness.register(harness.OWNER, 1200, YESTERDAY, note="lunch")
     harness.set_mode(Mode.AUTOMATIC)
     StandIns.install_decider(harness.container, StandIns.Decider("Same purchase"))
-    result = harness.register(harness.AGENT, 1250, YESTERDAY, merchant="BAR PEPE", merchant_status=ValueStatus.CONFIRMED)
+    result = harness.register(harness.AGENT, 1250, YESTERDAY, merchant="BAR PEPE", merchant_status=ValueStatus.CONFIRMED,
+        evidence=[NewEvidence(document_id=harness.seed_document(), kind=EvidenceKind.PHOTO, field="total",
+                              source_text="12,50")])
     [decision] = result.value.details["decisions"]
     return decision["group_id"]
 

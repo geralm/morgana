@@ -25,7 +25,7 @@ def subject(amount: int, days: int = 0, id: str | None = None, **extra) -> Match
 @pytest.mark.parametrize("days, kind", [(0, MatchKind.EXACT), (1, MatchKind.EXACT), (2, MatchKind.UNCERTAIN),
                                         (3, MatchKind.UNCERTAIN), (4, MatchKind.NEW)])
 def test_same_amount_by_day_distance(days, kind):
-    assert MATCHER.match(subject(1200, days), [subject(1200, id="old")]).kind is kind
+    assert MATCHER.match(subject(1200, days), [subject(1200, id="old", from_document=True)]).kind is kind
 
 
 @pytest.mark.parametrize("old, new, kind", [
@@ -35,7 +35,7 @@ def test_same_amount_by_day_distance(days, kind):
     (5000, 5600, MatchKind.NEW),         # 10% of 56.00 = 5.60 < 6.00 apart
 ])
 def test_amount_tolerance(old, new, kind):
-    assert MATCHER.match(subject(new), [subject(old, id="old")]).kind is kind
+    assert MATCHER.match(subject(new), [subject(old, id="old", from_document=True)]).kind is kind
 
 
 def test_same_receipt_content_only_between_documents():
