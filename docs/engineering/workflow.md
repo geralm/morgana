@@ -54,7 +54,14 @@ Wait for "continue", unless the owner approved running the whole plan; then keep
 
 ## 4. Verify and report
 
-Run what you changed and report real output. Then:
+Run what you changed and report real output. Before reporting, the CI checks must pass locally (commands in `AGENTS.md`):
+
+- every push runs `.github/workflows/ci.yml`: ruff, mypy on the gated packages, the critical tests, the frontend build;
+- main runs `.github/workflows/candidate.yml`: the whole suite, then both images. Only a commit with both green is a candidate to deploy.
+
+A phase that makes a package type-clean removes it from the mypy ignore list in `backend/pyproject.toml`. A new critical test (one that holds a rule of `AGENTS.md`) joins the list in `ci.yml`.
+
+Then:
 
 ```
 ## <change> — result

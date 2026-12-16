@@ -71,6 +71,10 @@ docker compose run --rm backend python -m app.devtools sandbox-check   # Python 
 docker run --rm -v "$PWD/backend":/src:ro ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
   sh -c 'cp -r /src /w && cd /w && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q && /tmp/venv/bin/python -m pytest -q -p no:cacheprovider'
 
+# Lint and types, the CI gate (DL-168), in the same kind of throwaway container
+docker run --rm -v "$PWD/backend":/src:ro ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
+  sh -c 'cp -r /src /w && cd /w && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q && uv run --frozen ruff check app tests && uv run --frozen mypy app'
+
 # Frontend tests: Node's own test runner (no dependency), in a throwaway container
 docker run --rm -v "$PWD/frontend":/src:ro node:22-alpine \
   sh -c 'cp -r /src /w && cd /w && rm -rf node_modules && corepack enable && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm install --frozen-lockfile --silent && pnpm test'

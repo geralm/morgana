@@ -35,57 +35,21 @@ Where each kind of class goes:
 
 Expected failures are **returned, not raised**. Every service, port method and command handler returns a `Result`.
 
-`backend/app/shared/result.py` (canonical; create it exactly like this in Epic 1):
+`backend/app/shared/result.py` is the canonical code. Its API:
+
+| Member | Does |
+| --- | --- |
+| `Result.ok(value)` / `Result.fail(ErrorType, ErrorDetail)` | Build a success or a failure |
+| `is_success`, `error` | Which side it is; `error` is `ErrorType.NONE` on success |
+| `value` | The value, typed `T`. Reading it from a failure raises: a programmer error |
+| `error_details` | The `ErrorDetail`, typed `E`. Reading it from a success raises |
+| `propagate()` | This failure, typed for any caller's `Result`; raises on a success |
 
 ```python
-from dataclasses import dataclass, field
-from enum import Enum
-from typing import Any, Generic, Optional, TypeVar
-
-T = TypeVar("T")
-E = TypeVar("E")
-
-
-class ErrorType(Enum):
-    NONE = "NONE"                   # No error occurred
-    NOT_FOUND = "NOT_FOUND"         # Something doesn't exist
-    VALIDATION_ERROR = "VALIDATION" # Something went wrong with the data
-    UNAUTHORIZED = "UNAUTHORIZED"   # Not authorized
-    INTERNAL_ERROR = "INTERNAL"     # Failed
-    DATABASE_ERROR = "DATABASE"
-    CONFLICT = "CONFLICT"
-
-
-@dataclass(frozen=True)
-class ErrorDetail:
-    """Default error payload. `code` is a stable machine code (e.g. "VAL-2",
-    "card_outdated", "capability_unavailable"); `message` is safe to show."""
-    code: str
-    message: str
-    details: dict[str, Any] = field(default_factory=dict)
-
-
-class Result(Generic[T, E]):
-    """Outcome of an operation that can fail in an expected way.
-
-    Success: is_success=True, value set, error=ErrorType.NONE.
-    Failure: is_success=False, value None, error and error_details set.
-    """
-
-    def __init__(self, is_success: bool, value: Optional[T] = None,
-                 error: ErrorType = ErrorType.NONE, error_details: Optional[E] = None):
-        self.is_success = is_success
-        self.value = value
-        self.error = error
-        self.error_details = error_details
-
-    @classmethod
-    def ok(cls, value: T) -> "Result[T, E]":
-        return cls(is_success=True, value=value)
-
-    @classmethod
-    def fail(cls, error: ErrorType, error_details: E) -> "Result[T, E]":
-        return cls(is_success=False, error=error, error_details=error_details)
+found_result = await uow.movements.get(movement_id)
+if not found_result.is_success:
+    return found_result.propagate()
+movement = found_result.value
 ```
 
 The convention throughout the backend is `Result[T, ErrorDetail]`.
@@ -95,7 +59,7 @@ The convention throughout the backend is `Result[T, ErrorDetail]`.
 1. **Return `Result` for expected outcomes**: not found, validation failures, conflicts, missing capability, provider or storage failure.
 2. **Raise exceptions only for programmer errors** (broken invariants, impossible states). They are never caught to continue normally; the API boundary turns them into `INTERNAL_ERROR` and logs them.
 3. **Adapters catch infrastructure exceptions** (I/O, database, HTTP to providers) at the adapter boundary and return `Result.fail(DATABASE_ERROR | INTERNAL_ERROR, ErrorDetail(...))`. No infrastructure exception crosses a port.
-4. **Check before using**: never read `.value` without checking `.is_success`. Propagate a failure unchanged unless the caller adds meaning.
+4. **Check before using**: never read `.value` without checking `.is_success`. Pass a failure up unchanged with `.propagate()`, unless the caller adds meaning.
 5. **Validation failures carry the rule ID** in `ErrorDetail.code` (`"VAL-2"`, `"INV-1"`).
 6. **No financial values or document content** in `ErrorDetail.message` (logs and AD-21).
 7. **A variable holding a `Result` ends in `_result`** (DL-166), so it never reads as the value itself:
@@ -103,7 +67,7 @@ The convention throughout the backend is `Result[T, ErrorDetail]`.
    ```python
    key_result = self.secret_key.fernet()
    if not key_result.is_success:
-       return key_result
+       return key_result.propagate()
    fernet = key_result.value
    ```
 
