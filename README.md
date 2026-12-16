@@ -34,7 +34,6 @@ docker compose up --build -d
 Go to **<http://localhost:8080>** and follow the setup screen:
 
 - choose a password;
-- pick where records are kept (CSV or SQLite; it can't be changed later);
 - set your currency;
 - add an AI provider key, now or later in Settings.
 

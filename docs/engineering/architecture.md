@@ -4,12 +4,13 @@ Implements AD-1 to AD-21 (`requirements.md` §12). This file says where things l
 
 ## 0. Changes since the MVP spec
 
-Decided, and applied by the port phases below. Until a phase lands, the sections after this one still describe the running code.
+Decided, and applied by the port phases below. A phase marked done is reflected in the sections after this one; the others still describe the code as it was.
 
 | Decision | Changes | Phase |
 | --- | --- | --- |
-| DL-158 | SQLite is the only store; the CSV adapter, its parity checks and the store choice at setup go (§3, §4) | 2 |
-| DL-162 | `secret.key` moves to its own named volume, `keys` (§4) | 2 |
+| DL-158 | SQLite is the only store; the CSV adapter, its parity checks and the store choice at setup go (§3, §4) | 2, done |
+| DL-162 | `secret.key` moves to its own named volume, `keys` (§4) | 2, done |
+| DL-169 | One unit of work per context (finding S4) | 3 |
 | DL-163 | Backups become password-encrypted `.mor` files | 4 |
 
 ## Target of the port
@@ -24,9 +25,9 @@ Every box maps to a port or seam that exists today, so the split moves code with
 | Phase | Scope |
 | --- | --- |
 | 0 | Decisions and docs: DL-158 to DL-167, rule 15, `docs/engineering/` |
-| 1 | Pipeline: CI on every push (lint, types, both test suites, image build), an import-boundary check, a restore drill |
-| 2 | Storage: SQLite only, SQL repositories per aggregate, one unit of work per context, key volume |
-| 3 | Write path, ingestion and agent: `RegistrationWorkflow` out of `OperationsService`, command policies, card renderers, `main.py` split per context, DL-159 to DL-161 |
+| 1 | Pipeline: the CI walking skeleton and an import-boundary check (DL-168) |
+| 2 | Storage: SQLite only, one SQL transaction per unit of work, key volume, restore drill (DL-169) |
+| 3 | Write path, ingestion and agent: `RegistrationWorkflow` out of `OperationsService`, command policies, card renderers, `main.py` split per context with one unit of work per context, DL-159 to DL-161 |
 | 4 | Frontend and brand: typed client from OpenAPI, translation layer, charts from rows, design stage, `.mor` backups |
 | 5 | New specs: reminders and shopping lists (DL-164), then feedback and telemetry (DL-165) |
 
@@ -65,7 +66,6 @@ finance-assistant/
 │       │   └── prompts/
 │       ├── ports/                 # Protocol classes only (see ports.md)
 │       ├── adapters/
-│       │   ├── persistence/csv/
 │       │   ├── persistence/sqlite/
 │       │   ├── storage/local/
 │       │   ├── storage/minio/
@@ -99,7 +99,7 @@ main.py wires adapters into ports. Nothing imports main.py.
 
 | Service | Image | Ports | Volumes | Notes |
 | --- | --- | --- | --- | --- |
-| `backend` | `backend/Dockerfile` | 8000 (internal) | `data:/app/data`, `files:/app/files` | Single worker when persistence = CSV (AD-13). docingest models are provisioned at build time (`python -m docingest.infrastructure.provisioning /opt/models --lang spa,eng`). |
+| `backend` | `backend/Dockerfile` | 8000 (internal) | `data:/app/data`, `files:/app/files`, `keys:/app/keys` | Single worker (AD-13). docingest models are provisioned at build time (`python -m docingest.infrastructure.provisioning /opt/models --lang spa,eng`). |
 | `frontend` | `frontend/Dockerfile` | 8080 → host | none | Serves the static build and proxies `/api` to `backend:8000`, so the browser talks to one origin. |
 | `minio` | optional profile `minio` | 9000 internal | `minio:/data` | Started only with `docker compose --profile minio up`. |
 
@@ -108,21 +108,22 @@ The host exposes only the frontend port. HTTPS is the owner's responsibility (AD
 ### Backend image
 
 - Base: `python:3.11-slim` plus Tesseract and the system libraries docling needs.
-- Two OS users: `app` (runs the server, owns `/app/data` and `/app/files`, mode 0700) and `sandbox` (no home, no access to `/app/data`, `/app/files` or the code's config).
+- Two OS users: `app` (runs the server, owns `/app/data`, `/app/files` and `/app/keys`, mode 0700) and `sandbox` (no home, no access to those folders or the code's config).
 - The server runs as `app`. Launching the sandbox subprocess as `sandbox` needs the `SETUID` and `SETGID` capabilities only: add them with `cap_add` in Compose and drop all others (`cap_drop: [ALL]`). Never run the server as root.
 
 ## 3. Persistence
 
-- `IUnitOfWork` + repositories (ports.md). The active adapter is chosen in settings at instance setup: `csv` (default) or `sqlite` (recommended).
-- **CSV adapter:** one file per table in `/app/data/csv/`. One process-wide `asyncio.Lock` guards every unit of work. On commit, each changed table is written to `<file>.tmp` and replaced with `os.replace`. Accepted risk: a crash between two files can leave them inconsistent (AD-13). The app refuses to start with more than one worker in CSV mode.
-- **SQLite adapter:** one file `/app/data/finance.db`, WAL mode, one transaction per unit of work.
-- Switching adapters after data exists is out of MVP scope; the settings screen says so.
+- `IUnitOfWork` + repositories (ports.md), over one SQLite file, `/app/data/finance.db`, in WAL mode (DL-158). Setup creates the file; nothing exists before it.
+- **One transaction per unit of work** (`adapters/persistence/sqlite/`): a writing unit begins with `BEGIN IMMEDIATE`, a reading one with `BEGIN` (one snapshot). Leaving without `commit()` rolls back (NFR-3).
+- **Queries run in SQL:** `SqlFilter` turns a domain `Filter` and `order_by` into `WHERE` and `ORDER BY`, with Python's rules for empty values; ties keep creation order. No read loads a whole table unless it asks for every row.
+- One process-wide `asyncio.Lock` serializes units of work, and the app refuses a second worker (AD-13, DL-34).
+- The schema follows the domain models: a field added later becomes a new empty column; a removed field's column stays, unused.
 
 ## 4. Configuration and setup
 
-- **Bootstrap config** (environment, set in Compose, not secret): data paths, port, log level. Nothing else.
-- **Instance settings** (stored through the repository, editable in the app): persistence adapter, storage adapter and MinIO endpoint, provider per capability, model names, OCR languages, home currency, default account, mode, debug tracing expiry.
-- **Secrets** (API keys, MinIO credentials) go through `ISecretStore`. Implementation: a 32-byte key generated at first start in `/app/data/secret.key` (mode 0600, owner `app`); secrets encrypted with it (AES-GCM or Fernet) in `/app/data/secrets.enc`. The API returns secrets only masked (`sk-…a1b2`).
+- **Bootstrap config** (environment, set in Compose, not secret): data, files and keys paths, port, log level. Nothing else.
+- **Instance settings** (stored through the repository, editable in the app): storage adapter and MinIO endpoint, provider per capability, model names, OCR languages, home currency, default account, mode, debug tracing expiry.
+- **Secrets** (API keys, MinIO credentials) go through `ISecretStore`. Implementation: a 32-byte key generated at first start in `/app/keys/secret.key` (mode 0600, owner `app`), on its own volume so a copy of the data volume does not hold it (DL-162). An instance set up earlier moves its `/app/data/secret.key` there at the next start: copied, synced, compared, then deleted; two different keys stop the start; secrets encrypted with it (AES-GCM or Fernet) in `/app/data/secrets.enc`. The API returns secrets only masked (`sk-…a1b2`).
 - **First launch:** while no owner exists, every route except `/api/setup/*` returns `409 setup_required`. Setup creates the owner password (argon2 or bcrypt hash), then capability providers. A capability may be left empty; its input type is then disabled with a clear message (A22).
 
 ## 5. Authentication
