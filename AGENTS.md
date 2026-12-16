@@ -4,19 +4,20 @@ Instructions for any coding agent working in this repository. Read this file ful
 
 ## What we are building
 
-A self-hosted, single-owner personal finance assistant. The owner sends receipts, invoices, PDFs, text and voice notes; the app turns them into reliable financial records and answers questions about them in a chat and a dashboard.
+A self-hosted, single-owner personal finance assistant engine. The owner sends receipts, invoices, PDFs, text and voice notes; the app turns them into reliable financial records and answers questions about them in a chat and a dashboard.
 
 The full product specification is in `docs/spec/`. Start with `docs/spec/README.md`.
 
 ## How to work
 
-0. **Follow the gated protocol in `docs/agent-kickoff-prompt.md`.** No code is written until the owner approves a plan, and every epic stops at the checkpoints defined there.
+0. **Follow the gated protocol in `docs/agent-kickoff-prompt.md`.** No code is written until the owner approves a plan.
 1. **Work one epic at a time**, in the order of `docs/spec/epics/`. Do not start an epic until the ones it depends on are done.
 2. **Read the epic brief and every spec file it references** before writing code.
 3. **Never invent product behavior.** If the spec does not say what should happen, stop and ask the owner. When the owner answers, add the decision to `docs/spec/decisions-log.md` in the same change.
 4. **Requirement IDs are the contract.** Cite them (e.g. `FR-DUP-3`, `INV-5`) in commit messages and in code comments where a rule is enforced.
 5. At the end of an epic, list each acceptance criterion from the brief and how you verified it.
-
+6. **Follow the project patterns**: The coding and documentation has defined engineering standards to provide the agent a guidelines. 
+ 
 ## Non-negotiable rules
 
 These hold in every epic. If a task seems to require breaking one, stop and ask.
@@ -84,3 +85,82 @@ Never run `docker compose down -v`, `docker volume rm` or `docker system prune` 
 ## Repository layout
 
 See `docs/spec/architecture.md` §1.
+
+## Coding Patterns
+Engineering Standards
+1. Before implementing a feature, inspect the existing architecture and identify the responsible module.
+2. Reuse existing domain models, services and interfaces whenever possible.
+3. Do not duplicate existing business logic.
+4. Do not introduce new abstractions unless they solve a clearly identified problem.
+5. Keep business logic separate from infrastructure and presentation concerns.
+6. Respect module boundaries and dependency direction.
+7. Implement one cohesive change at a time.
+8. Prefer explicit, descriptive names over generic abstractions.
+9. Do not silently modify public interfaces or domain contracts.
+10. Update architecture documentation when a change modifies module responsibilities or dependencies.
+11. Explain architectural trade-offs and relevant alternatives.
+12. Run relevant tests and report what was not verified.
+
+## Writting specifications
+
+### Write from the reader's state
+
+Everything you write here outlives the context that produced it, and the
+reader gets only what their artifact carries: a comment's reader sees the
+file at one commit; a commit message's reader sees the commit and its
+parent, so the change itself is visible but nothing else is. Neither
+reader has the conversation, the review thread, or the session that
+produced the text. Reference only what your reader can see; if a
+referent lives anywhere else, restate it or drop it. This applies to
+examples too: an example must exhibit its pattern within its own text,
+not point at an instance the reader cannot see. The rules below are
+applications of this one.
+
+### Code comments
+
+Comments justify the current state of the code; commit messages justify the
+change. Write every comment for a reader who has only ever seen this version
+of the file: it should read the same whether the line was written today or
+ten years ago. Never reference a value or approach that exists only in the
+version you replaced ("3d, not 7d", "no longer uses X"). Mentioning an
+alternative is good only when it is still live — the default a maintainer
+would otherwise reach for, or sibling code elsewhere in the file — and then
+name the referent explicitly rather than leaving a bare "not X".
+
+### Writing for human readers
+
+You can read a paragraph as cheaply as a phrase; a human cannot. Comments,
+commit messages, and docs are read by people scanning, so ask first: "is
+this important enough to slow every future reader down?" If it is, shape it
+to be scanned — conclusion in the first few words, one idea per line, each
+fact on or beside the line it governs. Serialize your conclusions, not your
+reasoning; the full chain belongs in the commit message.
+
+State the important thing directly, once. Two sentences that partly
+restate each other mean you have not yet found the underlying fact — name
+it, and the restatements either follow from it or vanish ("entries are
+refreshed by builds" plus a "but skip failed builds" caveat collapse into
+"successful builds refresh every entry"). Every connection left implicit
+between sentences is integration work pushed onto the reader. Brevity is the symptom of
+directness, not the goal: chase the direct statement and concision
+follows.
+
+### Commit messages
+
+Use Conventional Commits (`type: short description`). Follow the 50/72 rule
+as best effort — clarity wins over the character limits. Be succinct and
+omit unnecessary information.
+
+The subject covers everything the commit does; when no honest subject
+can, split the commit. The body adds the why — never a restatement of
+the subject or the diff, and never the process that produced the change
+("I missed a callsite" is journey; "two callsites still assumed the old
+semantics" is the fact). A subject alone is fine when the why is evident
+from the diff.
+
+### Pushing and pull requests
+
+Do not push, and do not open a pull request, until a human has reviewed the
+changes and explicitly vouched for them. Commit locally and report instead.
+An approval covers only the push it was given for; do not reuse it for
+later changes.
