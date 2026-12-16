@@ -9,7 +9,9 @@ from app.application.review.cards.check_cards import (
     DateCheckCard,
     ForeignCurrencyCard,
     PendingFieldCard,
+    ProductDifferenceCard,
     TotalMismatchCard,
+    ValueDifferenceCard,
 )
 from app.application.review.cards.proposal_cards import (
     AccountProposalCard,
@@ -41,7 +43,8 @@ class CardBuilder:
 
     _RENDERERS: tuple[type[CardRenderer], ...] = (
         ProposedChangeCard, AccountProposalCard, CategoryProposalCard, EquivalenceProposalCard, PlanStepInvalidatedCard,
-        DateCheckCard, TotalMismatchCard, ForeignCurrencyCard, PendingFieldCard,
+        DateCheckCard, TotalMismatchCard, ForeignCurrencyCard, PendingFieldCard, ValueDifferenceCard,
+        ProductDifferenceCard,
         ClassificationCard, UnclearTypeCard, AmbiguousReferenceCard, UncertainMatchCard,
     )
 

@@ -68,3 +68,44 @@ class PendingFieldCard(CardRenderer):
     def narrow(self, item: ReviewItem, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
         printed = {f.get("printed") for f in item.subject_json.get("fields", [])}
         return [e for e in found if e["source_text"] in printed]
+
+
+class ValueDifferenceCard(CardRenderer):
+    """DL-159: an exact match read values other than the stored ones; both are shown."""
+
+    kind = ReviewKind.VALUE_DIFFERENCE
+
+    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[str, str]:
+        t = ctx.text
+        lines = [t.t("value_difference.body", movement=self.movement(item, ctx))]
+        for f in item.subject_json.get("fields", []):
+            name = str(f.get("field"))
+            lines.append("• " + t.t("value_difference.line", field=t.field(name),
+                                    stored=self._value(name, f.get("stored"), ctx),
+                                    new=self._value(name, f.get("new"), ctx)))
+        return t.t("value_difference.title"), "\n".join(lines)
+
+    @staticmethod
+    def _value(name: str, value: Any, ctx: CardContext) -> str:
+        if value is None:
+            return "—"
+        if name == "amount_minor":
+            return ctx.text.money(int(value))
+        if name == "date":
+            return ctx.text.date(str(value))
+        if name == "account_id":
+            account = ctx.accounts.get(str(value))
+            return account.name if account is not None else "—"
+        return str(value)
+
+
+class ProductDifferenceCard(CardRenderer):
+    """DL-159: an exact match read other product lines; the stored ones stay until the owner replaces them."""
+
+    kind = ReviewKind.PRODUCT_DIFFERENCE
+
+    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[str, str]:
+        s = item.subject_json
+        return ctx.text.t("product_difference.title"), ctx.text.t(
+            "product_difference.body", movement=self.movement(item, ctx),
+            stored=", ".join(s.get("stored", [])) or "—", new=", ".join(s.get("new", [])) or "—")

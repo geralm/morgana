@@ -76,6 +76,7 @@ from app.application.operations.commands.movement_handlers import (
     AttachEvidenceHandler,
     EditFieldsHandler,
     RegisterMovementsHandler,
+    ReplaceItemsHandler,
     RestoreHandler,
     SetTypeHandler,
     SoftDeleteHandler,
@@ -85,6 +86,7 @@ from app.application.operations.commands.movements import (
     EditFieldsCommand,
     LinkCommand,
     RegisterMovementsCommand,
+    ReplaceItemsCommand,
     RestoreCommand,
     SetTypeCommand,
     SoftDeleteCommand,
@@ -153,6 +155,7 @@ class LedgerModule:
         for command_type, handler in (
             (RegisterMovementsCommand, RegisterMovementsHandler(LinkHandler(), classification_cards)),
             (AttachEvidenceCommand, AttachEvidenceHandler(FieldMerger(), classification_cards)),
+            (ReplaceItemsCommand, ReplaceItemsHandler(classification_cards)),
             (EditFieldsCommand, EditFieldsHandler(p.text_normalizer, HintRecorder())),
             (SetTypeCommand, SetTypeHandler()),
             (SoftDeleteCommand, SoftDeleteHandler()),

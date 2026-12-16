@@ -51,9 +51,11 @@ class ReviewItemFactory:
             options = self.classification_options(follow_up.subject)
         elif follow_up.kind is ReviewKind.PENDING_FIELD:
             options = [{"id": "keep_pending", "label": "Keep pending", "operation": "none"}]
+        elif follow_up.kind in (ReviewKind.VALUE_DIFFERENCE, ReviewKind.PRODUCT_DIFFERENCE):
+            options = self._difference_options(follow_up.subject)
         else:
             options = [{"id": "confirm", "label": "Keep as is", "operation": "none"}]
-        subject = {**follow_up.subject, "rule": follow_up.rule,
+        subject = {**{k: v for k, v in follow_up.subject.items() if k != "replacement"}, "rule": follow_up.rule,
                    "record_ids": self._subjects.of_follow_up(follow_up.subject)}
         return self._item(follow_up.kind, subject, options, None,
                           data_version, trigger_id)
@@ -92,6 +94,19 @@ class ReviewItemFactory:
                             "operation": ClassifyOption.command(subject, suggested)})
         options.append({"id": "skip", "label": "Leave unclassified", "operation": "none"})
         return options
+
+    @staticmethod
+    def _difference_options(subject: dict[str, Any]) -> list[dict[str, Any]]:
+        """DL-159: keep what is stored, or take what the new input read (an owner's edit, undoable)."""
+        if "replacement" in subject:
+            return [{"id": "keep_products", "label": "Keep the stored products", "operation": "none"},
+                    {"id": "replace_products", "label": "Replace them with this document's",
+                     "operation": subject["replacement"]}]
+        changes = {f["field"]: f["new"] for f in subject.get("fields", [])}
+        return [{"id": "keep_stored", "label": "Keep the stored values", "operation": "none"},
+                {"id": "use_new", "label": "Use the new values", "operation": {
+                    "command": "edit_fields", "record_type": "movement", "record_id": subject["movement_id"],
+                    "changes": changes}}]
 
     @staticmethod
     def _currency_options(subject: dict[str, Any]) -> list[dict[str, Any]]:

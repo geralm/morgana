@@ -123,6 +123,15 @@ class EditFieldsCommand:
 
 
 @dataclass(frozen=True, kw_only=True)
+class ReplaceItemsCommand:
+    """DL-159: the products of a movement become those another document read; the old ones are soft-deleted."""
+
+    name: ClassVar[str] = "replace_items"
+    movement_id: str
+    items: list[NewItem]
+
+
+@dataclass(frozen=True, kw_only=True)
 class SetTypeCommand:
     name: ClassVar[str] = "set_type"
     movement_id: str

@@ -12,8 +12,10 @@ from app.application.operations.commands.movements import (
     AttachEvidenceCommand,
     EditFieldsCommand,
     LinkCommand,
+    NewItem,
     NewMovement,
     RegisterMovementsCommand,
+    ReplaceItemsCommand,
     RestoreCommand,
     SetTypeCommand,
     SoftDeleteCommand,
@@ -238,27 +240,35 @@ class _MovementParts:
             decided_by=_Edits.decided_by(hc), separate_override=new.separate_override,
             separate_from_json=list(new.separate_from), note=hc.mask(new.note), created_at=now, updated_at=now,
         )
+        items, item_tags = _MovementParts.items(new.items, movement.id, movement.decided_by, hc)
+        discounts = [ReceiptDiscount(id=hc.ids.new_id(), movement_id=movement.id, amount_minor=d.amount_minor,
+                                     original_text=hc.mask(d.original_text)) for d in new.receipt_discounts]
+        movement_tags = [MovementTag(id=hc.ids.new_id(), movement_id=movement.id, category_id=tag_id,
+                                     source=new.category_source or ValueSource.USER_STATED, created_at=now)
+                         for tag_id in new.tag_ids]
+        return Result.ok(_Parts(movement, items, discounts, item_tags, movement_tags))
+
+    @staticmethod
+    def items(new: list[NewItem], movement_id: str, decided_by: DecidedBy | None,
+              hc: HandlerContext) -> tuple[list[Item], list[ItemTag]]:
+        """Product lines and their tags, positions from 1 (masked, INV-10)."""
+        now = hc.clock.now()
         items = [
-            Item(id=hc.ids.new_id(), movement_id=movement.id, position=position,
+            Item(id=hc.ids.new_id(), movement_id=movement_id, position=position,
                  original_text=hc.mask(i.original_text) or "", quantity=i.quantity, quantity_status=i.quantity_status,
                  unit_price_minor=i.unit_price_minor, unit_price_status=i.unit_price_status,
                  line_total_minor=i.line_total_minor, line_total_status=i.line_total_status,
                  discount_minor=i.discount_minor, package_size_value=i.package_size_value,
                  package_size_unit=i.package_size_unit, category_id=i.category_id, category_source=i.category_source,
-                 category_status=i.category_status, decided_by=movement.decided_by if i.category_id else None,
+                 category_status=i.category_status, decided_by=decided_by if i.category_id else None,
                  created_at=now, updated_at=now)
-            for position, i in enumerate(new.items, start=1)
+            for position, i in enumerate(new, start=1)
         ]
-        discounts = [ReceiptDiscount(id=hc.ids.new_id(), movement_id=movement.id, amount_minor=d.amount_minor,
-                                     original_text=hc.mask(d.original_text)) for d in new.receipt_discounts]
         item_tags = [ItemTag(id=hc.ids.new_id(), item_id=item.id, category_id=tag_id,
-                             source=new.items[item.position - 1].category_source or ValueSource.USER_STATED,
+                             source=new[item.position - 1].category_source or ValueSource.USER_STATED,
                              created_at=now)
-                     for item in items for tag_id in new.items[item.position - 1].tag_ids]
-        movement_tags = [MovementTag(id=hc.ids.new_id(), movement_id=movement.id, category_id=tag_id,
-                                     source=new.category_source or ValueSource.USER_STATED, created_at=now)
-                         for tag_id in new.tag_ids]
-        return Result.ok(_Parts(movement, items, discounts, item_tags, movement_tags))
+                     for item in items for tag_id in new[item.position - 1].tag_ids]
+        return items, item_tags
 
     @staticmethod
     async def evidence(new: NewMovement, movement_id: str, items: list[Item],
@@ -292,7 +302,8 @@ class _MovementParts:
 
 class AttachEvidenceHandler:
     """FR-DUP-3, INV-4: an exact match adds evidence to the existing movement instead of a second one.
-    Newly known values fill only what it lacks (DL-69); differences are reported, never applied."""
+    Newly known values fill only what it lacks (DL-69). A value or product list that differs is never applied:
+    it opens a card that keeps it until the owner chooses (DL-159, rule 15)."""
 
     _pending = _PendingFromDocument()
 
@@ -354,11 +365,74 @@ class AttachEvidenceHandler:
                                         foreign=bool(command.incoming.foreign_currency))
         if asked is not None:
             hc.follow_ups.append(asked)
+        hc.follow_ups.extend(self._differences(after, plan.differences, incoming.movement, active_items,
+                                               command.incoming.items, hc))
         hc.report.setdefault("attached", []).append({
             "movement_id": before.id, "filled": [k for k in plan.changes if not k.endswith(("_status", "_source"))],
             "items_added": len(new_items), "differences": plan.differences,
             **({"category_cleared": True} if cleared else {})})
         return _OK
+
+    def _differences(self, stored: Movement, fields: list[str], read: Movement, stored_items: list[Item],
+                     read_items: list[NewItem], hc: HandlerContext) -> list[FollowUp]:
+        """DL-159: one card for the values that differ, one for products that differ; each keeps what was read."""
+        cards: list[FollowUp] = []
+        if fields:
+            cards.append(FollowUp(ReviewKind.VALUE_DIFFERENCE, "DL-159", {"movement_id": stored.id, "fields": [
+                {"field": name, "stored": self._plain(getattr(stored, name)), "new": self._plain(getattr(read, name))}
+                for name in fields]}))
+        if stored_items and read_items and self._lines(stored_items) != self._lines(read_items):
+            replacement = ReplaceItemsCommand(movement_id=stored.id, items=read_items)
+            cards.append(FollowUp(ReviewKind.PRODUCT_DIFFERENCE, "DL-159", {
+                "movement_id": stored.id,
+                "stored": [i.original_text for i in sorted(stored_items, key=lambda i: i.position)],
+                "new": [hc.mask(i.original_text) or "" for i in read_items],
+                "replacement": {"command": replacement.name, **hc.codec.to_dict(replacement)}}))
+        return cards
+
+    @staticmethod
+    def _plain(value: Any) -> Any:
+        """A value as JSON: dates as ISO text."""
+        return value.isoformat() if hasattr(value, "isoformat") else value
+
+    @staticmethod
+    def _lines(items: list[Item] | list[NewItem]) -> list[tuple[str, int | None]]:
+        ordered = sorted(items, key=lambda i: i.position) if items and isinstance(items[0], Item) else items
+        return [(" ".join(i.original_text.casefold().split()), i.line_total_minor) for i in ordered]
+
+
+class ReplaceItemsHandler:
+    """`replace_items` (DL-159): the owner chose another document's products. The stored ones are soft-deleted,
+    so undo brings them back (FR-EDT-3); the new ones get their classification cards (FR-CLS-3)."""
+
+    def __init__(self, classification: ClassificationFollowUps) -> None:
+        self._classification = classification
+
+    async def handle(self, command: ReplaceItemsCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        current = await hc.require("movements", command.movement_id)
+        if not current.is_success:
+            return current.propagate()
+        movement = current.value
+        if movement.lifecycle is not Lifecycle.ACTIVE:
+            return Result.fail(ErrorType.CONFLICT, ErrorDetail("not_active", "The movement is not active.",
+                                                               {"id": movement.id}))
+        stored = await hc.uow.items.find(Filter.where(movement_id=movement.id, lifecycle=Lifecycle.ACTIVE))
+        if not stored.is_success:
+            return stored.propagate()
+        for item in stored.value:
+            removed = await hc.writer.set_lifecycle("items", item, Lifecycle.DELETED, AuditAction.SOFT_DELETE)
+            if not removed.is_success:
+                return removed.propagate()
+        items, item_tags = _MovementParts.items(command.items, movement.id, _Edits.decided_by(hc), hc)
+        written = await _MovementParts.write(hc, [], items, [], item_tags)
+        if not written.is_success:
+            return written.propagate()
+        cards = await self._classification.open(movement, [
+            Unclassified(item, command.items[item.position - 1].suggested_category_id) for item in items], hc)
+        if not cards.is_success:
+            return cards.propagate()
+        valid = await hc.validate(movement)   # VAL-4: the new lines against the total
+        return valid.propagate() if not valid.is_success else _OK
 
 
 class EditFieldsHandler:

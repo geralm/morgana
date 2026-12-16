@@ -7,7 +7,7 @@ import datetime as dt
 from app.application.operations.commands.movements import EditFieldsCommand, NewEvidence
 from app.application.operations.commands.review import ReviseDecisionCommand
 from app.application.operations.commands.undo import UndoGroupCommand
-from app.domain.models.enums import EvidenceKind, Lifecycle, Mode, MovementType, ReviewStatus, ValueStatus
+from app.domain.models.enums import EvidenceKind, Lifecycle, Mode, MovementType, ReviewKind, ReviewStatus, ValueStatus
 from tests.conftest import TODAY, Harness, StandIns
 
 YESTERDAY = TODAY - dt.timedelta(days=1)
@@ -33,7 +33,7 @@ def _decide_same_purchase(harness: Harness) -> str:
 def test_review_replaces_the_decision_in_one_group(harness: Harness) -> None:
     _decide_same_purchase(harness)
     assert _active(harness) == [(1200, "BAR PEPE", "agent")]
-    [card] = harness.rows("review_items")
+    [card] = [r for r in harness.rows("review_items") if r.kind is ReviewKind.UNCERTAIN_MATCH]
     assert card.status is ReviewStatus.RESOLVED and card.resolution_json["decided_by"] == "agent"
     groups = len(harness.rows("operation_groups"))
 
@@ -60,7 +60,8 @@ def test_undo_restores_exactly(harness: Harness) -> None:
 
     after = {t: harness.snapshot(BOOKKEEPING)[t] for t in ("movements", "items", "links")}
     assert after == before
-    assert [c.status for c in harness.rows("review_items")] == [ReviewStatus.DISMISSED]   # DL-73: not reopened
+    # DL-73: not reopened; the amount difference the attach opened (DL-159) goes with its group
+    assert {c.status for c in harness.rows("review_items")} == {ReviewStatus.DISMISSED}
 
 
 def test_undo_asks_before_losing_a_later_change(harness: Harness) -> None:
