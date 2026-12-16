@@ -3,7 +3,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from app.adapters.persistence.table_unit_of_work import TableUnitOfWorkFactory
+from app.adapters.persistence.sqlite.sqlite_unit_of_work import SqliteUnitOfWorkFactory
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 
@@ -17,7 +17,7 @@ class InstanceEraser:
     KEEP_FOR_RESTORE = KEEP | {"secrets.enc"}
     _ASIDE = ".previous"
 
-    def __init__(self, data_dir: Path, files_dir: Path, units: TableUnitOfWorkFactory) -> None:
+    def __init__(self, data_dir: Path, files_dir: Path, units: SqliteUnitOfWorkFactory) -> None:
         self._data_dir = data_dir
         self._files_dir = files_dir
         self._units = units

@@ -43,6 +43,7 @@ jobs:
           tests/test_auth_gate.py
           tests/test_matching_rules_at_limits.py
           tests/test_backup_restores_exact_state.py
+          tests/test_uncommitted_work_leaves_no_trace.py
 
   frontend:
     runs-on: ubuntu-latest

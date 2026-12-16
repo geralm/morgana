@@ -27,8 +27,8 @@ from app.adapters.persistence.instance_eraser import InstanceEraser
 from app.adapters.persistence.instance_store import InstanceStore
 from app.adapters.persistence.row_codec import RowCodec
 from app.adapters.persistence.single_process_guard import SingleProcessGuard
-from app.adapters.persistence.sqlite.sqlite_table_store import SqliteTableStore
-from app.adapters.persistence.table_unit_of_work import TableStore, TableUnitOfWorkFactory
+from app.adapters.persistence.sqlite.sqlite_database import SqliteDatabase
+from app.adapters.persistence.sqlite.sqlite_unit_of_work import SqliteUnitOfWorkFactory
 from app.adapters.sandbox.subprocess.subprocess_sandbox import SubprocessSandbox
 from app.adapters.secrets.file_secret_store import FileSecretStore
 from app.adapters.secrets.secret_key_file import SecretKeyFile
@@ -286,9 +286,9 @@ class Container:
 
         self.single_process_guard = SingleProcessGuard(config.data_dir)
         # No store until setup creates finance.db (DL-37, DL-158).
-        self.unit_of_work_factory = TableUnitOfWorkFactory(self.codec)
+        self.unit_of_work_factory = SqliteUnitOfWorkFactory(self.codec)
         self.instance_store = InstanceStore(config.data_dir / "finance.db", self.unit_of_work_factory,
-                                            self._table_store)
+                                            self._database)
         self.secret_key = SecretKeyFile(config.data_dir / "secret.key")
         self.secrets = FileSecretStore(config.data_dir / "secrets.enc", self.secret_key)
         self.password_hasher = Argon2PasswordHasher()
@@ -503,8 +503,8 @@ class Container:
         self.backup_restore.forget()   # a backup waiting to be confirmed is deleted too (DL-157)
 
     @staticmethod
-    def _table_store(path: Path) -> TableStore:
-        return SqliteTableStore(path, RowCodec())
+    def _database(path: Path) -> SqliteDatabase:
+        return SqliteDatabase(path, RowCodec())
 
     def start(self) -> Result[None, ErrorDetail]:
         """Checks that must pass before serving: one worker only, in every mode (AD-13, DL-34);

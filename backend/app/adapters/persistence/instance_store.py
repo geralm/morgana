@@ -3,7 +3,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from app.adapters.persistence.table_unit_of_work import TableStore, TableUnitOfWorkFactory
+from app.adapters.persistence.sqlite.sqlite_database import SqliteDatabase
+from app.adapters.persistence.sqlite.sqlite_unit_of_work import SqliteUnitOfWorkFactory
 from app.shared.result import ErrorDetail, Result
 
 
@@ -11,13 +12,14 @@ class InstanceStore:
     """`IInstanceStore` (DL-37, DL-158): the SQLite file `<data>/finance.db` exists once setup has started.
 
     Nothing creates the file before setup; `create_and_open` is the only call that may create it.
-    `store` builds the table store over that file; opening hands it to the shared `TableUnitOfWorkFactory`.
+    `database` builds the database over that file; opening hands it to the shared `SqliteUnitOfWorkFactory`.
     """
 
-    def __init__(self, path: Path, units: TableUnitOfWorkFactory, store: Callable[[Path], TableStore]) -> None:
+    def __init__(self, path: Path, units: SqliteUnitOfWorkFactory,
+                 database: Callable[[Path], SqliteDatabase]) -> None:
         self._path = path
         self._units = units
-        self._store = store
+        self._database = database
 
     def exists(self) -> Result[bool, ErrorDetail]:
         return Result.ok(self._path.exists())
@@ -37,4 +39,4 @@ class InstanceStore:
 
     def _open(self) -> None:
         if not self._units.is_open():
-            self._units.open(self._store(self._path))
+            self._units.open(self._database(self._path))
