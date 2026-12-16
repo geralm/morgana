@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from app.domain.models.enums import Capability
 from app.domain.models.filter import Filter, FilterOp
-from app.ports.persistence import IUnitOfWorkFactory
+from app.ports.read_views import IReadViews, IUsageReads
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 
@@ -35,7 +35,7 @@ class UsageReport:
     Not a financial figure about the owner's money: it describes the app's own provider calls.
     """
 
-    def __init__(self, units: IUnitOfWorkFactory) -> None:
+    def __init__(self, units: IReadViews[IUsageReads]) -> None:
         self._units = units
 
     async def month(self, month: str) -> Result[UsageSummary, ErrorDetail]:

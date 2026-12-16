@@ -4,14 +4,14 @@ from typing import Any
 
 from app.domain.models.enums import UnprocessedStatus
 from app.domain.models.filter import Filter, FilterOp
-from app.ports.persistence import IUnitOfWorkFactory
+from app.ports.read_views import IReadViews, IUnprocessedReads
 from app.shared.result import ErrorDetail, Result
 
 
 class UnprocessedQueries:
     """The unprocessed list (FR-ERR-2, api.md `GET /unprocessed`): each item with the input it belongs to."""
 
-    def __init__(self, units: IUnitOfWorkFactory) -> None:
+    def __init__(self, units: IReadViews[IUnprocessedReads]) -> None:
         self._units = units
 
     async def list(self, status: UnprocessedStatus | None = UnprocessedStatus.OPEN) -> Result[list[dict[str, Any]], ErrorDetail]:

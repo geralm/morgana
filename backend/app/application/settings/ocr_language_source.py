@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from app.ports.instance import IInstanceStore
-from app.ports.persistence import IUnitOfWorkFactory
+from app.ports.read_views import IReadViews, ISettingsReads
 
 
 class OcrLanguageSource:
@@ -9,7 +9,7 @@ class OcrLanguageSource:
 
     DEFAULT = "spa"
 
-    def __init__(self, units: IUnitOfWorkFactory, instance: IInstanceStore) -> None:
+    def __init__(self, units: IReadViews[ISettingsReads], instance: IInstanceStore) -> None:
         self._units = units
         self._instance = instance
 

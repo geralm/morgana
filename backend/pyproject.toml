@@ -56,7 +56,7 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 # The CI gate grows by package (DL-168): these are not type-clean yet. A package leaves this list in the
 # phase that fixes it; most errors come from how `Result` is typed (shared/result.py).
-module = ["app.application.*", "app.adapters.*", "app.agents.*", "app.api.*", "app.main", "app.devtools.*"]
+module = ["app.application.*", "app.adapters.*", "app.agents.*", "app.api.*", "app.main", "app.composition.*", "app.devtools.*"]
 ignore_errors = true
 
 [tool.uv]

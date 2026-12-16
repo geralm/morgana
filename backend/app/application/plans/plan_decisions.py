@@ -6,7 +6,7 @@ from typing import Any
 from app.application.review.review_queries import ReviewQueries
 from app.domain.models.enums import PlanStatus
 from app.domain.models.plan import Plan
-from app.ports.persistence import IUnitOfWorkFactory
+from app.ports.read_views import IPlanReads, IReadViews
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 
@@ -21,7 +21,7 @@ class PlanDecisions:
     current version of a draft plan (OPS-4). Automatic and Pilot run it (the executor arrives with step 4); refining
     changes nothing here: the owner's words go to the assistant as an answer to the plan (DL-110)."""
 
-    def __init__(self, units: IUnitOfWorkFactory, cards: ReviewQueries) -> None:
+    def __init__(self, units: IReadViews[IPlanReads], cards: ReviewQueries) -> None:
         self._units = units
         self._cards = cards
 

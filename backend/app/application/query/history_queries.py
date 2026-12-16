@@ -4,7 +4,7 @@ from typing import Any
 
 from app.domain.models.audit import AuditEntry
 from app.domain.models.filter import Filter, FilterOp
-from app.ports.persistence import IUnitOfWorkFactory
+from app.ports.read_views import IHistoryReads, IReadViews
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 
@@ -15,7 +15,7 @@ class HistoryQueries:
 
     _BESIDE = ("item", "link", "evidence", "movement_tag", "receipt_discount")
 
-    def __init__(self, units: IUnitOfWorkFactory) -> None:
+    def __init__(self, units: IReadViews[IHistoryReads]) -> None:
         self._units = units
 
     async def of_record(self, record_id: str) -> Result[list[dict[str, Any]], ErrorDetail]:
