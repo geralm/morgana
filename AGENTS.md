@@ -6,21 +6,21 @@ Instructions for any coding agent working in this repository. Read this file ful
 
 A self-hosted, single-owner personal finance assistant engine. The owner sends receipts, invoices, PDFs, text and voice notes; the app turns them into reliable financial records and answers questions about them in a chat and a dashboard.
 
-The full product specification is in `docs/spec/`. Start with `docs/spec/README.md`.
+The living engineering docs are in `docs/engineering/`: start with `docs/engineering/README.md`. The MVP specification in `docs/spec/` is the record of product behavior; `docs/spec/decisions-log.md` holds every decision made since.
 
 ## How to work
 
-0. **Follow the gated protocol in `docs/agent-kickoff-prompt.md`.** No code is written until the owner approves a plan.
-1. **Work one epic at a time**, in the order of `docs/spec/epics/`. Do not start an epic until the ones it depends on are done.
-2. **Read the epic brief and every spec file it references** before writing code.
+0. **Follow the workflow in `docs/engineering/workflow.md`.** No code is written until the owner approves a plan.
+1. **Work one port phase at a time**, in the order of `docs/engineering/architecture.md` ("Target of the port"). The MVP epics in `docs/spec/epics/` are done.
+2. **Read the living docs and every spec file the change touches** before writing code.
 3. **Never invent product behavior.** If the spec does not say what should happen, stop and ask the owner. When the owner answers, add the decision to `docs/spec/decisions-log.md` in the same change.
 4. **Requirement IDs are the contract.** Cite them (e.g. `FR-DUP-3`, `INV-5`) in commit messages and in code comments where a rule is enforced.
-5. At the end of an epic, list each acceptance criterion from the brief and how you verified it.
+5. At the end of a change, list each done-when item of its plan and how you verified it.
 6. **Follow the project patterns**: The coding and documentation has defined engineering standards to provide the agent a guidelines. 
  
 ## Non-negotiable rules
 
-These hold in every epic. If a task seems to require breaking one, stop and ask.
+These hold in every change. If a task seems to require breaking one, stop and ask.
 
 | # | Rule | Source |
 | --- | --- | --- |
@@ -38,6 +38,7 @@ These hold in every epic. If a task seems to require breaking one, stop and ask.
 | 12 | **Generated Python runs only through `ISandbox`.** | AD-14 |
 | 13 | **Everything lives in a class with one responsibility,** grouped in the layer that owns it. No free helper functions, no `utils.py` / `helpers.py`. | conventions.md §1 |
 | 14 | **Expected failures return `Result[T, ErrorDetail]`** from `backend/app/shared/result.py`; exceptions only for programmer errors; adapters never let infrastructure exceptions cross a port. | conventions.md §2 |
+| 15 | **Never lose information.** Every value an input states is kept: as a value, as a review card, or in its evidence. A differing value opens a card; it is never dropped. | DL-159 |
 
 ## Tests
 
@@ -84,7 +85,7 @@ Never run `docker compose down -v`, `docker volume rm` or `docker system prune` 
 
 ## Repository layout
 
-See `docs/spec/architecture.md` §1.
+See `docs/engineering/architecture.md` §1.
 
 ## Coding Patterns
 Engineering Standards
