@@ -1,0 +1,62 @@
+# Walking skeleton (DL-168): every push gets a fast answer from lint, types and the critical tests.
+# The full suite and the images run on main, in candidate.yml.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+      - name: Install (locked, dev tools included)
+        run: uv sync --frozen
+      - name: Lint
+        run: uv run --frozen ruff check app tests
+      - name: Types (the packages in the gate)
+        run: uv run --frozen mypy app
+      - name: Critical tests, one per non-negotiable rule
+        run: >-
+          uv run --frozen pytest -q -p no:cacheprovider
+          tests/test_layer_imports_point_inward.py
+          tests/test_undo_round_trip.py
+          tests/test_mode_authorization.py
+          tests/test_tool_binding_by_mode.py
+          tests/test_chat_and_api_same_figures.py
+          tests/test_pending_never_filled_in_automatic.py
+          tests/test_card_masking.py
+          tests/test_auth_gate.py
+          tests/test_matching_rules_at_limits.py
+          tests/test_backup_restores_exact_state.py
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Install (locked)
+        run: corepack enable && pnpm install --frozen-lockfile
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      - name: Build (strict TypeScript + Vite)
+        run: pnpm build
