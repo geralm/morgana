@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 
+from app.application.operations.command_policy import CommandPolicy
+
 
 @dataclass(frozen=True, kw_only=True)
 class UndoGroupCommand:
@@ -14,6 +16,7 @@ class UndoGroupCommand:
     """
 
     name: ClassVar[str] = "undo_group"
+    policy: ClassVar[CommandPolicy] = CommandPolicy(proposes_on=frozenset({"undo_conflicts"}))
     group_id: str
     preview: bool = False
     confirm_overwrite: bool = False

@@ -4,7 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from app.domain.models.enums import AccountKind, CategoryKind, Mode
+from app.application.operations.command_policy import CommandPolicy, Runner
+from app.domain.models.enums import AccountKind, CategoryKind, Mode, ReviewKind
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -12,6 +13,7 @@ class CreateAccountCommand:
     """From an agent this always becomes an `account_proposal` (FR-MOV-7)."""
 
     name: ClassVar[str] = "create_account"
+    policy: ClassVar[CommandPolicy] = CommandPolicy(creates_structure=True, proposal_kind=ReviewKind.ACCOUNT_PROPOSAL)
     account_name: str
     kind: AccountKind
     identifier: str | None = None   # a label or the last 4 digits only (INV-10)
@@ -23,6 +25,7 @@ class UpdateAccountCommand:
     are deactivated, never hard-deleted. From an agent this would be a proposal."""
 
     name: ClassVar[str] = "update_account"
+    policy: ClassVar[CommandPolicy] = CommandPolicy(creates_structure=True)
     account_id: str
     account_name: str | None = None
     kind: AccountKind | None = None
@@ -35,6 +38,7 @@ class CreateCategoryCommand:
     """From an agent this always becomes a `category_proposal` (FR-CLS-2)."""
 
     name: ClassVar[str] = "create_category"
+    policy: ClassVar[CommandPolicy] = CommandPolicy(creates_structure=True, proposal_kind=ReviewKind.CATEGORY_PROPOSAL)
     category_name: str
     kind: CategoryKind = CategoryKind.CATEGORY
     parent_id: str | None = None
@@ -60,6 +64,7 @@ class InitializeInstanceCommand:
     """First-start seeding (Epic 1 step 6, DL-25). System actor only; does nothing once done."""
 
     name: ClassVar[str] = "initialize_instance"
+    policy: ClassVar[CommandPolicy] = CommandPolicy(runner=Runner.SYSTEM)
     default_account_name: str = "Main"
 
 
@@ -69,6 +74,7 @@ class SeedCatalogCommand:
     does nothing when any standard category exists, even an inactive or renamed one."""
 
     name: ClassVar[str] = "seed_catalog"
+    policy: ClassVar[CommandPolicy] = CommandPolicy(runner=Runner.SYSTEM)
 
 
 @dataclass(frozen=True, kw_only=True)

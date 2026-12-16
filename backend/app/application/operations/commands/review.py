@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar
 
+from app.application.operations.command_policy import CommandPolicy, Runner
+
 
 @dataclass(frozen=True, kw_only=True)
 class ResolveReviewCommand:
@@ -13,6 +15,7 @@ class ResolveReviewCommand:
     """
 
     name: ClassVar[str] = "resolve_review"
+    policy: ClassVar[CommandPolicy] = CommandPolicy(resolves_card=True)
     review_item_id: str
     card_version: int
     option_id: str
@@ -31,6 +34,7 @@ class DecideReviewCommand:
     its own: one decision (a match, a reference, or the classification of one movement)."""
 
     name: ClassVar[str] = "decide_review"
+    policy: ClassVar[CommandPolicy] = CommandPolicy(runner=Runner.AUTOMATIC_AGENT)
     choices: list[DecisionChoice]
 
 
@@ -41,6 +45,7 @@ class ReviseDecisionCommand:
     preview when later changes would be overwritten, operations.md §6); a classification is simply set by the owner."""
 
     name: ClassVar[str] = "revise_decision"
+    policy: ClassVar[CommandPolicy] = CommandPolicy(runner=Runner.OWNER)
     review_item_id: str
     card_version: int
     option_id: str
@@ -52,6 +57,7 @@ class DismissReviewCommand:
     """Sets an open card aside without a decision (DL-53)."""
 
     name: ClassVar[str] = "dismiss_review"
+    policy: ClassVar[CommandPolicy] = CommandPolicy(runner=Runner.OWNER)
     review_item_id: str
 
 
@@ -67,6 +73,7 @@ class ResolveBatchCommand:
     """Resolves several classification cards at once (FR-REV-6); any other kind refuses the whole batch."""
 
     name: ClassVar[str] = "resolve_batch"
+    policy: ClassVar[CommandPolicy] = CommandPolicy(runner=Runner.OWNER)
     choices: list[BatchChoice] = field(default_factory=list)
 
 
@@ -75,3 +82,4 @@ class RecordReviewReminderCommand:
     """System bookkeeping: when the review reminder was last given (FR-REV-7, DL-50)."""
 
     name: ClassVar[str] = "record_review_reminder"
+    policy: ClassVar[CommandPolicy] = CommandPolicy(runner=Runner.SYSTEM)
