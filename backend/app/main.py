@@ -209,7 +209,9 @@ from app.application.operations.commands.undo import RevertRecordCommand, UndoGr
 from app.application.operations.commands.undo_handlers import RevertRecordHandler, UndoGroupHandler
 from app.application.operations.instance_initializer import InstanceInitializer
 from app.application.operations.mode_authorizer import ModeAuthorizer
+from app.application.operations.operation_executor import OperationExecutor
 from app.application.operations.operations_service import OperationsService
+from app.application.operations.registration_workflow import RegistrationWorkflow
 from app.application.operations.stored_command_masker import StoredCommandMasker
 from app.application.operations.undo_planner import UndoPlanner
 from app.application.plans.plan_card_builder import PlanCardBuilder
@@ -361,14 +363,19 @@ class Container:
             (RecordReviewReminderCommand, RecordReviewReminderHandler()),
         ):
             self.dispatcher.register(command_type, handler)
-        self.operations = OperationsService(
-            self.unit_of_work_factory, self.dispatcher, ModeAuthorizer(), ReviewItemFactory(self.clock, self.id_generator),
-            self.command_serializer, self.event_bus, MovementValidator(), CardNumberMasker(), self.codec,
-            self.clock, self.id_generator, self.review_queries, CardInvalidator(self.clock),
-            RegistrationMatcher(self.text_normalizer, MatchWindow(), CurrencyCatalog()),
-            AgentDecider(self.agent_llm, (Path(__file__).resolve().parent / "agents" / "prompts" / "decide.md")
-                         .read_text(encoding="utf-8")),
-        )
+        review_item_factory = ReviewItemFactory(self.clock, self.id_generator)
+        authorizer, card_masker = ModeAuthorizer(), CardNumberMasker()
+        executor = OperationExecutor(
+            self.unit_of_work_factory, self.dispatcher, authorizer, review_item_factory,
+            self.command_serializer, self.event_bus, MovementValidator(), card_masker, self.codec,
+            self.clock, self.id_generator, self.review_queries, CardInvalidator(self.clock))
+        self.agent_decider = AgentDecider(self.agent_llm, (Path(__file__).resolve().parent / "agents" / "prompts"
+                                                           / "decide.md").read_text(encoding="utf-8"))
+        registration = RegistrationWorkflow(
+            self.unit_of_work_factory, executor, authorizer,
+            RegistrationMatcher(self.text_normalizer, MatchWindow(), CurrencyCatalog()), self.agent_decider,
+            review_item_factory, self.command_serializer, card_masker, self.review_queries, self.clock)
+        self.operations = OperationsService(executor, registration)
         self.instance_initializer = InstanceInitializer(self.operations)
         self.catalog_seeder = CatalogSeeder(self.operations)
         self.hint_book = HintBook(self.unit_of_work_factory)

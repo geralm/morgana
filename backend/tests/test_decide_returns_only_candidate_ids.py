@@ -15,7 +15,7 @@ YESTERDAY = TODAY - dt.timedelta(days=1)
 def test_decide_maps_codes_back_and_drops_anything_else(harness: Harness) -> None:
     questions = [DecisionQuestion("card-1", "Is this the same purchase?", {"same": "Same purchase", "separate": "Separate"}),
                  DecisionQuestion("card-2", "Which expense?", {"m-1": "Dinner 30", "m-2": "Dinner 55"})]
-    decider = harness.container.operations._decider
+    decider = harness.container.agent_decider
     StandIns.install_decider(harness.container, StandIns.Decider(answers=[
         {"question": "q1", "option": "o9"},             # not offered
         {"question": "q7", "option": "o1"},             # no such question

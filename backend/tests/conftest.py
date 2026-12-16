@@ -287,7 +287,7 @@ class StandIns:
 
     @classmethod
     def install_decider(cls, container: Any, decider: "StandIns.Decider") -> "StandIns.Decider":
-        container.operations._decider._agent_llm = cls.Resolver(decider)
+        container.agent_decider._agent_llm = cls.Resolver(decider)
         return decider
 
     @classmethod
