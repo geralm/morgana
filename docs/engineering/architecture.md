@@ -10,7 +10,10 @@ Decided, and applied by the port phases below. A phase marked done is reflected 
 | --- | --- | --- |
 | DL-158 | SQLite is the only store; the CSV adapter, its parity checks and the store choice at setup go (§3, §4) | 2, done |
 | DL-162 | `secret.key` moves to its own named volume, `keys` (§4) | 2, done |
-| DL-169 | One unit of work per context (finding S4) | 3 |
+| DL-169, DL-170 | Wiring split per context in `composition/`; single-area readers take a read view, writers keep the whole unit of work (§1) | 3, done |
+| DL-159 | An exact match that reads other values or products opens a card; nothing read is dropped | 3, done |
+| DL-160, DL-170 | "Same purchase?" only for a typed entry against a document, or alike documents of one merchant | 3, done |
+| DL-161 | An undated photo takes its capture date, or its card offers the day it was sent | 3, done |
 | DL-163 | Backups become password-encrypted `.mor` files | 4 |
 
 ## Target of the port
@@ -43,18 +46,20 @@ finance-assistant/
 │   ├── pyproject.toml
 │   ├── libs/docingest/            # owner's library, vendored or as a git submodule; pip install -e
 │   └── app/
-│       ├── main.py                # create_app() + Container class (composition root)
+│       ├── main.py                # create_app() + Container: builds the context modules in order
+│       ├── composition/           # one module per context: Platform, Ledger, Intake, Insights, Agent, Api
 │       ├── shared/                # Result, ErrorType, ErrorDetail, TextNormalizer, Clock, IdGenerator (conventions.md)
 │       ├── config/                # settings model, instance setup state
 │       ├── domain/
 │       │   ├── models/            # entities, value objects, enums
 │       │   └── rules/             # validators and policies (VAL-*, INV-*), CardNumberMasker
 │       ├── application/
-│       │   ├── operations/        # THE write path: commands, unit of work use, audit, undo, purge
+│       │   ├── operations/        # THE write path: executor, registration workflow, commands with their
+│       │   │                      #   mode policy (command_policy.py), audit, undo, purge
 │       │   ├── query/             # query engine: fixed analysis operations
 │       │   ├── matching/          # duplicate and match rules
 │       │   ├── classification/    # hint lookup, suggestion building
-│       │   ├── review/            # review items, card versions, resolution
+│       │   ├── review/            # review items, card versions, resolution; cards/: one renderer per kind
 │       │   ├── plans/             # plan model, re-validation, executor
 │       │   ├── ingestion/         # pipeline steps that do not need an LLM (masking, checks)
 │       │   └── events.py          # domain events published to the SSE bus
@@ -64,13 +69,14 @@ finance-assistant/
 │       │   ├── tools/             # one class per tool group (ReadTools, WriteTools, ...)
 │       │   ├── binding.py         # ToolBinder: tool set per mode
 │       │   └── prompts/
-│       ├── ports/                 # Protocol classes only (see ports.md)
+│       ├── ports/                 # Protocol classes only (see ports.md); read_views.py: per-area reads
 │       ├── adapters/
 │       │   ├── persistence/sqlite/
 │       │   ├── storage/local/
 │       │   ├── storage/minio/
 │       │   ├── llm/openai/  llm/anthropic/  llm/local/   # local = OpenAI-compatible endpoint
 │       │   ├── parser/docingest/
+│       │   ├── photo/             # a photo's capture date from EXIF (Pillow, DL-161)
 │       │   ├── sandbox/subprocess/
 │       │   └── secrets/
 │       └── api/
@@ -90,7 +96,7 @@ Dependency direction (enforced by review, and later by an import-lint check if t
 api ──► application ──► domain
 agents ─► application      application ──► ports ◄── adapters
 every layer may import shared/; shared/ imports nothing from the app.
-main.py wires adapters into ports. Nothing imports main.py.
+main.py and composition/ wire adapters into ports. Only main.py imports composition/; nothing imports main.py.
 ```
 
 ## 2. Containers

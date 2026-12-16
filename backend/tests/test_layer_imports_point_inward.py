@@ -1,6 +1,7 @@
 """AGENTS.md rule 9, architecture.md §1: imports point inward. The domain and `shared/` use the standard library
-and themselves only; no layer reaches into the adapters but the composition root, and the application never
-imports the API or the agents that call it. Every `import` counts, also inside functions."""
+and themselves only; no layer reaches into the adapters or the wiring but the composition root (`main.py` and
+`composition/`), and the application never imports the API or the agents that call it. Every `import` counts,
+also inside functions."""
 from __future__ import annotations
 
 import ast
@@ -13,12 +14,12 @@ APP = Path(__file__).resolve().parent.parent / "app"
 
 # Layer → app packages it must never import.
 FORBIDDEN = {
-    "domain": {"application", "ports", "adapters", "agents", "api", "config", "devtools", "main"},
-    "shared": {"domain", "application", "ports", "adapters", "agents", "api", "config", "devtools", "main"},
-    "ports": {"application", "adapters", "agents", "api", "main"},
-    "application": {"adapters", "agents", "api", "main"},
-    "agents": {"adapters", "api", "main"},
-    "api": {"adapters", "main"},
+    "domain": {"application", "ports", "adapters", "agents", "api", "config", "devtools", "main", "composition"},
+    "shared": {"domain", "application", "ports", "adapters", "agents", "api", "config", "devtools", "main", "composition"},
+    "ports": {"application", "adapters", "agents", "api", "main", "composition"},
+    "application": {"adapters", "agents", "api", "main", "composition"},
+    "agents": {"adapters", "api", "main", "composition"},
+    "api": {"adapters", "main", "composition"},
 }
 STDLIB_ONLY = {"domain", "shared"}   # besides `app.<itself>` and `app.shared`
 

@@ -25,9 +25,14 @@ Where each kind of class goes:
 | Agent tools | one class per tool group: `ReadTools`, `WriteTools`, `PlanTools` | `agents/tools/` |
 | Tool binding | `ToolBinder` | `agents/binding.py` |
 | HTTP | one controller class per REST group (`MovementsController`) that registers its routes on an `APIRouter`; a `ResultHttpMapper` | `api/controllers/`, `api/` |
-| Wiring | `Container` (builds adapters, services, graphs once) | `main.py` |
+| Command policy | `CommandPolicy` on each command class: who may run it, what it proposes instead of failing (rule 3) | `application/operations/command_policy.py` |
+| Card renderers | one `CardRenderer` per `ReviewKind`: title, body, option labels, evidence shown | `application/review/cards/` |
+| Wiring | one module class per context (`LedgerModule`, `ApiModule`, …); `Container` builds them in order | `composition/`, `main.py` |
 
 - Dependencies are passed to constructors (constructor injection). No global singletons except the `Container` instance built in `create_app()`.
+- A new command declares its `policy`; the `ModeAuthorizer` reads it and keeps no lists of command types.
+- A new `ReviewKind` needs its renderer in `CardBuilder._RENDERERS`, or the builder refuses to start.
+- A service that only reads one area takes `IReadViews[<view>]` (`ports/read_views.py`), not the whole factory.
 - Route handlers and graph nodes are thin: they translate input, call one service, and translate the `Result`.
 - Spec text that writes `norm(x)` means `TextNormalizer.normalize(x)`.
 
