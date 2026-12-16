@@ -28,7 +28,7 @@ def test_account_purge_erases_everything(api: ApiHarness) -> None:
     done = api.client.post(f"/api/purge/{prepared.json()['id']}/confirm", json={"confirm": "DELETE"})
     assert done.status_code == 200, done.text
 
-    assert sorted(p.name for p in api.data_dir.iterdir()) == [".lock", "secret.key"]
+    assert sorted(p.name for p in api.data_dir.iterdir()) == [".lock"]   # the key is on its own volume
     assert list(files_dir.iterdir()) == []
     assert api.client.get("/api/setup/status").json() == {"owner_exists": False, "capabilities_configured": []}
     assert stale.get("/api/settings").status_code == 409   # setup required

@@ -17,15 +17,15 @@ FROM python:3.11-slim AS runtime
 
 
 # Two OS users (architecture.md §2, AD-14):
-#  - app:     runs the server, owns /app/data and /app/files (0700).
+#  - app:     runs the server, owns /app/data, /app/files and /app/keys (0700).
 #  - sandbox: runs generated Python (Epic 12); no home, no login, no access to data or files.
 RUN groupadd --system --gid 1000 app \
  && useradd --system --uid 1000 --gid app --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin app \
  && groupadd --system --gid 1001 sandbox \
  && useradd --system --uid 1001 --gid sandbox --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin sandbox \
- && mkdir -p /app/data /app/files \
- && chown app:app /app/data /app/files \
- && chmod 0700 /app/data /app/files
+ && mkdir -p /app/data /app/files /app/keys \
+ && chown app:app /app/data /app/files /app/keys \
+ && chmod 0700 /app/data /app/files /app/keys
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \

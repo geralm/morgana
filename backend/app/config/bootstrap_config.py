@@ -16,15 +16,19 @@ class BootstrapConfig:
 
     data_dir: Path = Path("/app/data")
     files_dir: Path = Path("/app/files")
+    keys_dir: Path = Path("/app/keys")       # the instance key, on its own volume (DL-162)
     log_level: str = "INFO"
     models_dir: Path | None = None   # docingest models (APP_MODELS_DIR); unset = document reading off (DL-54)
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> Result["BootstrapConfig", ErrorDetail]:
+        data_dir = Path(environ.get("APP_DATA_DIR", "/app/data"))
         return Result.ok(
             cls(
-                data_dir=Path(environ.get("APP_DATA_DIR", "/app/data")),
+                data_dir=data_dir,
                 files_dir=Path(environ.get("APP_FILES_DIR", "/app/files")),
+                # Unset: `keys` beside the data folder (/app/keys in the image).
+                keys_dir=Path(environ.get("APP_KEYS_DIR") or data_dir.parent / "keys"),
                 log_level=environ.get("APP_LOG_LEVEL", "INFO").upper(),
                 models_dir=Path(environ["APP_MODELS_DIR"]) if environ.get("APP_MODELS_DIR") else None,
             )

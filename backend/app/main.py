@@ -32,6 +32,7 @@ from app.adapters.persistence.sqlite.sqlite_unit_of_work import SqliteUnitOfWork
 from app.adapters.sandbox.subprocess.subprocess_sandbox import SubprocessSandbox
 from app.adapters.secrets.file_secret_store import FileSecretStore
 from app.adapters.secrets.secret_key_file import SecretKeyFile
+from app.adapters.secrets.secret_key_move import SecretKeyMove
 from app.adapters.security.argon2_password_hasher import Argon2PasswordHasher
 from app.adapters.storage.encrypting.encrypting_storage_provider import EncryptingStorageProvider
 from app.adapters.storage.local.local_storage_provider import LocalStorageProvider
@@ -289,7 +290,8 @@ class Container:
         self.unit_of_work_factory = SqliteUnitOfWorkFactory(self.codec)
         self.instance_store = InstanceStore(config.data_dir / "finance.db", self.unit_of_work_factory,
                                             self._database)
-        self.secret_key = SecretKeyFile(config.data_dir / "secret.key")
+        self.secret_key_move = SecretKeyMove(config.data_dir / "secret.key", config.keys_dir / "secret.key")
+        self.secret_key = SecretKeyFile(config.keys_dir / "secret.key")
         self.secrets = FileSecretStore(config.data_dir / "secrets.enc", self.secret_key)
         self.password_hasher = Argon2PasswordHasher()
         # NFR-6, DL-14: documents and audio are encrypted at rest with the instance key.
@@ -508,10 +510,13 @@ class Container:
 
     def start(self) -> Result[None, ErrorDetail]:
         """Checks that must pass before serving: one worker only, in every mode (AD-13, DL-34);
-        the instance key exists or is created (architecture.md §4)."""
+        the instance key is moved to its own volume (DL-162), then exists or is created (architecture.md §4)."""
         guarded = self.single_process_guard.acquire()
         if not guarded.is_success:
             return guarded.propagate()
+        moved = self.secret_key_move.run()   # before the key is first read (DL-162)
+        if not moved.is_success:
+            return moved.propagate()
         key = self.secret_key.fernet()
         if not key.is_success:
             return key.propagate()
