@@ -80,13 +80,13 @@ class RegistrationMatcher:
                                   exponent.value if exponent is not None and exponent.is_success else 2)
         movements = await uow.movements.find(Filter.where(lifecycle=Lifecycle.ACTIVE))
         if not movements.is_success:
-            return movements
+            return movements.propagate()
         evidence = await uow.evidence.find(Filter.all())
         if not evidence.is_success:
-            return evidence
+            return evidence.propagate()
         documents = await uow.documents.find(Filter.all())
         if not documents.is_success:
-            return documents
+            return documents.propagate()
         docs = {d.id: d for d in documents.value}
         from_document = {e.movement_id for e in evidence.value
                          if e.kind in (EvidenceKind.PHOTO, EvidenceKind.DOCUMENT_TEXT)}

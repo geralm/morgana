@@ -42,10 +42,10 @@ class AssistantGraph:
                   on_token: Callable[[str], Awaitable[None]]) -> Result[TurnOutcome, ErrorDetail]:
         resolved = await self._llm.resolve()
         if not resolved.is_success:
-            return resolved
+            return resolved.propagate()
         model = resolved.value.chat_model()
         if not model.is_success:
-            return model   # capability_unavailable (A22)
+            return model.propagate()   # capability_unavailable (A22)
         tools = self._binder.tools_for(turn.facts.mode, turn)
         bound = model.value.bind_tools(tools)
 

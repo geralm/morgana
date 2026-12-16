@@ -79,7 +79,7 @@ class AnalysisDataset:
             }
         for found in reads.values():
             if not found.is_success:
-                return found
+                return found.propagate()
         v = {k: r.value for k, r in reads.items()}
         accounts = {a.id: a for a in v["accounts"]}
         account_id: str | None = None

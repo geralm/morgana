@@ -37,7 +37,7 @@ class DocumentFiles:
             for document_id in dict.fromkeys(document_ids):
                 document = await uow.documents.get(document_id)
                 if not document.is_success:
-                    return document
+                    return document.propagate()
                 d = document.value
                 if d is not None and (d.storage_key or d.filename):
                     found[d.id] = AttachedFile(d.id, d.filename or d.id, d.mime_type or "", d.kind.value,
@@ -48,13 +48,13 @@ class DocumentFiles:
         async with self._units.read() as uow:
             found = await uow.documents.get(document_id)
         if not found.is_success:
-            return found
+            return found.propagate()
         document = found.value
         if document is None or not document.storage_key:   # text messages have no file
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "This document has no file.",
                                                                 {"id": document_id}))
         data = await self._storage.get(document.storage_key)
         if not data.is_success:
-            return data
+            return data.propagate()
         return Result.ok(DocumentFile(data.value, document.mime_type or "application/octet-stream",
                                       document.filename or document.id))

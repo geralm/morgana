@@ -82,7 +82,7 @@ class CommandSerializer:
             for item in data.get("commands", []):
                 parsed = self.from_json(item)
                 if not parsed.is_success:
-                    return parsed
+                    return parsed.propagate()
                 commands.append(parsed.value)
             return Result.ok(BulkCommand(label=str(data.get("label", "")), commands=commands))
         command_type = COMMAND_TYPES.get(str(name))

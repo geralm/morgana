@@ -36,7 +36,7 @@ class ConversationStore:
             if self._last is None:
                 latest = await uow.messages.find(Filter.all(), order_by=["-created_at"], limit=1)
                 if not latest.is_success:
-                    return latest
+                    return latest.propagate()
                 self._last = latest.value[0].created_at if latest.value else None
             at = self._clock.now()
             if self._last is not None and at <= self._last:
@@ -46,10 +46,10 @@ class ConversationStore:
                                           attachments_json=attachments or [], created_at=at)
             added = await uow.messages.add(message)
             if not added.is_success:
-                return added
+                return added.propagate()
             committed = await uow.commit()
             if not committed.is_success:
-                return committed
+                return committed.propagate()
             self._last = at
         return Result.ok(message)
 
@@ -71,7 +71,7 @@ class ConversationStore:
         async with self._units.begin() as uow:
             found = await uow.messages.find(Filter.all(), order_by=["-created_at"])
             if not found.is_success:
-                return found
+                return found.propagate()
             holder = next((m for m in found.value if holder_card_id in m.cards_json), None)
             if holder is None:
                 return Result.ok(None)
@@ -80,10 +80,10 @@ class ConversationStore:
                 return Result.ok(holder.id)
             updated = await uow.messages.update(dataclasses.replace(holder, cards_json=[*holder.cards_json, *new]))
             if not updated.is_success:
-                return updated
+                return updated.propagate()
             committed = await uow.commit()
             if not committed.is_success:
-                return committed
+                return committed.propagate()
         return Result.ok(holder.id)
 
     async def page(self, before: datetime | None = None, limit: int = 30) -> Result[list[ConversationMessage], ErrorDetail]:

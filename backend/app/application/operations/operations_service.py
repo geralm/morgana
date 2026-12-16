@@ -89,11 +89,11 @@ class OperationsService:
         async with self._units.read() as uow:
             settings = await uow.settings.get()
             if not settings.is_success:
-                return settings
+                return settings.propagate()
             mode = settings.value.mode if settings.value else Mode.PILOT
             decision = self._authorizer.before(command, ctx, mode)
             if not decision.is_success:
-                return decision
+                return decision.propagate()
             # FR-MOV-3, DL-67: a refund or reimbursement that may belong to several expenses is one card
             # (which one?) in every mode; it is registered when the owner chooses.
             # FR-EXT-5, DL-94: a movement whose type is unclear is never registered; a card asks which type.
@@ -103,21 +103,21 @@ class OperationsService:
             rest = [m for m in known if len(set(m.links_to)) <= 1]
             routed = await self._matcher.route(RegisterMovementsCommand(movements=rest), uow, settings.value)
         if not routed.is_success:
-            return routed
+            return routed.propagate()
         plan = routed.value
         remaining = plan.command()
         done: Result[OperationResult, ErrorDetail] | None = None
         if remaining is not None:
             done = await self._execute(remaining, ctx)
             if not done.is_success:
-                return done
+                return done.propagate()
         asked: list[str] = []
         decisions: list[dict[str, Any]] = []
         automatic = mode is Mode.AUTOMATIC and ctx.actor.acts_for_agent
         if plan.uncertain or ask_which or unclear:
             opened = await self._ask(plan, ask_which, ctx, mode, unclear)
             if not opened.is_success:
-                return opened
+                return opened.propagate()
             asked = opened.value
             if automatic:
                 # FR-DUP-4, FR-MOV-3, DL-101: Automatic settles the "which one?" cards itself (never unclear types)
@@ -204,7 +204,7 @@ class OperationsService:
         async with self._units.begin() as uow:
             meta = await uow.meta.get()
             if not meta.is_success:
-                return meta
+                return meta.propagate()
             writer = self._writer(uow, Context(Actor.SYSTEM, ctx.trigger_type, ctx.trigger_id), mode)
             ids: list[str] = []
             for question in plan.uncertain:
@@ -225,7 +225,7 @@ class OperationsService:
                                                           meta.value.data_version + 1, ctx.trigger_id)
                 added = await writer.add("review_items", item)   # DL-10: system record, audited
                 if not added.is_success:
-                    return added
+                    return added.propagate()
                 ids.append(item.id)
             for movement in which:
                 candidates = list(dict.fromkeys(movement.links_to))
@@ -239,7 +239,7 @@ class OperationsService:
                                                               meta.value.data_version + 1, ctx.trigger_id)
                 added = await writer.add("review_items", item)
                 if not added.is_success:
-                    return added
+                    return added.propagate()
                 ids.append(item.id)
             for movement in unclear or []:
                 def as_type(kind: MovementType) -> dict[str, Any]:
@@ -254,17 +254,17 @@ class OperationsService:
                 item = self._review_items.unclear_type(incoming, options, meta.value.data_version + 1, ctx.trigger_id)
                 added = await writer.add("review_items", item)
                 if not added.is_success:
-                    return added
+                    return added.propagate()
                 ids.append(item.id)
             group = OperationGroup(id=writer.group_id, label=None, actor=Actor.SYSTEM, mode=mode,
                                    at=self._clock.now())
             added_group = await uow.operation_groups.add(group)
             if not added_group.is_success:
-                return added_group
+                return added_group.propagate()
             open_count = await self._open_review_count(uow)
             committed = await uow.commit()
             if not committed.is_success:
-                return committed
+                return committed.propagate()
         await self._publish(writer, committed.value, open_count)
         return Result.ok(ids)
 
@@ -274,11 +274,11 @@ class OperationsService:
         async with self._units.begin() as uow:
             settings = await uow.settings.get()
             if not settings.is_success:
-                return settings
+                return settings.propagate()
             mode = settings.value.mode if settings.value else Mode.PILOT
             decision = self._authorizer.before(command, ctx, mode)
             if not decision.is_success:
-                return decision
+                return decision.propagate()
 
             writer = self._writer(uow, ctx, mode)
             hc = HandlerContext(uow=uow, writer=writer, settings=settings.value, actor=ctx.actor, mode=mode,
@@ -312,35 +312,35 @@ class OperationsService:
             return Result.ok((OperationResult(status=OperationStatus.NO_CHANGE, mode=mode), None, []))
         outdated = await self._invalidator.bump(uow, writer)   # DL-52, before follow-ups are opened
         if not outdated.is_success:
-            return outdated
+            return outdated.propagate()
         meta = await uow.meta.get()
         if not meta.is_success:
-            return meta
+            return meta.propagate()
         review_ids: list[str] = []
         message_id = ctx.trigger_id
         if hc.follow_ups and ctx.trigger_type is TriggerType.REVIEW and ctx.trigger_id:
             # DL-63: a card born from a tap belongs to the message the tapped card came from
             tapped = await uow.review_items.get(ctx.trigger_id)
             if not tapped.is_success:
-                return tapped
+                return tapped.propagate()
             message_id = tapped.value.message_id if tapped.value is not None else None
         for follow_up in hc.follow_ups:   # date_check (VAL-3, DL-6), total_mismatch (VAL-4)
             item = self._review_items.follow_up(follow_up, meta.value.data_version + 1, message_id)
             added = await writer.add("review_items", item, actor=Actor.SYSTEM)   # DL-10
             if not added.is_success:
-                return added
+                return added.propagate()
             review_ids.append(item.id)
         summary = writer.summary()
         group = OperationGroup(id=writer.group_id, label=ctx.group_label, actor=ctx.actor, mode=mode,
                                summary_json=self._codec.to_dict(summary), at=self._clock.now())
         added_group = await uow.operation_groups.add(group)
         if not added_group.is_success:
-            return added_group
+            return added_group.propagate()
         touched_reviews = review_ids or any(e.record_type == "review_item" for e in writer.entries)
         open_count = await self._open_review_count(uow) if touched_reviews else None
         committed = await uow.commit()
         if not committed.is_success:
-            return committed
+            return committed.propagate()
         return Result.ok((OperationResult(
             status=OperationStatus.COMMITTED, mode=mode, group_id=group.id, data_version=committed.value,
             created_ids=writer.created_ids(), updated_ids=writer.updated_ids(),
@@ -353,23 +353,23 @@ class OperationsService:
         async with self._units.begin() as uow:
             meta = await uow.meta.get()
             if not meta.is_success:
-                return meta
+                return meta.propagate()
             item = self._review_items.proposal(self._authorizer.proposal_kind(command),
                                                self._command_masker.mask(self._serializer.to_json(command)), meta.value.data_version + 1,
                                                ctx.trigger_id, reason)
             writer = self._writer(uow, Context(Actor.SYSTEM, ctx.trigger_type, ctx.trigger_id), mode)
             added = await writer.add("review_items", item)   # DL-10: system record, audited
             if not added.is_success:
-                return added
+                return added.propagate()
             group = OperationGroup(id=writer.group_id, label=None, actor=Actor.SYSTEM, mode=mode,
                                    at=self._clock.now())
             added_group = await uow.operation_groups.add(group)
             if not added_group.is_success:
-                return added_group
+                return added_group.propagate()
             open_count = await self._open_review_count(uow)
             committed = await uow.commit()
             if not committed.is_success:
-                return committed
+                return committed.propagate()
         await self._publish(writer, committed.value, open_count)
         return Result.ok(OperationResult(status=OperationStatus.PROPOSED, mode=mode, group_id=group.id,
                                          data_version=committed.value, review_item_ids=(item.id,)))

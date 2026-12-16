@@ -27,11 +27,11 @@ class _PlanWriter:
                 done = await hc.writer.update(REPOSITORIES[restore.record_type], restore.current, restore.target,
                                               restore.action)
             if not done.is_success:
-                return done
+                return done.propagate()
             if restore.record_type == "movement" and done.value.lifecycle is Lifecycle.ACTIVE:
                 valid = await hc.validate(done.value)
                 if not valid.is_success:
-                    return valid
+                    return valid.propagate()
         hc.report["skipped"] = list(plan.skipped)
         hc.report["conflicts"] = [f"{r.record_type}:{r.record_id}" for r in plan.conflicts]
         return Result.ok(None)
@@ -44,12 +44,12 @@ class UndoGroupHandler:
     async def handle(self, command: UndoGroupCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         group = await hc.require("operation_groups", command.group_id)
         if not group.is_success:
-            return group
+            return group.propagate()
         if group.value.undone_by is not None:
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("already_undone", "This change was already undone."))
         plan = await self._planner.plan_group(hc.uow, command.group_id)
         if not plan.is_success:
-            return plan
+            return plan.propagate()
         if plan.value.conflicts and not command.preview and not (hc.is_owner and command.confirm_overwrite):
             # DL-11: later changes would be overwritten. The owner previews, then confirms; an agent proposes.
             return Result.fail(ErrorType.CONFLICT, ErrorDetail(
@@ -57,7 +57,7 @@ class UndoGroupHandler:
                 {"records": [f"{r.record_type}:{r.record_id}" for r in plan.value.conflicts]}))
         applied = await _PlanWriter.apply(plan.value, hc)
         if not applied.is_success:
-            return applied
+            return applied.propagate()
         marked = await hc.uow.operation_groups.update(dataclasses.replace(group.value, undone_by=hc.writer.group_id))
         return marked if not marked.is_success else Result.ok(None)
 
@@ -69,5 +69,5 @@ class RevertRecordHandler:
     async def handle(self, command: RevertRecordCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         plan = await self._planner.plan_revert(hc.uow, command.record_type, command.record_id, command.to_version)
         if not plan.is_success:
-            return plan
+            return plan.propagate()
         return await _PlanWriter.apply(plan.value, hc)

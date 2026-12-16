@@ -134,7 +134,7 @@ class TableRepository(Generic[T]):
     async def get(self, id: str) -> Result[T | None, ErrorDetail]:
         loaded = await self._load()
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         row = loaded.value.rows.get(id)
         return Result.ok(None) if row is None else self._decode(row)
 
@@ -143,7 +143,7 @@ class TableRepository(Generic[T]):
     ) -> Result[list[T], ErrorDetail]:
         loaded = await self._load()
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         rows = [r for r in loaded.value.rows.values() if self._matcher.matches(r, where)]
         # Without an order, rows come back by id, so both stores answer identically (DL-25 parity).
         for key in reversed(order_by or ["id"]):
@@ -154,7 +154,7 @@ class TableRepository(Generic[T]):
         for row in rows:
             decoded = self._decode(row)
             if not decoded.is_success:
-                return decoded
+                return decoded.propagate()
             entities.append(decoded.value)
         return Result.ok(entities)
 
@@ -170,7 +170,7 @@ class TableRepository(Generic[T]):
             return _Failure.read_only()
         loaded = await self._load()
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         table = loaded.value
         if table.rows.pop(id, None) is None:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Record not found."))
@@ -184,7 +184,7 @@ class TableRepository(Generic[T]):
             return _Failure.read_only()
         loaded = await self._load()
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         table = loaded.value
         row = self._codec.to_dict(entity)
         key = row["id"]
@@ -237,14 +237,14 @@ class AppendOnlyTableRepository(Generic[T]):
         for id in ids:
             current = await self._inner.get(id)
             if not current.is_success:
-                return current
+                return current.propagate()
             if current.value is not None:
                 purged = {"purged": True}
                 updated = await self._inner.update(
                     dataclasses.replace(current.value, before_json=purged, after_json=purged)  # type: ignore[type-var]
                 )
                 if not updated.is_success:
-                    return updated
+                    return updated.propagate()
         return Result.ok(None)
 
 
@@ -287,7 +287,7 @@ class MetaRepository(SingleRowRepository[Meta]):
     async def get(self) -> Result[Meta, ErrorDetail]:  # type: ignore[override]
         current = await super().get()
         if not current.is_success:
-            return current
+            return current.propagate()
         return Result.ok(current.value if current.value is not None else Meta())
 
 
@@ -329,14 +329,14 @@ class TableUnitOfWork:
             return Result.fail(ErrorType.INTERNAL_ERROR, ErrorDetail("unexpected", "Already committed."))
         meta = await self.meta.get()
         if not meta.is_success:
-            return meta
+            return meta.propagate()
         new_version = meta.value.data_version
         # Only financial tables advance the data version (DL-41): logins, usage and chat do not.
         if any(s.versioned and s.name in self._tables.dirty for s in TABLES.values() if s.name != "meta"):
             new_version += 1
             saved = await self.meta.save(dataclasses.replace(meta.value, data_version=new_version))
             if not saved.is_success:
-                return saved
+                return saved.propagate()
         changes = [self._tables.loaded[s.name] for s in TABLES.values() if s.name in self._tables.dirty]
         try:
             await asyncio.to_thread(self._store.save, changes)

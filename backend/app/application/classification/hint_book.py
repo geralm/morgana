@@ -24,9 +24,9 @@ class HintBook:
                                          .and_("key_norm", FilterOp.IN, sorted({k.key_norm for k in wanted})))
             categories = await uow.categories.find(Filter.where(lifecycle=Lifecycle.ACTIVE))
         if not found.is_success:
-            return found
+            return found.propagate()
         if not categories.is_success:
-            return categories
+            return categories.propagate()
         usable = {c.id for c in categories.value if c.kind is CategoryKind.CATEGORY}
         hints = {HintKey(h.key_type, h.key_norm): h for h in found.value if h.category_id in usable}
         return Result.ok({k: hints[k] for k in wanted if k in hints})
@@ -38,8 +38,8 @@ class HintBook:
             found = await uow.hints.find(Filter.where(lifecycle=Lifecycle.ACTIVE, key_type=HintKeyType.ITEM_TEXT))
             categories = await uow.categories.find(Filter.where(lifecycle=Lifecycle.ACTIVE))
         if not found.is_success:
-            return found
+            return found.propagate()
         if not categories.is_success:
-            return categories
+            return categories.propagate()
         usable = {c.id for c in categories.value if c.kind is CategoryKind.CATEGORY}
         return Result.ok([h for h in found.value if h.category_id in usable])

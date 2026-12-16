@@ -20,11 +20,11 @@ class UnprocessedQueries:
         async with self._units.read() as uow:
             found = await uow.unprocessed.find(where, order_by=["-created_at"])
             if not found.is_success:
-                return found
+                return found.propagate()
             ids = sorted({i.document_id for i in found.value})
             documents = await uow.documents.find(Filter.all().and_("id", FilterOp.IN, ids)) if ids else Result.ok([])
             if not documents.is_success:
-                return documents
+                return documents.propagate()
         by_id = {d.id: d for d in documents.value}
         return Result.ok([self._row(i, by_id.get(i.document_id)) for i in found.value])
 
@@ -35,7 +35,7 @@ class UnprocessedQueries:
             return Result.ok(None)
         listed = await self.list()
         if not listed.is_success:
-            return listed
+            return listed.propagate()
         wanted = set(document_ids)
         items = [{"unprocessed_id": r["id"], "filename": r["filename"], "part": r["part"],
                   "reason_code": r["reason_code"], "reason_text": r["reason_text"], "has_file": r["has_file"]}

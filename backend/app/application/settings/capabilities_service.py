@@ -72,14 +72,14 @@ class CapabilitiesService:
         if key is None:
             current = await self._current()
             if not current.is_success:
-                return current
+                return current.propagate()
             saved = current.value.get(capability.value) or {}
             same = saved.get("provider") == provider.value and (
                 provider is not ProviderKind.LOCAL or (saved.get("endpoint") or "") == endpoint.strip())
             if same and saved.get("secret_name"):
                 stored = await self._secrets.get(saved["secret_name"])
                 if not stored.is_success:
-                    return stored
+                    return stored.propagate()
                 key = stored.value
         if key is None and provider is not ProviderKind.LOCAL:
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
@@ -89,7 +89,7 @@ class CapabilitiesService:
     async def view(self) -> Result[list[CapabilityView], ErrorDetail]:
         current = await self._current()
         if not current.is_success:
-            return current
+            return current.propagate()
         views: list[CapabilityView] = []
         for capability in Capability:
             config = current.value.get(capability.value)
@@ -97,7 +97,7 @@ class CapabilitiesService:
                 continue
             masked = await self._secrets.masked(config["secret_name"]) if config.get("secret_name") else Result.ok(None)
             if not masked.is_success:
-                return masked
+                return masked.propagate()
             views.append(CapabilityView(capability, ProviderKind(config["provider"]), config["model"],
                                         config.get("endpoint"), masked.value, self._price(config.get("price_in_micros")),
                                         self._price(config.get("price_out_micros"))))
@@ -106,7 +106,7 @@ class CapabilitiesService:
     async def configure(self, updates: dict[Capability, CapabilityInput | None]) -> Result[list[CapabilityView], ErrorDetail]:
         current = await self._current()
         if not current.is_success:
-            return current
+            return current.propagate()
         configs = dict(current.value)
         removed: list[str] = []
         problems: dict[str, str] = {}
@@ -128,11 +128,11 @@ class CapabilitiesService:
             if update is not None and update.api_key:
                 stored = await self._secrets.set(self._secret_name(capability), update.api_key.strip())
                 if not stored.is_success:
-                    return stored
+                    return stored.propagate()
         saved = await self._operations.execute(UpdateSettingsCommand(capabilities=configs),
                                                Context(Actor.USER_DASHBOARD, TriggerType.DASHBOARD))
         if not saved.is_success:
-            return saved
+            return saved.propagate()
         for secret_name in filter(None, removed):
             await self._secrets.delete(secret_name)
         return await self.view()
@@ -141,7 +141,7 @@ class CapabilitiesService:
         async with self._units.read() as uow:
             settings = await uow.settings.get()
         if not settings.is_success:
-            return settings
+            return settings.propagate()
         if settings.value is None:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("setup_required", "Finish setting up the app first."))
         return Result.ok(dict(settings.value.capabilities_json))

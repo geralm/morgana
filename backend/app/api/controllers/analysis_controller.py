@@ -127,7 +127,7 @@ class AnalysisController:
             return self._invalid("Give months or one or more periods.")
         facts = await self._facts.turn_facts()
         if not facts.is_success:
-            return facts
+            return facts.propagate()
         today = facts.value.today
         if months is not None:
             return Result.ok(MonthPeriods().last(months, today))

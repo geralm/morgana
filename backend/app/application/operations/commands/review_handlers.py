@@ -31,7 +31,7 @@ class _Cards:
     async def open_item(hc: HandlerContext, review_item_id: str) -> Result[ReviewItem, ErrorDetail]:
         found = await hc.require("review_items", review_item_id)
         if not found.is_success:
-            return found
+            return found.propagate()
         item: ReviewItem = found.value
         if item.status is not ReviewStatus.OPEN:
             return Result.fail(ErrorType.CONFLICT, ErrorDetail(
@@ -72,14 +72,14 @@ class ResolveReviewHandler:
     async def handle(self, command: ResolveReviewCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         loaded = await _Cards.open_item(hc, command.review_item_id)
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         item = loaded.value
         current = _Cards.check_version(item, command.card_version)
         if not current.is_success:
-            return current
+            return current.propagate()
         applied = await self.apply_option(item, command.option_id, hc)
         if not applied.is_success:
-            return applied
+            return applied.propagate()
         resolution = {"option_id": command.option_id,
                       "decision": self.DECISIONS.get(command.option_id, "chosen")}
         return await _Cards.close(hc, item, ReviewStatus.RESOLVED, resolution)
@@ -114,7 +114,7 @@ class ResolveReviewHandler:
 
     async def _run(self, stored: Result[Any, ErrorDetail], hc: HandlerContext) -> Result[None, ErrorDetail]:
         if not stored.is_success:
-            return stored
+            return stored.propagate()
         return await self._dispatcher.run(stored.value, hc)
 
 
@@ -132,13 +132,13 @@ class DecideReviewHandler:
         for choice in command.choices:
             decided = await self._decide(choice, hc)
             if not decided.is_success:
-                return decided
+                return decided.propagate()
         return _OK
 
     async def _decide(self, choice: DecisionChoice, hc: HandlerContext) -> Result[None, ErrorDetail]:
         loaded = await _Cards.open_item(hc, choice.review_item_id)
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         item = loaded.value
         if item.kind not in self.DECIDABLE:   # DL-107: unclear types and proposals stay with the owner
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
@@ -148,7 +148,7 @@ class DecideReviewHandler:
         else:
             applied = await self._resolve.apply_option(item, choice.option_id, hc)
         if not applied.is_success:
-            return applied
+            return applied.propagate()
         resolution = {"option_id": choice.option_id, "decision": "chosen", "decided_by": "agent",
                       "group_id": hc.writer.group_id}   # the decision's group: Undo and Review use it
         return await _Cards.close(hc, item, ReviewStatus.RESOLVED, resolution)
@@ -178,7 +178,7 @@ class ReviseDecisionHandler:
     async def handle(self, command: ReviseDecisionCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         found = await hc.require("review_items", command.review_item_id)
         if not found.is_success:
-            return found
+            return found.propagate()
         item: ReviewItem = found.value
         decided = item.resolution_json or {}
         if item.status is not ReviewStatus.RESOLVED or decided.get("decided_by") != "agent":
@@ -187,7 +187,7 @@ class ReviseDecisionHandler:
                 {"id": item.id, "status": item.status.value}))
         current = _Cards.check_version(item, command.card_version)
         if not current.is_success:
-            return current
+            return current.propagate()
         if command.option_id == decided.get("option_id"):
             return _OK   # the owner keeps the agent's choice
         if item.kind is not ReviewKind.CLASSIFICATION:
@@ -195,17 +195,17 @@ class ReviseDecisionHandler:
             undone = await self._dispatcher.run(UndoGroupCommand(group_id=str(decided.get("group_id")),
                                                                  confirm_overwrite=command.confirm_overwrite), hc)
             if not undone.is_success:
-                return undone
+                return undone.propagate()
             reloaded = await hc.require("review_items", item.id)
             if not reloaded.is_success:
-                return reloaded
+                return reloaded.propagate()
             item = reloaded.value
         elif command.option_id == "skip":
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
                 "invalid_input", "To remove the agent's categories, undo the decision.", {"option_id": "skip"}))
         applied = await self._resolve.apply_option(item, command.option_id, hc)
         if not applied.is_success:
-            return applied
+            return applied.propagate()
         resolution = {"option_id": command.option_id, "decision": "chosen", "decided_by": "user",
                       "revised_from": decided.get("option_id")}
         return await _Cards.close(hc, item, ReviewStatus.RESOLVED, resolution)
@@ -215,7 +215,7 @@ class DismissReviewHandler:
     async def handle(self, command: DismissReviewCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         loaded = await _Cards.open_item(hc, command.review_item_id)
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         return await _Cards.close(hc, loaded.value, ReviewStatus.DISMISSED, {"decision": "dismissed"})
 
 
@@ -236,13 +236,13 @@ class ResolveBatchHandler:
         for choice in command.choices:
             loaded = await _Cards.open_item(hc, choice.review_item_id)
             if not loaded.is_success:
-                return loaded
+                return loaded.propagate()
             if loaded.value.kind is not ReviewKind.CLASSIFICATION or not loaded.value.batchable:
                 refused.append(choice.review_item_id)
                 continue
             current = _Cards.check_version(loaded.value, choice.card_version)
             if not current.is_success:
-                return current
+                return current.propagate()
         if refused:
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
                 "batch_not_allowed", "Only classification suggestions can be confirmed together.",
@@ -252,7 +252,7 @@ class ResolveBatchHandler:
                 review_item_id=choice.review_item_id, card_version=choice.card_version,
                 option_id=choice.option_id), hc)
             if not done.is_success:
-                return done
+                return done.propagate()
         return _OK
 
 

@@ -67,9 +67,9 @@ class MovementQueries:
                                              limit=max(1, min(limit, self.MAX_ROWS)))
             accounts = await uow.accounts.find(Filter.all())
         if not found.is_success:
-            return found
+            return found.propagate()
         if not accounts.is_success:
-            return accounts
+            return accounts.propagate()
         names = {a.id: a.name for a in accounts.value}
         return Result.ok([self._row(m, names) for m in found.value])
 
@@ -91,7 +91,7 @@ class MovementQueries:
         async with self._units.read() as uow:
             movement = await uow.movements.get(movement_id)
             if not movement.is_success:
-                return movement
+                return movement.propagate()
             if movement.value is None:
                 return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Movement not found.", {"id": movement_id}))
             items = await uow.items.find(Filter.where(movement_id=movement_id), order_by=["position"])

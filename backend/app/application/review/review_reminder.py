@@ -53,7 +53,7 @@ class ReviewReminder:
             async with self._units.read() as uow:
                 settings = await uow.settings.get()
                 if not settings.is_success:
-                    return settings
+                    return settings.propagate()
                 s = settings.value
                 if s is None or (s.last_review_reminder_at is not None
                                  and now - s.last_review_reminder_at < self.QUIET_FOR):
@@ -61,18 +61,18 @@ class ReviewReminder:
                 old = await uow.review_items.find(Filter.where(status=ReviewStatus.OPEN)
                                                   .and_("created_at", FilterOp.LT, now - self.OLDER_THAN))
             if not old.is_success:
-                return old
+                return old.propagate()
             count = len(old.value)
             if count == 0:
                 return Result.ok(None)
             recorded = await self._operations.execute(RecordReviewReminderCommand(),
                                                       Context(Actor.SYSTEM, TriggerType.REVIEW))
             if not recorded.is_success:
-                return recorded
+                return recorded.propagate()
             text = CardText(s.language, s.home_currency, self._currencies)
             content = text.t("reminder.one" if count == 1 else "reminder.many", count=str(count))
             stored = await self._store.add(self._ids.new_id(), MessageRole.ASSISTANT, content)
             if not stored.is_success:
-                return stored
+                return stored.propagate()
             await self._events.publish(DomainEvent(EventType.MESSAGE_DONE, {"message_id": stored.value.id, "cards": []}))
             return Result.ok(Reminder(stored.value.id, stored.value.content, count, stored.value.created_at))

@@ -51,7 +51,7 @@ class SandboxTables:
         types = filters.types or (MovementType.EXPENSE,)
         loaded = await self._dataset.load(date_from, date_to, filters, types)
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         ds = loaded.value
         rows, pending = self._movements(ds, filters) if kind == "movements" else self._items(ds, filters)
         rows.sort(key=lambda r: (r["date"] or "", r.get("id") or r.get("movement_id") or "", r.get("text") or ""))

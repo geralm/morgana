@@ -48,13 +48,13 @@ class UsageReport:
         async with self._units.read() as uow:
             settings = await uow.settings.get()
             if not settings.is_success:
-                return settings
+                return settings.propagate()
             zone = zoneinfo.ZoneInfo(settings.value.timezone) if settings.value and settings.value.timezone else timezone.utc
             start = first.replace(tzinfo=zone).astimezone(timezone.utc)
             end = next_month.replace(tzinfo=zone).astimezone(timezone.utc)
             rows = await uow.usage.find(Filter.all().and_("at", FilterOp.GE, start).and_("at", FilterOp.LT, end))
         if not rows.is_success:
-            return rows
+            return rows.propagate()
         totals: list[CapabilityUsage] = []
         for capability in Capability:
             mine = [r for r in rows.value if r.capability is capability]

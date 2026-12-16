@@ -98,15 +98,15 @@ class ExcelExporter:
         async with self._units.read() as uow:
             settings = await uow.settings.get()
         if not settings.is_success:
-            return settings
+            return settings.propagate()
         language = settings.value.language if settings.value else "en"
         currency = (settings.value.home_currency if settings.value else None) or "EUR"
         exponent = self._currencies.exponent(currency)
         if not exponent.is_success:
-            return exponent
+            return exponent.propagate()
         loaded = await self._dataset.load(date_from, date_to, filters, filters.types)
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         ds = loaded.value
         text = self._labels.of(language)
         categories = self._dataset.expand(ds, filters.category_ids)
@@ -137,11 +137,11 @@ class ExcelExporter:
                   Sheet(text["notes"], text["notes_cols"], notes)]
         data = self._writer.write(sheets)
         if not data.is_success:
-            return data
+            return data.propagate()
         export_id = self._ids.new_id()
         stored = await self._storage.put(self._key(export_id), data.value, _XLSX)
         if not stored.is_success:
-            return stored
+            return stored.propagate()
         return Result.ok(ExportRef(export_id, self.filename(export_id), len(movement_rows), len(product_rows),
                                    pending, ds.data_version))
 

@@ -70,16 +70,16 @@ class SetupService:
     async def status(self) -> Result[SetupStatus, ErrorDetail]:
         chosen = self._instance.chosen()
         if not chosen.is_success:
-            return chosen
+            return chosen.propagate()
         if not self._instance.is_open():
             return Result.ok(SetupStatus(owner_exists=False, persistence=chosen.value))
         async with self._units.read() as uow:
             owners = await uow.owner.find(Filter.all())
             settings = await uow.settings.get()
         if not owners.is_success:
-            return owners
+            return owners.propagate()
         if not settings.is_success:
-            return settings
+            return settings.propagate()
         configured = sorted(name for name, config in (settings.value.capabilities_json if settings.value else {}).items()
                             if isinstance(config, dict) and config.get("provider"))
         return Result.ok(SetupStatus(owner_exists=bool(owners.value), capabilities_configured=configured,
@@ -105,28 +105,28 @@ class SetupService:
                 return Result.fail(ErrorType.CONFLICT, ErrorDetail("already_set_up", "The instance is already set up."))
             opened = self._instance.choose_and_open(request.persistence)
             if not opened.is_success:
-                return opened
+                return opened.propagate()
             seeded = await self._initializer.ensure_initialized(opened.value)
             if not seeded.is_success:
-                return seeded
+                return seeded.propagate()
             settings = await self._operations.execute(
                 UpdateSettingsCommand(home_currency=request.home_currency, timezone=request.timezone,
                                       language=LanguageCatalog().from_browser(request.language)),
                 Context(Actor.USER_DASHBOARD, TriggerType.DASHBOARD))
             if not settings.is_success:
-                return settings
+                return settings.propagate()
             catalog = await self._seeder.ensure_seeded()   # in the language just chosen (DL-74)
             if not catalog.is_success:
-                return catalog
+                return catalog.propagate()
             password_hash = await asyncio.to_thread(self._hasher.hash, request.password)
             async with self._units.begin() as uow:   # DL-41: not financial data, not audited
                 added = await uow.owner.add(Owner(id=self._ids.new_id(), password_hash=password_hash,
                                                   created_at=self._clock.now()))
                 if not added.is_success:
-                    return added
+                    return added.propagate()
                 committed = await uow.commit()
                 if not committed.is_success:
-                    return committed
+                    return committed.propagate()
             self._complete = True
         return await self.status()
 

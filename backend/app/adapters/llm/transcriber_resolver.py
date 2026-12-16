@@ -20,7 +20,7 @@ class TranscriberResolver:
     async def resolve(self) -> Result[ITranscriber, ErrorDetail]:
         found = await self._models.provider(Capability.TRANSCRIPTION)
         if not found.is_success:
-            return found
+            return found.propagate()
         if found.value is None or found.value[0] not in (ProviderKind.OPENAI, ProviderKind.LOCAL):
             return Result.ok(DisabledCapability(Capability.TRANSCRIPTION))
         provider, who, endpoint, key, _callbacks = found.value

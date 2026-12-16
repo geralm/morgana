@@ -68,11 +68,11 @@ class ClassifyHandler:
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("invalid_input", "Nothing to classify."))
         categories = await hc.categories()
         if not categories.is_success:
-            return categories
+            return categories.propagate()
         for entry in command.classifications:
             done = await self._one(entry, categories.value, hc)
             if not done.is_success:
-                return done
+                return done.propagate()
         return _OK
 
     def _source(self, entry: Classification, hc: HandlerContext) -> tuple[ValueSource, ValueStatus]:
@@ -91,7 +91,7 @@ class ClassifyHandler:
         repository = "items" if entry.record_type == "item" else "movements"
         current = await hc.require(repository, entry.record_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         record: Item | Movement = current.value
         if record.lifecycle is not Lifecycle.ACTIVE:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "The record was deleted.",
@@ -99,7 +99,7 @@ class ClassifyHandler:
         if isinstance(record, Movement):
             items = await hc.uow.items.find(Filter.where(movement_id=record.id, lifecycle=Lifecycle.ACTIVE))
             if not items.is_success:
-                return items
+                return items.propagate()
             if items.value and entry.category_id is not None:
                 return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
                     "classify_items", "This movement has products: classify the products instead.",
@@ -107,11 +107,11 @@ class ClassifyHandler:
         if entry.category_id is not None:
             checked = _Catalog.check(entry.category_id, CategoryKind.CATEGORY, categories, "category_id")
             if not checked.is_success:
-                return checked
+                return checked.propagate()
         for tag_id in entry.tag_ids or []:
             checked = _Catalog.check(tag_id, CategoryKind.TAG, categories, "tag_ids")
             if not checked.is_success:
-                return checked
+                return checked.propagate()
         source, status = self._source(entry, hc)
         if entry.category_id is not None:
             changes: dict[str, Any] = {"category_id": entry.category_id, "category_source": source,
@@ -122,18 +122,18 @@ class ClassifyHandler:
             if after != record:
                 updated = await hc.writer.update(repository, record, after)
                 if not updated.is_success:
-                    return updated
+                    return updated.propagate()
         if entry.tag_ids is not None:
             tagged = await self._tags(record, list(dict.fromkeys(entry.tag_ids)), source, hc)
             if not tagged.is_success:
-                return tagged
+                return tagged.propagate()
         if entry.category_id is not None and status is ValueStatus.USER_PROVIDED:
             key = (HintKey.of_item(record.original_text, self._normalizer) if isinstance(record, Item)
                    else HintKey.of_merchant(record.merchant, self._normalizer))   # DL-77
             if key is not None:
                 recorded = await self._hints.record(hc, key, entry.category_id, record.id)
                 if not recorded.is_success:
-                    return recorded
+                    return recorded.propagate()
         return _OK
 
     @staticmethod
@@ -151,13 +151,13 @@ class ClassifyHandler:
         owner_field = "item_id" if is_item else "movement_id"
         found = await getattr(hc.uow, repository).find(Filter.where(**{owner_field: record.id}))
         if not found.is_success:
-            return found
+            return found.propagate()
         have = {t.category_id: t for t in found.value}
         for category_id, row in have.items():
             if category_id not in wanted:
                 removed = await hc.writer.remove(repository, row)
                 if not removed.is_success:
-                    return removed
+                    return removed.propagate()
         now = hc.clock.now()
         for category_id in wanted:
             if category_id in have:
@@ -168,7 +168,7 @@ class ClassifyHandler:
                                created_at=now))
             added = await hc.writer.add(repository, row)
             if not added.is_success:
-                return added
+                return added.propagate()
         return _OK
 
 
@@ -186,10 +186,10 @@ class UpdateHintHandler:
                                ErrorDetail("invalid_input", "Give either a hint or a merchant."))
         categories = await hc.categories()
         if not categories.is_success:
-            return categories
+            return categories.propagate()
         checked = _Catalog.check(command.category_id, CategoryKind.CATEGORY, categories.value, "category_id")
         if not checked.is_success:
-            return checked
+            return checked.propagate()
         if command.merchant is not None:
             key = HintKey.of_merchant(command.merchant, self._normalizer)
             if key is None:
@@ -198,7 +198,7 @@ class UpdateHintHandler:
             return recorded if not recorded.is_success else _OK
         current = await hc.require("hints", command.hint_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         hint = current.value
         if hint.lifecycle is not Lifecycle.ACTIVE:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "The hint was deleted.", {"id": hint.id}))
@@ -215,7 +215,7 @@ class DeleteHintHandler:
     async def handle(self, command: DeleteHintCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         current = await hc.require("hints", command.hint_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         if current.value.lifecycle is Lifecycle.DELETED:
             return _OK
         deleted = await hc.writer.set_lifecycle("hints", current.value, Lifecycle.DELETED, AuditAction.SOFT_DELETE)
@@ -235,7 +235,7 @@ class StoreHintEmbeddingsHandler:
             saved = await hc.writer.update("hints", current.value, dataclasses.replace(current.value,
                                                                                      embedding_json=embedding))
             if not saved.is_success:
-                return saved
+                return saved.propagate()
         return _OK
 
 
@@ -258,19 +258,19 @@ class CreateEquivalenceGroupHandler:
             return self._invalid(f"A group needs between 1 and {self._MAX_TEXTS} different product texts.")
         groups = await hc.uow.equivalences.find(Filter.where(lifecycle=Lifecycle.ACTIVE))
         if not groups.is_success:
-            return groups
+            return groups.propagate()
         wanted = self._normalizer.normalize(name)
         if any(self._normalizer.normalize(g.name) == wanted for g in groups.value):
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("name_taken", "A group with this name exists."))
         group = EquivalenceGroup(id=hc.ids.new_id(), name=hc.mask(name) or name)
         added = await hc.writer.add("equivalences", group)
         if not added.is_success:
-            return added
+            return added.propagate()
         for text in texts:
             member = await hc.writer.add("equivalence_members",
                                          EquivalenceMember(id=hc.ids.new_id(), group_id=group.id, item_text_norm=text))
             if not member.is_success:
-                return member
+                return member.propagate()
         return _OK
 
     @staticmethod
@@ -288,7 +288,7 @@ class UpdateEquivalenceGroupHandler:
     async def handle(self, command: UpdateEquivalenceGroupCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         current = await hc.require("equivalences", command.equivalence_group_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         group = current.value
         if group.lifecycle is not Lifecycle.ACTIVE:
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("not_active", "This group was removed."))
@@ -298,7 +298,7 @@ class UpdateEquivalenceGroupHandler:
                 return CreateEquivalenceGroupHandler._invalid("A group needs a name of up to 80 characters.")
             groups = await hc.uow.equivalences.find(Filter.where(lifecycle=Lifecycle.ACTIVE))
             if not groups.is_success:
-                return groups
+                return groups.propagate()
             wanted = self._normalizer.normalize(name)
             if any(g.id != group.id and self._normalizer.normalize(g.name) == wanted for g in groups.value):
                 return Result.fail(ErrorType.CONFLICT, ErrorDetail("name_taken", "A group with this name exists."))
@@ -306,7 +306,7 @@ class UpdateEquivalenceGroupHandler:
             if masked != group.name:
                 updated = await hc.writer.update("equivalences", group, dataclasses.replace(group, name=masked))
                 if not updated.is_success:
-                    return updated
+                    return updated.propagate()
         if command.item_texts is None:
             return _OK
         texts = list(dict.fromkeys(t for t in (self._normalizer.normalize(x) for x in command.item_texts) if t))
@@ -315,19 +315,19 @@ class UpdateEquivalenceGroupHandler:
                 f"A group needs between 1 and {CreateEquivalenceGroupHandler._MAX_TEXTS} different product texts.")
         members = await hc.uow.equivalence_members.find(Filter.where(group_id=group.id))
         if not members.is_success:
-            return members
+            return members.propagate()
         have = {m.item_text_norm: m for m in members.value}
         for text, member in have.items():
             if text not in texts:
                 removed = await hc.writer.remove("equivalence_members", member)
                 if not removed.is_success:
-                    return removed
+                    return removed.propagate()
         for text in texts:
             if text not in have:
                 added = await hc.writer.add("equivalence_members",
                                             EquivalenceMember(id=hc.ids.new_id(), group_id=group.id, item_text_norm=text))
                 if not added.is_success:
-                    return added
+                    return added.propagate()
         return _OK
 
 
@@ -338,7 +338,7 @@ class DeleteEquivalenceGroupHandler:
     async def handle(self, command: DeleteEquivalenceGroupCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         current = await hc.require("equivalences", command.equivalence_group_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         if current.value.lifecycle is Lifecycle.DELETED:
             return _OK
         deleted = await hc.writer.set_lifecycle("equivalences", current.value, Lifecycle.DELETED,

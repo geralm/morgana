@@ -83,7 +83,7 @@ class BackupReader:
         for table in BackupTables.ALL:
             read = self._table(archive, members, table.name, table.entity, table.single)
             if not read.is_success:
-                return read
+                return read.propagate()
             contents.rows[table.attribute] = read.value
             expected = (manifest.get("tables") or {}).get(table.name)
             if expected is not None and expected != len(read.value):
@@ -94,7 +94,7 @@ class BackupReader:
                 continue   # a file already missing when the backup was made: the restored state matches
             checked = self._file(archive, members, entry, documents)
             if not checked.is_success:
-                return checked
+                return checked.propagate()
             contents.files.append(checked.value)
         return Result.ok(contents)
 

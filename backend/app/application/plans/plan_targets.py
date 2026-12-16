@@ -22,7 +22,7 @@ class PlanTargets:
             return Result.ok({})
         found = await uow.audit.find(Filter.all().and_("record_id", FilterOp.IN, ids))
         if not found.is_success:
-            return found
+            return found.propagate()
         latest: dict[str, int | None] = {i: None for i in ids}
         for entry in found.value:
             version = (entry.after_json or {}).get("version")

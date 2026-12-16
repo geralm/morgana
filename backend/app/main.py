@@ -513,10 +513,10 @@ class Container:
         the instance key exists or is created (architecture.md §4)."""
         guarded = self.single_process_guard.acquire()
         if not guarded.is_success:
-            return guarded
+            return guarded.propagate()
         key = self.secret_key.fernet()
         if not key.is_success:
-            return key
+            return key.propagate()
         opened = self.instance_store.open_chosen()   # nothing to open before setup (DL-37)
         return opened if not opened.is_success else Result.ok(None)
 

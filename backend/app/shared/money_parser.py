@@ -24,7 +24,7 @@ class MoneyParser:
     def to_minor(self, text: str, currency: str) -> Result[int, ErrorDetail]:
         exponent = self._currencies.exponent(currency)
         if not exponent.is_success:
-            return exponent
+            return exponent.propagate()
         bare = self._CURRENCY.fullmatch(text)
         match = self._PATTERN.fullmatch(bare.group(1) if bare else text.strip())
         if match is None:
@@ -38,7 +38,7 @@ class MoneyParser:
         """Minor units → plain decimal text ("1200", "EUR" → "12.00"). Formatting only, no arithmetic on totals."""
         exponent = self._currencies.exponent(currency)
         if not exponent.is_success:
-            return exponent
+            return exponent.propagate()
         return Result.ok(f"{Decimal(minor).scaleb(-exponent.value):.{exponent.value}f}")
 
     @staticmethod

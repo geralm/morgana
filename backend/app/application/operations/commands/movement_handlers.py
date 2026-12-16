@@ -71,13 +71,13 @@ class _LinkCleanup:
         for side in ("from_movement_id", "to_movement_id"):
             found = await hc.uow.links.find(Filter.where(**{side: movement_id, "lifecycle": Lifecycle.ACTIVE}))
             if not found.is_success:
-                return found
+                return found.propagate()
             for link in found.value:
                 if keep is not None and keep(link, side):
                     continue
                 done = await hc.writer.set_lifecycle("links", link, Lifecycle.DELETED, AuditAction.UNLINK)
                 if not done.is_success:
-                    return done
+                    return done.propagate()
         return _OK
 
 
@@ -160,21 +160,21 @@ class RegisterMovementsHandler:
         for new in command.movements:
             done = await self._register(new, hc)
             if not done.is_success:
-                return done
+                return done.propagate()
         return _OK
 
     async def _register(self, new: NewMovement, hc: HandlerContext) -> Result[None, ErrorDetail]:
         built = _MovementParts.build(new, hc)
         if not built.is_success:
-            return built
+            return built.propagate()
         parts = built.value
         valid = await hc.validate_draft(MovementDraft(parts.movement, parts.items, parts.discounts,
                                                       parts.item_tags, parts.movement_tags))
         if not valid.is_success:
-            return valid
+            return valid.propagate()
         evidence = await _MovementParts.evidence(new, parts.movement.id, parts.items, hc)
         if not evidence.is_success:
-            return evidence
+            return evidence.propagate()
         asked = self._pending.follow_up(parts.movement, parts.items, evidence.value, foreign=bool(new.foreign_currency))
         if asked is not None:
             hc.follow_ups.append(asked)
@@ -185,7 +185,7 @@ class RegisterMovementsHandler:
         written = await _MovementParts.write(hc, [parts.movement], parts.items, parts.discounts, parts.item_tags,
                                              parts.movement_tags, evidence.value)
         if not written.is_success:
-            return written
+            return written.propagate()
         cards = await self._classification.open(parts.movement, _Suggestions.of(new, parts.movement, parts.items), hc)
         if not cards.is_success or not new.links_to:
             return cards
@@ -269,7 +269,7 @@ class _MovementParts:
         for e in new.evidence:
             document = await hc.require("documents", e.document_id)
             if not document.is_success:
-                return document
+                return document.propagate()
             if e.item_position is not None and not 1 <= e.item_position <= len(new.items):
                 return Result.fail(ErrorType.VALIDATION_ERROR,
                                    ErrorDetail("invalid_input", "Evidence refers to an unknown item."))
@@ -286,7 +286,7 @@ class _MovementParts:
             for record in records:
                 added = await hc.writer.add(repository, record)
                 if not added.is_success:
-                    return added
+                    return added.propagate()
         return _OK
 
 
@@ -303,18 +303,18 @@ class AttachEvidenceHandler:
     async def handle(self, command: AttachEvidenceCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         current = await hc.require("movements", command.movement_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         before = current.value
         if before.lifecycle is not Lifecycle.ACTIVE:
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("not_active", "The movement is not active.",
                                                                {"id": before.id}))
         stored_items = await hc.uow.items.find(Filter.where(movement_id=before.id))
         if not stored_items.is_success:
-            return stored_items
+            return stored_items.propagate()
         active_items = [i for i in stored_items.value if i.lifecycle is Lifecycle.ACTIVE]
         built = _MovementParts.build(command.incoming, hc, movement_id=before.id)
         if not built.is_success:
-            return built
+            return built.propagate()
         incoming = built.value
         plan = self._merger.merge(before, len(active_items), incoming.movement, len(incoming.items))
         after = before
@@ -329,27 +329,27 @@ class AttachEvidenceHandler:
             row.update(changes)
             converted = hc.codec.from_dict(type(before), row)
             if not converted.is_success:
-                return converted
+                return converted.propagate()
             after = converted.value
             updated = await hc.writer.update("movements", before, after)
             if not updated.is_success:
-                return updated
+                return updated.propagate()
         new_items = incoming.items if plan.add_items else []
         new_tags = incoming.item_tags if plan.add_items else []
         discounts = incoming.discounts if plan.add_items else []
         evidence = await _MovementParts.evidence(command.incoming, before.id, new_items, hc)
         if not evidence.is_success:
-            return evidence
+            return evidence.propagate()
         written = await _MovementParts.write(hc, [], new_items, discounts, new_tags, [], evidence.value)
         if not written.is_success:
-            return written
+            return written.propagate()
         if new_items:   # the products that arrived need their categories (FR-CLS-3, DL-76)
             cards = await self._classification.open(after, _Suggestions.of(command.incoming, after, new_items), hc)
             if not cards.is_success:
-                return cards
+                return cards.propagate()
         valid = await hc.validate(after)          # VAL-4 when items arrived, VAL-3 for a filled date
         if not valid.is_success:
-            return valid
+            return valid.propagate()
         asked = self._pending.follow_up(after, active_items + new_items, evidence.value,
                                         foreign=bool(command.incoming.foreign_currency))
         if asked is not None:
@@ -385,7 +385,7 @@ class EditFieldsHandler:
         repository = "movements" if command.record_type == "movement" else "items"
         current = await hc.require(repository, command.record_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         before = current.value
         row = hc.codec.to_dict(before)
         for name, value in command.changes.items():
@@ -403,10 +403,10 @@ class EditFieldsHandler:
                 row["account_source"] = AccountSource.USER_STATED.value
         after = hc.codec.from_dict(type(before), row)
         if not after.is_success:
-            return after
+            return after.propagate()
         updated = await hc.writer.update(repository, before, after.value)
         if not updated.is_success:
-            return updated
+            return updated.propagate()
         category_id = command.changes.get("category_id")
         if category_id is not None:   # a category the owner gave is a classification: the hint learns it (§5)
             key = (HintKey.of_item(before.original_text, self._normalizer) if command.record_type == "item"
@@ -414,7 +414,7 @@ class EditFieldsHandler:
             if key is not None:
                 recorded = await self._hints.record(hc, key, str(category_id), before.id)
                 if not recorded.is_success:
-                    return recorded
+                    return recorded.propagate()
         movement_id = before.id if command.record_type == "movement" else before.movement_id
         movement = await hc.require("movements", movement_id)
         return movement if not movement.is_success else await hc.validate(movement.value)
@@ -426,14 +426,14 @@ class SetTypeHandler:
     async def handle(self, command: SetTypeCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         current = await hc.require("movements", command.movement_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         before: Movement = current.value
         counter = command.counter_account_id if command.type is MovementType.TRANSFER else None
         after = dataclasses.replace(before, type=command.type, type_status=ValueStatus.USER_PROVIDED,
                                     counter_account_id=counter)
         updated = await hc.writer.update("movements", before, after)
         if not updated.is_success:
-            return updated
+            return updated.propagate()
         cleaned = await _LinkCleanup.unlink_all(hc, before.id, keep=lambda link, side: self._still_valid(link, side, command.type))
         return cleaned if not cleaned.is_success else await hc.validate(updated.value)
 
@@ -452,15 +452,15 @@ class SoftDeleteHandler:
         for movement_id in command.movement_ids:
             current = await hc.require("movements", movement_id)
             if not current.is_success:
-                return current
+                return current.propagate()
             if current.value.lifecycle is Lifecycle.DELETED:
                 continue
             deleted = await hc.writer.set_lifecycle("movements", current.value, Lifecycle.DELETED, AuditAction.SOFT_DELETE)
             if not deleted.is_success:
-                return deleted
+                return deleted.propagate()
             cleaned = await _LinkCleanup.unlink_all(hc, movement_id)
             if not cleaned.is_success:
-                return cleaned
+                return cleaned.propagate()
         return _OK
 
 
@@ -471,13 +471,13 @@ class RestoreHandler:
         for movement_id in command.movement_ids:
             current = await hc.require("movements", movement_id)
             if not current.is_success:
-                return current
+                return current.propagate()
             if current.value.lifecycle is Lifecycle.ACTIVE:
                 continue
             restored = await hc.writer.set_lifecycle("movements", current.value, Lifecycle.ACTIVE, AuditAction.RESTORE)
             if not restored.is_success:
-                return restored
+                return restored.propagate()
             valid = await hc.validate(restored.value)   # VAL-5: its account must still be active
             if not valid.is_success:
-                return valid
+                return valid.propagate()
         return _OK

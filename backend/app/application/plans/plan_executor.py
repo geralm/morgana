@@ -54,12 +54,12 @@ class PlanExecutor:
                       owner: Actor = Actor.USER_CHAT) -> Result[dict[str, Any], ErrorDetail]:
         current = await self._decisions.current(plan_id, card_version)
         if not current.is_success:
-            return current
+            return current.propagate()
         plan = current.value
         switched = await self._operations.execute(UpdateSettingsCommand(mode=mode),
                                                   Context(owner, TriggerType.PLAN, plan.id))   # FR-MOD-4
         if not switched.is_success:
-            return switched
+            return switched.propagate()
         ctx = Context(Actor.PLAN_EXECUTOR, TriggerType.PLAN, plan.id)
         states: dict[str, str] = {}
         steps: list[dict[str, Any]] = []
@@ -73,13 +73,13 @@ class PlanExecutor:
         recorded = await self._operations.execute(RecordPlanOutcomeCommand(
             plan_id=plan.id, status=status, outcome={"mode": mode.value, "steps": steps}), ctx)
         if not recorded.is_success:
-            return recorded
+            return recorded.propagate()
         _logger.info("plan_executed", extra={"fields": {"plan_id": plan.id, "mode": mode.value, "status": status.value,
                                                          "steps": len(steps)}})
         message_id = await self._tell(plan, mode, steps, card_ids)
         card = await self._cards.card(plan.id)
         if not card.is_success:
-            return card
+            return card.propagate()
         return Result.ok({"cards": [card.value], "mode": mode.value, "message_id": message_id})
 
     async def _run_step(self, plan: Plan, step: dict[str, Any], states: dict[str, str],

@@ -29,12 +29,12 @@ class CompletionReport:
         async with self._units.read() as uow:
             entries = await uow.audit.find(Filter.where(trigger_id=message_id))
             if not entries.is_success:
-                return entries
+                return entries.propagate()
             ids = sorted({e.operation_group_id for e in entries.value})
             groups = await uow.operation_groups.find(Filter.all()) if ids else Result.ok([])
             settings = await uow.settings.get()
         if not groups.is_success:
-            return groups
+            return groups.propagate()
         agent_groups = {g.id: g for g in groups.value
                         if g.id in ids and g.actor.acts_for_agent and g.mode is Mode.AUTOMATIC}
         if not agent_groups:

@@ -54,7 +54,7 @@ class AuditedWriter:
                   actor: Actor | None = None) -> Result[Any, ErrorDetail]:
         saved = await getattr(self._uow, repository).add(entity)
         if not saved.is_success:
-            return saved
+            return saved.propagate()
         return await self._audit(RECORD_TYPES[repository], entity.id, action, None, entity, actor)
 
     async def update(self, repository: str, before: Any, after: Any,
@@ -67,7 +67,7 @@ class AuditedWriter:
         after = dataclasses.replace(after, **changes)
         saved = await getattr(self._uow, repository).update(after)
         if not saved.is_success:
-            return saved
+            return saved.propagate()
         return await self._audit(RECORD_TYPES[repository], after.id, action, before, after, actor)
 
     async def remove(self, repository: str, entity: Any) -> Result[Any, ErrorDetail]:
@@ -75,7 +75,7 @@ class AuditedWriter:
         so undoing the undo adds it back."""
         removed = await getattr(self._uow, repository).remove(entity.id)
         if not removed.is_success:
-            return removed
+            return removed.propagate()
         return await self._audit(RECORD_TYPES[repository], entity.id, AuditAction.SOFT_DELETE, entity, None, None)
 
     async def set_lifecycle(self, repository: str, entity: Any, lifecycle: Lifecycle,
@@ -86,7 +86,7 @@ class AuditedWriter:
     async def save_settings(self, before: Settings | None, after: Settings) -> Result[Any, ErrorDetail]:
         saved = await self._uow.settings.save(after)
         if not saved.is_success:
-            return saved
+            return saved.propagate()
         action = AuditAction.CREATE if before is None else AuditAction.UPDATE
         return await self._audit("settings", "settings", action, before, after, None)
 
@@ -131,6 +131,6 @@ class AuditedWriter:
         )
         appended = await self._uow.audit.append(entry)
         if not appended.is_success:
-            return appended
+            return appended.propagate()
         self.entries.append(entry)
         return Result.ok(after)

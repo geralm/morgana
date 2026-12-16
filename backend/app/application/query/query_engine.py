@@ -74,7 +74,7 @@ class QueryEngine:
             return self._invalid("Unknown grouping.", {"group_by": group_by, "allowed": list(self.GROUPS)})
         loaded = await self._dataset.load(date_from, date_to, filters, (MovementType.EXPENSE,))
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         return Result.ok(self._spending(loaded.value, loaded.value.movements, filters, group_by, net))
 
     def _spending(self, ds: Dataset, movements: list[Movement], filters: AnalysisFilters, group_by: str | None,
@@ -159,7 +159,7 @@ class QueryEngine:
         loaded = await self._dataset.load(min(p.start for p in periods), max(p.end for p in periods), filters,
                                           (MovementType.EXPENSE,))
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         ds = loaded.value
         rows: list[dict[str, Any]] = []
         pending: list[str] = []
@@ -183,7 +183,7 @@ class QueryEngine:
                                  "top_n 1-100.", {"by": by, "metric": metric, "top_n": top_n})
         loaded = await self._dataset.load(date_from, date_to, filters, (MovementType.EXPENSE,))
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         ds = loaded.value
         if by != "product":
             r = self._spending(ds, ds.movements, filters, by, net)
@@ -257,7 +257,7 @@ class QueryEngine:
             return self._invalid("Give a product text or an equivalence group.", {})
         loaded = await self._dataset.load(date_from, date_to, filters, (MovementType.EXPENSE,))
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         ds = loaded.value
         if equivalence_group_id is not None:
             if equivalence_group_id not in ds.groups:
@@ -307,7 +307,7 @@ class QueryEngine:
             return self._invalid("top_n 1-50.", {"top_n": top_n})
         loaded = await self._dataset.load(date_from, date_to, filters, (MovementType.EXPENSE,))
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         ds = loaded.value
         categories = self._dataset.expand(ds, filters.category_ids)
         products: dict[str, tuple[str, str | None, list[tuple[Movement, Item]]]] = {}
@@ -336,7 +336,7 @@ class QueryEngine:
             return self._invalid("Give 1-30 products.", {"products": len(products)})
         loaded = await self._dataset.load(date_from, date_to, AnalysisFilters(), (MovementType.EXPENSE,))
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         ds = loaded.value
         by_text: dict[str, list[tuple[Movement, Item]]] = {}
         for m in ds.movements:
@@ -413,7 +413,7 @@ class QueryEngine:
             return self._invalid("Unknown order or page.", {"order": order, "allowed": list(self.ORDERS)})
         loaded = await self._dataset.load(date_from, date_to, filters, filters.types)
         if not loaded.is_success:
-            return loaded
+            return loaded.propagate()
         ds = loaded.value
         categories = self._dataset.expand(ds, filters.category_ids)
         kept = [m for m in ds.movements if not filters.item_level

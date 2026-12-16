@@ -57,7 +57,7 @@ class UndoPlanner:
     async def plan_group(self, uow: IUnitOfWork, group_id: str) -> Result[UndoPlan, ErrorDetail]:
         entries = await uow.audit.find(Filter.where(operation_group_id=group_id))
         if not entries.is_success:
-            return entries
+            return entries.propagate()
         if not entries.value:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Operation not found."))
         by_record: dict[tuple[str, str], list[AuditEntry]] = {}
@@ -72,12 +72,12 @@ class UndoPlanner:
             first_before, last_after = history[0].before_json, history[-1].after_json
             current = await self._current(uow, record_type, record_id)
             if not current.is_success:
-                return current
+                return current.propagate()
             if current.value is None:
                 if record_type in _REMOVABLE and first_before is not None and last_after is None:
                     target = self._codec.from_dict(_REMOVABLE[record_type], first_before)   # removed: add it back
                     if not target.is_success:
-                        return target
+                        return target.propagate()
                     plan.restores.append(RecordRestore(record_type, record_id, None, target.value, AuditAction.RESTORE))
                     continue
                 return self._ops3()
@@ -99,7 +99,7 @@ class UndoPlanner:
             conflict = getattr(current.value, "version", None) != (last_after or {}).get("version")
             target = await self._with_fields(current.value, first_before, changed)
             if not target.is_success:
-                return target
+                return target.propagate()
             final = self._never_reopen(record_type, current.value, target.value)
             plan.restores.append(RecordRestore(record_type, record_id, current.value, final,
                                                self._action(record_type, current.value, final), conflict))
@@ -112,7 +112,7 @@ class UndoPlanner:
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("invalid_input", "Unknown record type."))
         history = await uow.audit.find(Filter.where(record_type=record_type, record_id=record_id))
         if not history.is_success:
-            return history
+            return history.propagate()
         if any(self._purged(e) for e in history.value):
             return self._ops3()
         snapshot = next((e.after_json for e in history.value
@@ -121,13 +121,13 @@ class UndoPlanner:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "That version does not exist."))
         current = await self._current(uow, record_type, record_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         if current.value is None:
             return self._ops3()
         changed = {k for k in snapshot if k not in _BOOKKEEPING}
         target = await self._with_fields(current.value, snapshot, changed)
         if not target.is_success:
-            return target
+            return target.propagate()
         action = self._action(record_type, current.value, target.value)
         return Result.ok(UndoPlan(restores=[RecordRestore(record_type, record_id, current.value, target.value, action)]))
 

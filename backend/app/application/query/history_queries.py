@@ -22,18 +22,18 @@ class HistoryQueries:
         async with self._units.read() as uow:
             own = await uow.audit.find(Filter.where(record_id=record_id))
             if not own.is_success:
-                return own
+                return own.propagate()
             related: list[AuditEntry] = []
             if any(e.record_type == "movement" for e in own.value):   # its products, links, evidence…
                 beside = await uow.audit.find(Filter.all().and_("record_type", FilterOp.IN, list(self._BESIDE)))
                 if not beside.is_success:
-                    return beside
+                    return beside.propagate()
                 related = [e for e in beside.value if record_id in self._mentions(e)]
                 items = {e.record_id for e in related if e.record_type == "item"}
                 if items:
                     tags = await uow.audit.find(Filter.where(record_type="item_tag"))
                     if not tags.is_success:
-                        return tags
+                        return tags.propagate()
                     related += [e for e in tags.value if items & set(self._mentions(e))]
             return await self._render(uow, own.value + related)
 
@@ -41,7 +41,7 @@ class HistoryQueries:
         async with self._units.read() as uow:
             found = await uow.audit.find(Filter.where(operation_group_id=group_id))
             if not found.is_success:
-                return found
+                return found.propagate()
             if not found.value:
                 return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "No such change.", {"id": group_id}))
             return await self._render(uow, found.value)

@@ -46,7 +46,7 @@ class CandidateFinder:
             found = await uow.movements.find(where, order_by=["-date", "-created_at"])
             items = await uow.items.find(Filter.where(lifecycle=Lifecycle.ACTIVE)) if text else None
         if not found.is_success:
-            return found
+            return found.propagate()
         movements = found.value
         if text:
             if items is None or not items.is_success:

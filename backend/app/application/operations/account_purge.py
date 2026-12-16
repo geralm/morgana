@@ -57,7 +57,7 @@ class AccountPurge:
             messages = await uow.messages.find(Filter.all())
         for found in (movements, documents, messages):
             if not found.is_success:
-                return found  # type: ignore[return-value]
+                return found.propagate()  # type: ignore[return-value]
         self._pending = PurgePreview(self._ids.new_id(), "account", len(movements.value), len(documents.value),
                                      len(messages.value), self._clock.now() + self.VALID_FOR)
         return Result.ok(self._pending)
@@ -79,7 +79,7 @@ class AccountPurge:
         async with self._units.begin():   # holds the store lock: no other read or write runs while it is erased
             erased = self._eraser.erase()
         if not erased.is_success:
-            return erased
+            return erased.propagate()
         self._pending = None
         self._after()
         _logger.info("account_purged")   # FR-DEL-4: the only trace, with no content

@@ -63,7 +63,7 @@ class RecordDocumentResultHandler:
     async def handle(self, command: RecordDocumentResultCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         found = await hc.require("documents", command.document_id)
         if not found.is_success:
-            return found
+            return found.propagate()
         after = dataclasses.replace(found.value, processing_status=command.processing_status,
                                     document_type=command.document_type or found.value.document_type,
                                     report_json=command.report if command.report is not None else found.value.report_json,
@@ -76,7 +76,7 @@ class RecordUnprocessedHandler:
     async def handle(self, command: RecordUnprocessedCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         found = await hc.require("documents", command.document_id)
         if not found.is_success:
-            return found
+            return found.propagate()
         now = hc.clock.now()
         item = UnprocessedItem(id=hc.ids.new_id(), document_id=command.document_id, part=command.part,
                                reason_code=command.reason_code, reason_text=command.reason_text,
@@ -107,7 +107,7 @@ class CloseUnprocessedHandler:
                      hc: HandlerContext) -> Result[None, ErrorDetail]:
         found = await hc.require("unprocessed", command.unprocessed_id)
         if not found.is_success:
-            return found
+            return found.propagate()
         if found.value.status is not UnprocessedStatus.OPEN:
             return Result.fail(ErrorType.CONFLICT, ErrorDetail(
                 "not_open", "This item was already retried, entered or dismissed.",
@@ -121,11 +121,11 @@ class MarkUnprocessedRetriedHandler:
         found = await hc.uow.unprocessed.find(Filter.where(document_id=command.document_id,
                                                           status=UnprocessedStatus.OPEN))
         if not found.is_success:
-            return found
+            return found.propagate()
         for item in found.value:
             updated = await hc.writer.update("unprocessed", item, dataclasses.replace(item, status=UnprocessedStatus.RETRIED))
             if not updated.is_success:
-                return updated
+                return updated.propagate()
         return Result.ok(None)
 
 
@@ -133,7 +133,7 @@ class EndUnprocessedRetriesHandler:
     async def handle(self, command: EndUnprocessedRetriesCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         found = await hc.require("unprocessed", command.unprocessed_id)
         if not found.is_success:
-            return found
+            return found.propagate()
         updated = await hc.writer.update("unprocessed", found.value, dataclasses.replace(found.value, next_retry_at=None))
         return updated if not updated.is_success else Result.ok(None)
 
@@ -142,7 +142,7 @@ class DiscardDocumentFileHandler:
     async def handle(self, command: DiscardDocumentFileCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         found = await hc.require("documents", command.document_id)
         if not found.is_success:
-            return found
+            return found.propagate()
         updated = await hc.writer.update("documents", found.value, dataclasses.replace(found.value, storage_key=None))
         return updated if not updated.is_success else Result.ok(None)
 
@@ -183,7 +183,7 @@ class SubmitPlanHandler:
             stored = self._masker.mask(self._serializer.to_json(parsed.value))
             targets = await self._targets.versions(hc.uow, stored)
             if not targets.is_success:
-                return targets
+                return targets.propagate()
             prefix = "f" if step.get("from_file") else "s"
             counts[prefix] += 1
             steps.append({"step_id": f"{prefix}{counts[prefix]}", "depends_on": depends,
@@ -194,7 +194,7 @@ class SubmitPlanHandler:
             return self._invalid("A plan needs a summary and 1 to 50 steps.")
         meta = await hc.uow.meta.get()
         if not meta.is_success:
-            return meta
+            return meta.propagate()
         hc.report.update(steps=len(steps), file_steps=sum(1 for s in steps if s.get("from_file")))
         summary = hc.mask(command.summary) or ""
         if found is not None:

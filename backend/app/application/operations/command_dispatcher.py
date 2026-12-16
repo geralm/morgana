@@ -29,5 +29,5 @@ class CommandDispatcher:
                 return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("invalid_input", "Unknown command."))
             done = await handler.handle(single, hc)
             if not done.is_success:
-                return done
+                return done.propagate()
         return Result.ok(None)

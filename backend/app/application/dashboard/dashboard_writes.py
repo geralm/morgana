@@ -109,7 +109,7 @@ class DashboardWrites:
             return self._invalid("Choose the type.")
         minor = await self._minor(form.amount) if form.amount else Result.ok(None)
         if not minor.is_success:
-            return minor
+            return minor.propagate()
         new = NewMovement(type=form.type, date=form.date, date_status=ValueStatus.CONFIRMED if form.date
                           else ValueStatus.PENDING, amount_minor=minor.value,
                           amount_status=ValueStatus.CONFIRMED if minor.value is not None else ValueStatus.PENDING,
@@ -134,7 +134,7 @@ class DashboardWrites:
             return self._invalid("Write the product's name.")
         minor = await self._minor(form.price)
         if not minor.is_success:
-            return minor
+            return minor.propagate()
         quantity = Decimal(1)
         if form.quantity and form.quantity.strip():
             parsed = NumberText().read(form.quantity)
@@ -166,7 +166,7 @@ class DashboardWrites:
         if form.amount is not None:
             minor = await self._minor(form.amount)
             if not minor.is_success:
-                return minor
+                return minor.propagate()
             changes["amount_minor"] = minor.value
         if form.date is not None:
             changes["date"] = form.date.isoformat()
@@ -191,7 +191,7 @@ class DashboardWrites:
     async def edit_item(self, item_id: str, form: ItemForm) -> Result[OperationResult, ErrorDetail]:
         read = await self._item_values(item_id, form)
         if not read.is_success:
-            return read
+            return read.propagate()
         values = read.value
         if values.errors:
             first = self._ITEM_ERRORS[next(iter(values.errors.values()))]
@@ -211,7 +211,7 @@ class DashboardWrites:
         (`line_total_required`, `invalid_amount`, `invalid_quantity`) for the browser to word. Reads only."""
         read = await self._item_values(item_id, form)
         if not read.is_success:
-            return read
+            return read.propagate()
         v = read.value
         return Result.ok({"fields": v.errors, "line_total_minor": v.line_total, "unit_price_minor": v.unit_price,
                           "quantity": None if v.quantity is None else str(v.quantity),
@@ -224,7 +224,7 @@ class DashboardWrites:
         async with self._units.read() as uow:
             found = await uow.items.get(item_id)
         if not found.is_success:
-            return found
+            return found.propagate()
         item = found.value
         if item is None:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "No such product line."))
@@ -313,7 +313,7 @@ class DashboardWrites:
         async with self._units.read() as uow:
             settings = await uow.settings.get()
         if not settings.is_success:
-            return settings
+            return settings.propagate()
         currency = settings.value.home_currency if settings.value else None
         if currency is None:
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("setup_required", "Set the home currency first."))

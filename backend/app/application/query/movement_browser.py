@@ -52,7 +52,7 @@ class MovementBrowser:
             names = await self._names(uow)
         for found in (movements, items, names):
             if not found.is_success:
-                return found
+                return found.propagate()
         by_movement: dict[str, list[Item]] = {}
         for item in items.value:
             by_movement.setdefault(item.movement_id, []).append(item)
@@ -68,7 +68,7 @@ class MovementBrowser:
         async with self._units.read() as uow:
             movement = await uow.movements.get(movement_id)
             if not movement.is_success:
-                return movement
+                return movement.propagate()
             if movement.value is None:
                 return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Movement not found.",
                                                                     {"id": movement_id}))
@@ -120,7 +120,7 @@ class MovementBrowser:
         categories = await uow.categories.find(Filter.all())
         for found in (accounts, categories):
             if not found.is_success:
-                return found
+                return found.propagate()
         return Result.ok({"accounts": {a.id: a.name for a in accounts.value},
                           "categories": {c.id: c.name for c in categories.value},
                           "parents": {c.id: c.parent_id for c in categories.value}})

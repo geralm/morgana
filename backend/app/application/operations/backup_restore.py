@@ -90,17 +90,17 @@ class BackupRestore:
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("already_set_up", "The instance is already set up."))
         read = await asyncio.to_thread(self._reader.read, opener)
         if not read.is_success:
-            return read
+            return read.propagate()
         chosen = self._instance.chosen()
         if not chosen.is_success:
-            return chosen
+            return chosen.propagate()
         if chosen.value is not None:   # an unfinished setup left a store behind (no owner yet): start clean
             erased = self._eraser.erase()
             if not erased.is_success:
-                return erased
+                return erased.propagate()
         opened = self._instance.choose_and_open(persistence)
         if not opened.is_success:
-            return opened
+            return opened.propagate()
         owner = Owner(id=self._ids.new_id(), password_hash=await asyncio.to_thread(self._hasher.hash, password),
                       created_at=self._clock.now())
         written = await self._write(read.value, opener, owner, [])
@@ -146,7 +146,7 @@ class BackupRestore:
             sessions = await uow.sessions.find(Filter.all())
         for found in (owners, sessions):
             if not found.is_success:
-                return found
+                return found.propagate()
         async with self._units.begin():   # the store lock: nothing reads or writes while the data is set aside
             aside = self._aside.put_aside()
         if not aside.is_success:
@@ -180,29 +180,29 @@ class BackupRestore:
                                    else repository.append(record) if table.attribute == "audit"
                                    else repository.add(record))
                     if not added.is_success:
-                        return added
+                        return added.propagate()
             for record, repository in [(owner, uow.owner)] + [(s, uow.sessions) for s in sessions]:
                 if record is not None:
                     added = await repository.add(record)
                     if not added.is_success:
-                        return added
+                        return added.propagate()
             committed = await uow.commit()
             if not committed.is_success:
-                return committed
+                return committed.propagate()
         async with self._units.begin() as uow:   # the backup's counters exactly (a meta-only commit adds nothing)
             saved = await uow.meta.save(contents.rows["meta"][0] if contents.rows["meta"] else Meta())
             if not saved.is_success:
-                return saved
+                return saved.propagate()
             committed = await uow.commit()
             if not committed.is_success:
-                return committed
+                return committed.propagate()
         for file in contents.files:
             data = await asyncio.to_thread(self._reader.file_bytes, opener, file)
             if not data.is_success:
-                return data
+                return data.propagate()
             stored = await self._storage.put(file.storage_key, data.value, file.mime_type)
             if not stored.is_success:
-                return stored
+                return stored.propagate()
         return Result.ok(None)
 
     async def _current_counts(self) -> Result[dict[str, int], ErrorDetail]:
@@ -213,7 +213,7 @@ class BackupRestore:
             messages = await uow.messages.find(Filter.all())
         for found in (movements, documents, messages):
             if not found.is_success:
-                return found  # type: ignore[return-value]
+                return found.propagate()  # type: ignore[return-value]
         return Result.ok({"movements": len(movements.value), "documents": len(documents.value),
                           "messages": len(messages.value)})
 

@@ -22,17 +22,17 @@ class EncryptingStorageProvider:
     async def put(self, key: str, data: bytes, mime_type: str) -> Result[None, ErrorDetail]:
         fernet = self._key.fernet()
         if not fernet.is_success:
-            return fernet
+            return fernet.propagate()
         token = await asyncio.to_thread(fernet.value.encrypt, data)
         return await self._inner.put(key, token, mime_type)
 
     async def get(self, key: str) -> Result[bytes, ErrorDetail]:
         fernet = self._key.fernet()
         if not fernet.is_success:
-            return fernet
+            return fernet.propagate()
         stored = await self._inner.get(key)
         if not stored.is_success:
-            return stored
+            return stored.propagate()
         try:
             return Result.ok(await asyncio.to_thread(fernet.value.decrypt, stored.value))
         except InvalidToken:

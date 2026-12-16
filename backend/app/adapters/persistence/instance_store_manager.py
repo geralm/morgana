@@ -37,7 +37,7 @@ class InstanceStoreManager:
     def choose_and_open(self, requested: PersistenceKind) -> Result[PersistenceKind, ErrorDetail]:
         current = self.chosen()
         if not current.is_success:
-            return current
+            return current.propagate()
         kind = current.value
         if kind is None:
             kind = requested

@@ -29,7 +29,7 @@ class PlanDecisions:
         async with self._units.read() as uow:
             found = await uow.plans.get(plan_id)
         if not found.is_success:
-            return found
+            return found.propagate()
         if found.value is None:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Plan not found.", {"id": plan_id}))
         if found.value.version != card_version or found.value.status is not PlanStatus.DRAFT:

@@ -50,7 +50,7 @@ class HandlerContext:
     async def require(self, repository: str, id: str) -> Result[Any, ErrorDetail]:
         found = await getattr(self.uow, repository).get(id)
         if not found.is_success:
-            return found
+            return found.propagate()
         if found.value is None:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Record not found.", {"id": id}))
         return found
@@ -62,12 +62,12 @@ class HandlerContext:
                                  ("movement_tags", "movement_tags")):
             found = await getattr(self.uow, repository).find(Filter.where(movement_id=movement.id))
             if not found.is_success:
-                return found
+                return found.propagate()
             parts[name] = [p for p in found.value if getattr(p, "lifecycle", Lifecycle.ACTIVE) is Lifecycle.ACTIVE]
         item_ids = {i.id for i in parts["items"]}
         tags = await self.uow.item_tags.find(Filter.all())
         if not tags.is_success:
-            return tags
+            return tags.propagate()
         draft = MovementDraft(movement, parts["items"], parts["receipt_discounts"],
                               [t for t in tags.value if t.item_id in item_ids], parts["movement_tags"])
         return await self.validate_draft(draft)
@@ -75,10 +75,10 @@ class HandlerContext:
     async def validate_draft(self, draft: MovementDraft) -> Result[ValidationOutcome, ErrorDetail]:
         accounts = await self.accounts()
         if not accounts.is_success:
-            return accounts
+            return accounts.propagate()
         categories = await self.categories()
         if not categories.is_success:
-            return categories
+            return categories.propagate()
         outcome = self.validator.validate_movement(draft, accounts.value, categories.value, self.actor, self.today())
         if outcome.is_success:
             self.follow_ups.extend(outcome.value.follow_ups)

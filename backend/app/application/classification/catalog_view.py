@@ -42,7 +42,7 @@ class CatalogView:
             members = await uow.equivalence_members.find(Filter.all())
         for found in (categories, groups, members):
             if not found.is_success:
-                return found
+                return found.propagate()
         by_id = {c.id: c for c in categories.value}
 
         def path(category_id: str) -> str:

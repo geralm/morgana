@@ -75,13 +75,13 @@ class SettingsService:
             movements = await uow.movements.find(Filter.where(lifecycle=Lifecycle.ACTIVE), limit=1)
         for found in (settings, accounts, movements):
             if not found.is_success:
-                return found
+                return found.propagate()
         s = settings.value
         if s is None:
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("setup_required", "Finish setting up the app first."))
         capabilities = await self._capabilities.view()
         if not capabilities.is_success:
-            return capabilities
+            return capabilities.propagate()
         tracing = s.debug_tracing_until if s.debug_tracing_until and s.debug_tracing_until > self._clock.now() else None
         return Result.ok(SettingsView(
             mode=s.mode, default_account_id=s.default_account_id,
@@ -94,7 +94,7 @@ class SettingsService:
     async def update(self, change: SettingsChange) -> Result[SettingsView, ErrorDetail]:
         current = await self.view()
         if not current.is_success:
-            return current
+            return current.propagate()
         currency = change.home_currency.strip().upper() if change.home_currency else None
         if (currency and currency != current.value.home_currency and current.value.records_exist
                 and not change.confirm_currency_change):
@@ -105,11 +105,11 @@ class SettingsService:
         if change.capabilities:
             configured = await self._capabilities.configure(change.capabilities)
             if not configured.is_success:
-                return configured
+                return configured.propagate()
         command = UpdateSettingsCommand(mode=change.mode, default_account_id=change.default_account_id,
                                         home_currency=currency, timezone=change.timezone, language=change.language,
                                         ocr_languages=change.ocr_languages, debug_tracing=change.debug_tracing)
         saved = await self._operations.execute(command, Context(Actor.USER_DASHBOARD, TriggerType.DASHBOARD))
         if not saved.is_success:
-            return saved
+            return saved.propagate()
         return await self.view()

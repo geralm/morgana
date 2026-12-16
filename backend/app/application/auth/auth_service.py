@@ -65,7 +65,7 @@ class AuthService:
         async with self._units.read() as uow:
             owners = await uow.owner.find(Filter.all())
         if not owners.is_success:
-            return owners
+            return owners.propagate()
         matches = bool(owners.value) and await asyncio.to_thread(
             self._hasher.verify, owners.value[0].password_hash, password)
         if not matches:
@@ -83,10 +83,10 @@ class AuthService:
         async with self._units.begin() as uow:
             added = await uow.sessions.add(session)
             if not added.is_success:
-                return added
+                return added.propagate()
             committed = await uow.commit()
             if not committed.is_success:
-                return committed
+                return committed.propagate()
         return Result.ok(IssuedSession(session.id, token, session.expires_at))
 
     async def authenticate(self, token: str | None) -> Result[Session, ErrorDetail]:
@@ -95,7 +95,7 @@ class AuthService:
         async with self._units.read() as uow:
             found = await uow.sessions.find(Filter.where(token_hash=self._hash(token)))
         if not found.is_success:
-            return found
+            return found.propagate()
         now = self._clock.now()
         session = found.value[0] if found.value else None
         if session is None or session.revoked or session.expires_at <= now:
@@ -106,10 +106,10 @@ class AuthService:
         async with self._units.begin() as uow:
             updated = await uow.sessions.update(touched)
             if not updated.is_success:
-                return updated
+                return updated.propagate()
             committed = await uow.commit()
             if not committed.is_success:
-                return committed
+                return committed.propagate()
         return Result.ok(touched)
 
     async def list_sessions(self, current_id: str) -> Result[list[SessionView], ErrorDetail]:
@@ -117,7 +117,7 @@ class AuthService:
         async with self._units.read() as uow:
             found = await uow.sessions.find(Filter.where(revoked=False), order_by=["-last_seen_at"])
         if not found.is_success:
-            return found
+            return found.propagate()
         return Result.ok([SessionView(s.id, s.created_at, s.last_seen_at, s.expires_at, s.user_agent,
                                       s.id == current_id) for s in found.value if s.expires_at > now])
 
@@ -125,14 +125,14 @@ class AuthService:
         async with self._units.begin() as uow:
             found = await uow.sessions.get(session_id)
             if not found.is_success:
-                return found
+                return found.propagate()
             if found.value is None:
                 return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Session not found."))
             if found.value.revoked:
                 return Result.ok(None)
             updated = await uow.sessions.update(dataclasses.replace(found.value, revoked=True))
             if not updated.is_success:
-                return updated
+                return updated.propagate()
             committed = await uow.commit()
             return committed if not committed.is_success else Result.ok(None)
 

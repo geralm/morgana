@@ -43,7 +43,7 @@ class DocingestParser:
             return self._unavailable("Document reading is not available in this installation.")
         ready = await self._ingester_for(await self._languages.current())
         if not ready.is_success:
-            return ready
+            return ready.propagate()
         suffix = Path(filename).suffix.lower() or ".pdf"
         with tempfile.TemporaryDirectory(prefix="reader-") as folder:
             path = Path(folder) / f"document{suffix}"

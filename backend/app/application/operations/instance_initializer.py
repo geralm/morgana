@@ -21,5 +21,5 @@ class InstanceInitializer:
         done = await self._operations.execute(InitializeInstanceCommand(persistence=persistence),
                                               Context(Actor.SYSTEM, TriggerType.SYSTEM))
         if not done.is_success:
-            return done
+            return done.propagate()
         return Result.ok(done.value.status is OperationStatus.COMMITTED)
