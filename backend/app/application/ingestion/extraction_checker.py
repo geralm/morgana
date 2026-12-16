@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -57,6 +58,7 @@ class CheckContext:
     home_currency: str
     exponent: int                    # minor-unit exponent of the home currency
     accounts: list[Account]
+    capture_date: dt.date | None = None   # a photo's own date, from the file (DL-161)
 
 
 class ExtractionChecker:
@@ -99,6 +101,8 @@ class ExtractionChecker:
 
         date = self._dates.read(result.date.value, ctx.home_currency)
         run.evidence("date", result.date, None)
+        if date is None and self._unprinted(result.date) and ctx.evidence_kind is EvidenceKind.PHOTO:
+            date = self._undated_photo(run, ctx.capture_date)
         if date is None:
             run.pending("date", None, result.date, "unreadable")
 
@@ -151,6 +155,19 @@ class ExtractionChecker:
         return CheckedExtraction(kind, movement, run.pendings, currency, last4, account is not None)
 
     # ---- values ----------------------------------------------------------------------------------
+
+    @staticmethod
+    def _unprinted(read: Read) -> bool:
+        return not (read.value or read.source_text)
+
+    @staticmethod
+    def _undated_photo(run: _Run, capture_date: dt.date | None) -> dt.date | None:
+        """DL-161: a photo with no printed date takes the day it was taken, a value read from the file. Without
+        one the date stays pending, and an empty date row marks that the photo was looked at: its card offers the
+        day the photo was sent."""
+        run.rows.append(NewEvidence(document_id=run.ctx.document_id, kind=EvidenceKind.PHOTO, page=run.page,
+                                    field="date", source_text=capture_date.isoformat() if capture_date else None))
+        return capture_date
 
     def _money(self, run: _Run, name: str, position: int | None, read: Read, foreign: bool, *,
                signed: bool, optional: bool = False) -> int | None:

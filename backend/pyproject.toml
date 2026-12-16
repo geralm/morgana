@@ -17,6 +17,7 @@ dependencies = [
     "openai>=1.40",    # speech-to-text for voice notes (ITranscriber, DL-97)
     "pandas>=2.2",     # custom calculations in the sandbox (architecture.md §6, DL-129)
     "numpy>=1.26",
+    "pillow>=12",      # a photo's capture date (DL-161); also installed by docling
 ]
 
 [project.optional-dependencies]

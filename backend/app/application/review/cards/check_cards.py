@@ -65,8 +65,13 @@ class PendingFieldCard(CardRenderer):
             lines.append("• " + t.t("pending_field.line", field=name, printed=str(f.get("printed") or "—")))
         return t.t("pending_field.title"), "\n".join(lines)
 
+    def option_label(self, candidate: dict[str, Any], ctx: CardContext) -> str:
+        if candidate.get("id") == "use_sent_day":   # DL-161: the day, pre-filled
+            return ctx.text.t("option.use_sent_day", date=ctx.text.date(str(candidate.get("date"))))
+        return super().option_label(candidate, ctx)
+
     def narrow(self, item: ReviewItem, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        printed = {f.get("printed") for f in item.subject_json.get("fields", [])}
+        printed = {f.get("printed") for f in item.subject_json.get("fields", []) if f.get("printed")}
         return [e for e in found if e["source_text"] in printed]
 
 

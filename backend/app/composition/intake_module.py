@@ -4,6 +4,7 @@ from pathlib import Path
 
 from app.adapters.llm.langchain_embedder import LangChainEmbedder
 from app.adapters.parser.docingest.docingest_parser import DocingestParser
+from app.adapters.photo.photo_capture_date import PhotoCaptureDate
 from app.agents.ingestion.ingestion_graph import IngestionGraph
 from app.application.classification.category_suggester import CategorySuggester
 from app.application.classification.similar_items import SimilarItems
@@ -44,7 +45,7 @@ class IntakeModule:
             p.unit_of_work_factory, ledger.operations, p.storage, self.document_parser, p.agent_llm,
             p.vision_llm, ExtractionChecker(CardNumberMasker(), NumberText(), PrintedDateReader(),
                                             CurrencyDetector(currencies.codes())),
-            CardNumberMasker(), currencies, p.event_bus, p.clock, self.category_suggester)
+            CardNumberMasker(), currencies, p.event_bus, p.clock, self.category_suggester, PhotoCaptureDate())
         self.conversation = ConversationStore(p.unit_of_work_factory, CardNumberMasker(), p.clock)
         self.messages = MessageService(p.unit_of_work_factory, ledger.operations, self.conversation, p.clock,
                                        p.id_generator)

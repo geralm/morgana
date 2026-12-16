@@ -51,6 +51,12 @@ class ReviewItemFactory:
             options = self.classification_options(follow_up.subject)
         elif follow_up.kind is ReviewKind.PENDING_FIELD:
             options = [{"id": "keep_pending", "label": "Keep pending", "operation": "none"}]
+            sent_on = next((f["sent_on"] for f in follow_up.subject.get("fields", []) if f.get("sent_on")), None)
+            if sent_on:   # DL-161: one tap gives the undated photo the day it was sent, as the owner's value
+                options.insert(0, {"id": "use_sent_day", "label": "Use the day it was sent", "date": sent_on,
+                                   "operation": {"command": "edit_fields", "record_type": "movement",
+                                                 "record_id": follow_up.subject["movement_id"],
+                                                 "changes": {"date": sent_on}}})
         elif follow_up.kind in (ReviewKind.VALUE_DIFFERENCE, ReviewKind.PRODUCT_DIFFERENCE):
             options = self._difference_options(follow_up.subject)
         else:

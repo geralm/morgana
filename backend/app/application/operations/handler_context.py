@@ -96,4 +96,9 @@ class HandlerContext:
         """The owner's business date (DL-26): today in the settings time zone, UTC when none is set."""
         if self.settings is None or not self.settings.timezone:
             return self.clock.today()
-        return self.clock.now().astimezone(zoneinfo.ZoneInfo(self.settings.timezone)).date()
+        return self.local_date(self.clock.now())
+
+    def local_date(self, moment: dt.datetime) -> dt.date:
+        """The owner's date of a moment (DL-26): in the settings time zone, UTC when none is set."""
+        zone = zoneinfo.ZoneInfo(self.settings.timezone) if self.settings and self.settings.timezone else dt.timezone.utc
+        return moment.astimezone(zone).date()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 from dataclasses import dataclass
 from typing import Any
 
@@ -92,7 +93,7 @@ class _PendingFromDocument:
     _MONEY = {"total", "line_total", "unit_price"}
 
     def follow_up(self, movement: Movement, items: list[Item], evidence: list[Evidence],
-                  foreign: bool) -> FollowUp | None:
+                  foreign: bool, sent_on: dt.date | None = None) -> FollowUp | None:
         by_id = {i.id: i for i in items}
         fields: list[dict[str, Any]] = []
         for row in evidence:
@@ -104,11 +105,26 @@ class _PendingFromDocument:
             status_field = self._FIELDS.status_field(row.field, item is not None)
             record = item if item else movement
             if status_field and getattr(record, status_field) is ValueStatus.PENDING:
-                fields.append({"field": row.field, "item_id": item.id if item else None,
-                               "position": item.position if item else None, "printed": row.source_text})
+                entry = {"field": row.field, "item_id": item.id if item else None,
+                         "position": item.position if item else None, "printed": row.source_text}
+                if row.field == "date" and row.source_text is None and sent_on is not None:
+                    entry["sent_on"] = sent_on.isoformat()   # DL-161: an undated photo; its day is offered
+                fields.append(entry)
         if not fields:
             return None
         return FollowUp(ReviewKind.PENDING_FIELD, "FR-EXT-4", {"movement_id": movement.id, "fields": fields})
+
+    @staticmethod
+    async def sent_on(evidence: list[Evidence], hc: HandlerContext) -> Result[dt.date | None, ErrorDetail]:
+        """DL-161: the day an undated photo was sent, in the owner's time zone."""
+        row = next((e for e in evidence if e.field == "date" and e.kind is EvidenceKind.PHOTO
+                    and e.source_text is None), None)
+        if row is None:
+            return Result.ok(None)
+        document = await hc.require("documents", row.document_id)
+        if not document.is_success:
+            return document.propagate()
+        return Result.ok(hc.local_date(document.value.received_at))
 
 
 class _LinksOnRegister:
@@ -177,7 +193,11 @@ class RegisterMovementsHandler:
         evidence = await _MovementParts.evidence(new, parts.movement.id, parts.items, hc)
         if not evidence.is_success:
             return evidence.propagate()
-        asked = self._pending.follow_up(parts.movement, parts.items, evidence.value, foreign=bool(new.foreign_currency))
+        sent_on = await self._pending.sent_on(evidence.value, hc)
+        if not sent_on.is_success:
+            return sent_on.propagate()
+        asked = self._pending.follow_up(parts.movement, parts.items, evidence.value, foreign=bool(new.foreign_currency),
+                                        sent_on=sent_on.value)
         if asked is not None:
             hc.follow_ups.append(asked)
         if new.foreign_currency and parts.movement.currency_choice is None:   # FR-EXT-7: the owner chooses
@@ -361,8 +381,11 @@ class AttachEvidenceHandler:
         valid = await hc.validate(after)          # VAL-4 when items arrived, VAL-3 for a filled date
         if not valid.is_success:
             return valid.propagate()
+        sent_on = await self._pending.sent_on(evidence.value, hc)
+        if not sent_on.is_success:
+            return sent_on.propagate()
         asked = self._pending.follow_up(after, active_items + new_items, evidence.value,
-                                        foreign=bool(command.incoming.foreign_currency))
+                                        foreign=bool(command.incoming.foreign_currency), sent_on=sent_on.value)
         if asked is not None:
             hc.follow_ups.append(asked)
         hc.follow_ups.extend(self._differences(after, plan.differences, incoming.movement, active_items,
