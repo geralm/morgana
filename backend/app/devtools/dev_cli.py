@@ -4,11 +4,13 @@ import argparse
 import asyncio
 import json
 import os
+from pathlib import Path
 from typing import Any
 
 from app.application.operations.audited_writer import REPOSITORIES
 from app.application.operations.context import Context
 from app.config.bootstrap_config import BootstrapConfig
+from app.devtools.restore_drill import RestoreDrill
 from app.devtools.sandbox_check import SandboxCheck
 from app.domain.models.enums import Actor, TriggerType
 from app.domain.models.filter import Filter
@@ -25,6 +27,7 @@ class DevCli:
       python -m app.devtools list <table> [--all]
       python -m app.devtools history <record id>
       python -m app.devtools sandbox-check
+      python -m app.devtools restore-drill <backup.zip>
     Command JSON uses the serializer's shape, e.g.
       {"command": "register_movements", "movements": [{"type": "expense", "date": "2026-12-03",
        "date_status": "confirmed", "amount_minor": 1200, "amount_status": "confirmed"}]}
@@ -43,6 +46,8 @@ class DevCli:
         history = sub.add_parser("history", help="print the audit entries of a record")
         history.add_argument("record_id")
         sub.add_parser("sandbox-check", help="check the Python sandbox's limits and refusals (run in the backend image)")
+        drill = sub.add_parser("restore-drill", help="restore a backup into temporary folders and compare (live data untouched)")
+        drill.add_argument("backup", type=Path)
         args = parser.parse_args(argv)
         return asyncio.run(self._dispatch(args))
 
@@ -51,6 +56,13 @@ class DevCli:
             checked = await SandboxCheck().run()
             self._print(checked)
             return 0 if checked["passed"] else 1
+        if args.action == "restore-drill":
+            drilled = await RestoreDrill().run(args.backup)
+            if not drilled.is_success:
+                self._print({"error": drilled.error_details.code, "message": drilled.error_details.message})
+                return 2
+            self._print(drilled.value)
+            return 0 if drilled.value["passed"] else 1
         container = Container(BootstrapConfig.from_env(os.environ).value)
         started = container.start()
         if not started.is_success:
