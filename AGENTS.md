@@ -63,8 +63,7 @@ docker compose logs -f backend                     # backend logs
 docker compose down                                # stop; keeps the data and files volumes
 curl -s localhost:8080/api/health                  # health through the frontend proxy → {"status":"ok"}
 docker compose run --rm backend python -m <module> # backend one-off commands (runs as user app)
-docker compose run --rm backend python -m app.devtools --help   # dev CLI: run, list, history, parity (stop the server first)
-docker compose run --rm backend python -m app.devtools parity   # CSV vs SQLite parity on temporary stores
+docker compose run --rm backend python -m app.devtools --help   # dev CLI: run, list, history (stop the server first)
 docker compose run --rm backend python -m app.devtools sandbox-check   # Python sandbox limits and refusals (~15 s; exit 0 = all pass)
 
 # Tests (pytest is dev-only, DL-36): a throwaway container on a copy of backend/, nothing installed on the host

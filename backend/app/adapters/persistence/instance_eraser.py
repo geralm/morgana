@@ -9,12 +9,12 @@ from app.shared.result import ErrorDetail, ErrorType, Result
 
 class InstanceEraser:
     """`IInstanceEraser` (DL-152, operations.md §7 scope `account`): closes the store, then deletes every file of
-    the instance: the CSV folder or SQLite file, `instance.json`, `secrets.enc`, debug traces and every stored file
+    the instance: the SQLite file, `secrets.enc`, debug traces and every stored file
     (documents, audio, exports). Kept: `secret.key` (it protects nothing once the files are gone, and the running
     process holds it) and the single-process `.lock`."""
 
     KEEP = frozenset({"secret.key", ".lock", ".restore"})   # .restore: uploaded backups waiting (DL-157)
-    KEEP_FOR_RESTORE = KEEP | {"instance.json", "secrets.enc"}
+    KEEP_FOR_RESTORE = KEEP | {"secrets.enc"}
     _ASIDE = ".previous"
 
     def __init__(self, data_dir: Path, files_dir: Path, units: TableUnitOfWorkFactory) -> None:

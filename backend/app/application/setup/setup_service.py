@@ -9,7 +9,7 @@ from app.application.operations.context import Context
 from app.application.operations.instance_initializer import InstanceInitializer
 from app.application.operations.operations_service import OperationsService
 from app.domain.models.access import Owner
-from app.domain.models.enums import Actor, PersistenceKind, TriggerType
+from app.domain.models.enums import Actor, TriggerType
 from app.domain.models.filter import Filter
 from app.ports.instance import IInstanceStore
 from app.ports.persistence import IUnitOfWorkFactory
@@ -28,15 +28,13 @@ class SetupStatus:
 
     owner_exists: bool
     capabilities_configured: list[str] = field(default_factory=list)
-    persistence: PersistenceKind | None = None
 
 
 @dataclass(frozen=True)
 class OwnerSetup:
-    """The first setup screen: password, store, and the currency and time zone prefilled from the browser (DL-38)."""
+    """The first setup screen: password, and the currency and time zone prefilled from the browser (DL-38)."""
 
     password: str
-    persistence: PersistenceKind
     home_currency: str
     timezone: str | None = None
     language: str = "en"   # from the browser (DL-48)
@@ -45,7 +43,7 @@ class OwnerSetup:
 class SetupService:
     """Instance setup (A22, architecture.md §4, DL-37).
 
-    `create_owner` records the store choice, opens it, seeds settings and "Main", applies the
+    `create_owner` creates and opens the store, seeds settings and "Main", applies the
     currency, time zone and language, seeds the standard catalog, then creates the owner last, so a failure part-way can be retried.
     """
 
@@ -68,11 +66,8 @@ class SetupService:
         self._complete = False
 
     async def status(self) -> Result[SetupStatus, ErrorDetail]:
-        chosen = self._instance.chosen()
-        if not chosen.is_success:
-            return chosen.propagate()
         if not self._instance.is_open():
-            return Result.ok(SetupStatus(owner_exists=False, persistence=chosen.value))
+            return Result.ok(SetupStatus(owner_exists=False))
         async with self._units.read() as uow:
             owners = await uow.owner.find(Filter.all())
             settings = await uow.settings.get()
@@ -82,8 +77,7 @@ class SetupService:
             return settings.propagate()
         configured = sorted(name for name, config in (settings.value.capabilities_json if settings.value else {}).items()
                             if isinstance(config, dict) and config.get("provider"))
-        return Result.ok(SetupStatus(owner_exists=bool(owners.value), capabilities_configured=configured,
-                                     persistence=chosen.value))
+        return Result.ok(SetupStatus(owner_exists=bool(owners.value), capabilities_configured=configured))
 
     async def is_complete(self) -> bool:
         """True once the owner exists (cached: setup cannot be undone short of deleting the data)."""
@@ -103,10 +97,10 @@ class SetupService:
         async with self._lock:
             if await self.is_complete():
                 return Result.fail(ErrorType.CONFLICT, ErrorDetail("already_set_up", "The instance is already set up."))
-            opened = self._instance.choose_and_open(request.persistence)
+            opened = self._instance.create_and_open()
             if not opened.is_success:
                 return opened.propagate()
-            seeded = await self._initializer.ensure_initialized(opened.value)
+            seeded = await self._initializer.ensure_initialized()
             if not seeded.is_success:
                 return seeded.propagate()
             settings = await self._operations.execute(

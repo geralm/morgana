@@ -23,9 +23,8 @@ from app.adapters.llm.transcriber_resolver import TranscriberResolver
 from app.adapters.llm.usage_recorder import UsageRecorder
 from app.adapters.llm.vision_llm_resolver import VisionLLMResolver
 from app.adapters.parser.docingest.docingest_parser import DocingestParser
-from app.adapters.persistence.csv.csv_table_store import CsvTableStore
 from app.adapters.persistence.instance_eraser import InstanceEraser
-from app.adapters.persistence.instance_store_manager import InstanceStoreManager
+from app.adapters.persistence.instance_store import InstanceStore
 from app.adapters.persistence.row_codec import RowCodec
 from app.adapters.persistence.single_process_guard import SingleProcessGuard
 from app.adapters.persistence.sqlite.sqlite_table_store import SqliteTableStore
@@ -242,7 +241,7 @@ from app.application.unprocessed.unprocessed_queries import UnprocessedQueries
 from app.application.unprocessed.unprocessed_retry import UnprocessedRetry
 from app.config.bootstrap_config import BootstrapConfig
 from app.config.json_logging import LoggingSetup
-from app.domain.models.enums import PersistenceKind, UnprocessedStatus
+from app.domain.models.enums import UnprocessedStatus
 from app.domain.rules.card_number_masker import CardNumberMasker
 from app.domain.rules.currency_detector import CurrencyDetector
 from app.domain.rules.field_merger import FieldMerger
@@ -286,10 +285,10 @@ class Container:
         self.codec = DataclassCodec()
 
         self.single_process_guard = SingleProcessGuard(config.data_dir)
-        # No store until the owner chooses one at setup (DL-37); instance.json records the choice.
+        # No store until setup creates finance.db (DL-37, DL-158).
         self.unit_of_work_factory = TableUnitOfWorkFactory(self.codec)
-        self.instance_store = InstanceStoreManager(config.data_dir / "instance.json", self.unit_of_work_factory,
-                                                   self._table_store)
+        self.instance_store = InstanceStore(config.data_dir / "finance.db", self.unit_of_work_factory,
+                                            self._table_store)
         self.secret_key = SecretKeyFile(config.data_dir / "secret.key")
         self.secrets = FileSecretStore(config.data_dir / "secrets.enc", self.secret_key)
         self.password_hasher = Argon2PasswordHasher()
@@ -503,10 +502,9 @@ class Container:
         self.event_log.forget()
         self.backup_restore.forget()   # a backup waiting to be confirmed is deleted too (DL-157)
 
-    def _table_store(self, kind: PersistenceKind) -> TableStore:
-        if kind is PersistenceKind.CSV:
-            return CsvTableStore(self.config.data_dir / "csv", RowCodec())
-        return SqliteTableStore(self.config.data_dir / "finance.db", RowCodec())
+    @staticmethod
+    def _table_store(path: Path) -> TableStore:
+        return SqliteTableStore(path, RowCodec())
 
     def start(self) -> Result[None, ErrorDetail]:
         """Checks that must pass before serving: one worker only, in every mode (AD-13, DL-34);
@@ -517,7 +515,7 @@ class Container:
         key = self.secret_key.fernet()
         if not key.is_success:
             return key.propagate()
-        opened = self.instance_store.open_chosen()   # nothing to open before setup (DL-37)
+        opened = self.instance_store.open_existing()   # nothing to open before setup (DL-37)
         return opened if not opened.is_success else Result.ok(None)
 
 
@@ -525,7 +523,7 @@ def create_app() -> FastAPI:
     config = BootstrapConfig.from_env(os.environ)
     if not config.is_success:
         raise RuntimeError(f"Invalid configuration: {config.error_details.message}")  # refuse to start
-    os.umask(0o077)   # every file the app creates is readable by `app` only (finance.db, csv, traces)
+    os.umask(0o077)   # every file the app creates is readable by `app` only (finance.db, traces)
     LoggingSetup().configure(config.value.log_level)   # JSON lines, no content (AD-21)
     container = Container(config.value)
     started = container.start()

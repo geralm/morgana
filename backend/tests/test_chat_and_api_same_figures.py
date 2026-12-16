@@ -6,8 +6,6 @@ import asyncio
 import datetime as dt
 import json
 
-import pytest
-
 from app.agents.tools.turn_context import TurnContext
 from app.application.conversation.message_service import TurnFacts
 from app.application.operations.commands.classification import Classification, ClassifyCommand
@@ -55,9 +53,8 @@ def _chart(container, tool: str, args: dict) -> dict:  # type: ignore[no-untyped
     return turn.outputs.attachments[0]
 
 
-@pytest.mark.parametrize("persistence", ["csv", "sqlite"])
-def test_spending_and_rank_agree_in_chat_and_api(api, persistence: str) -> None:  # type: ignore[no-untyped-def]
-    api.setup_owner(persistence)
+def test_spending_and_rank_agree_in_chat_and_api(api) -> None:  # type: ignore[no-untyped-def]
+    api.setup_owner()
     assert api.login(api.client).status_code == 200
     container = api.app.state.container
     _seed(container)

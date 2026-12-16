@@ -272,7 +272,7 @@ class InitializeInstanceHandler:
         added = await hc.writer.add("accounts", main)
         if not added.is_success:
             return added.propagate()
-        settings = Settings(default_account_id=main.id, mode=Mode.PILOT, persistence=command.persistence)
+        settings = Settings(default_account_id=main.id, mode=Mode.PILOT)
         saved = await hc.writer.save_settings(None, settings)
         return saved if not saved.is_success else Result.ok(None)
 

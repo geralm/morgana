@@ -210,11 +210,6 @@ class PackageSizeUnit(Enum):
     UNIT = "unit"
 
 
-class PersistenceKind(Enum):
-    CSV = "csv"
-    SQLITE = "sqlite"
-
-
 class StorageKind(Enum):
     LOCAL = "local"
     MINIO = "minio"

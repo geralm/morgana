@@ -1,6 +1,6 @@
 """DL-157, NFR-7: a backup brings back the exact state: every stored row (history included, so undo works), every
 original file byte for byte (encrypted again with the new instance's key) and the data version. At first setup on a
-new instance it goes into either store, with a new password; from Settings it replaces the current data and keeps the
+new instance it goes into a new store, with a new password; from Settings it replaces the current data and keeps the
 owner's login. Real app over HTTP."""
 from __future__ import annotations
 
@@ -14,16 +14,15 @@ from conftest import ApiHarness
 NEW_PASSWORD = "brand new pass 7"
 
 
-@pytest.mark.parametrize("source,target", [("csv", "sqlite"), ("sqlite", "csv")])
-def test_restore_at_setup_on_a_new_instance(api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source, target):
-    api.setup_owner(source)
+def test_restore_at_setup_on_a_new_instance(api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    api.setup_owner()
     old = BackupFixture(api)
     old.fill()
     backup, state, files = old.backup(), old.state(), old.served_files()
 
     (tmp_path / "new").mkdir()
     new_api = ApiHarness(tmp_path / "new", monkeypatch)   # another data folder, another secret key
-    restored = new_api.client.post("/api/setup/restore", data={"password": NEW_PASSWORD, "persistence": target},
+    restored = new_api.client.post("/api/setup/restore", data={"password": NEW_PASSWORD},
                                    files={"file": ("backup.zip", backup, "application/zip")})
     assert restored.status_code == 201, restored.text
     new = BackupFixture(new_api)
@@ -32,7 +31,7 @@ def test_restore_at_setup_on_a_new_instance(api, tmp_path: Path, monkeypatch: py
 
     assert new_api.login(new_api.new_client(), NEW_PASSWORD).status_code == 200
     assert new_api.login(new_api.new_client()).status_code == 401          # the old password is not in backups
-    again = new_api.client.post("/api/setup/restore", data={"password": NEW_PASSWORD, "persistence": target},
+    again = new_api.client.post("/api/setup/restore", data={"password": NEW_PASSWORD},
                                 files={"file": ("backup.zip", backup, "application/zip")})
     assert again.status_code == 409                # only before setup
 
@@ -43,9 +42,8 @@ def test_restore_at_setup_on_a_new_instance(api, tmp_path: Path, monkeypatch: py
     assert new_api.client.get("/api/equivalences").json()["groups"] == []
 
 
-@pytest.mark.parametrize("persistence", ["csv", "sqlite"])
-def test_restore_from_settings_replaces_current_data(api, persistence):
-    api.setup_owner(persistence)
+def test_restore_from_settings_replaces_current_data(api):
+    api.setup_owner()
     instance = BackupFixture(api)
     instance.fill()
     backup, state = instance.backup(), instance.state()

@@ -1,4 +1,4 @@
-import type { ApiResult, CapabilityBody, Capability, CapabilityView, ModelOption, OwnerSetupBody, Persistence, ProviderKind, SetupStatus } from "../types/api";
+import type { ApiResult, CapabilityBody, Capability, CapabilityView, ModelOption, OwnerSetupBody, ProviderKind, SetupStatus } from "../types/api";
 import type { ApiClient } from "./ApiClient";
 
 /** `/api/setup/*` (api.md, A22). */
@@ -14,11 +14,10 @@ export class SetupApi {
   }
 
   /** DL-157: first setup from a backup, with a new password; logs the owner in. */
-  restore(file: File, password: string, persistence: Persistence): Promise<ApiResult<SetupStatus>> {
+  restore(file: File, password: string): Promise<ApiResult<SetupStatus>> {
     const form = new FormData();
     form.append("file", file);
     form.append("password", password);
-    form.append("persistence", persistence);
     return this.client.postForm("/setup/restore", form);
   }
 

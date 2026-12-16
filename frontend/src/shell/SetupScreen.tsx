@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { BackupErrors } from "../shared/BackupErrors";
 import { LocaleDefaults } from "../shared/LocaleDefaults";
 import { useI18n } from "../shared/i18n/I18n";
-import type { ApiError, Persistence } from "../types/api";
+import type { ApiError } from "../types/api";
 import { Field } from "./Field";
 import { useServices } from "./AppServices";
 import { ErrorText } from "./ErrorText";
@@ -12,13 +12,12 @@ const backupErrors = new BackupErrors();
 const MIN_PASSWORD = 8;
 
 /** First launch (FR-SET-1, DL-37, DL-38): password, store, currency and time zone. Logs the owner in.
- * Or restore a backup (DL-157): the backup's data with a new password, in the store chosen here. */
+ * Or restore a backup (DL-157): the backup's data with a new password. */
 export function SetupScreen({ onDone }: { onDone: () => void }) {
   const i18n = useI18n();
   const services = useServices();
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
-  const [persistence, setPersistence] = useState<Persistence>("csv");
   const [currency, setCurrency] = useState(defaults.currency());
   const [timezone, setTimezone] = useState(defaults.timezone());
   const [error, setError] = useState<ApiError | string | null>(null);
@@ -36,7 +35,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
     setError(null);
     if (restoring) {
       if (!backup) return;
-      const restored = await services.setup.restore(backup, password, persistence);
+      const restored = await services.setup.restore(backup, password);
       setBusy(false);
       if (restored.ok) onDone();
       else setError(backupErrors.explain(restored.error, i18n));
@@ -44,7 +43,6 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
     }
     const result = await services.setup.createOwner({
       password,
-      persistence,
       home_currency: currency.trim().toUpperCase(),
       timezone: timezone.trim() || null,
       language: navigator.language || "en",
@@ -87,17 +85,6 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           <input type="password" autoComplete="new-password" required value={repeat}
             onChange={(e) => setRepeat(e.target.value)} />
         </Field>
-        <fieldset>
-          <legend>{i18n.t("setup.storage")}</legend>
-          {(["csv", "sqlite"] as const).map((kind) => (
-            <label key={kind} className="choice">
-              <input type="radio" name="persistence" value={kind} checked={persistence === kind}
-                onChange={() => setPersistence(kind)} />
-              {i18n.t(kind === "csv" ? "setup.storage.csv" : "setup.storage.sqlite")}
-            </label>
-          ))}
-          <small className="muted">{i18n.t(restoring ? "setup.storageRestoreHint" : "setup.storageHint")}</small>
-        </fieldset>
         {!restoring && (
           <>
             <Field label={i18n.t("setup.currency")} hint={i18n.t("setup.currencyHint")}>

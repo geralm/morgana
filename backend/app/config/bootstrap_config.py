@@ -11,7 +11,7 @@ from app.shared.result import ErrorDetail, Result
 class BootstrapConfig:
     """Non-secret settings read from the environment at start (architecture.md §4).
 
-    The store (CSV or SQLite) is chosen at setup, not here (DL-37).
+    The store is created at setup, not here (DL-37).
     """
 
     data_dir: Path = Path("/app/data")

@@ -6,8 +6,6 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-import pytest
-
 from app.application.operations.commands.catalog import UpdateSettingsCommand
 from app.domain.models.enums import EvidenceKind, Mode
 from tests.conftest import Harness, StandIns
@@ -30,11 +28,10 @@ def _movement(harness: Harness) -> tuple[object, ...]:
     return (m.type, m.amount_minor, m.date, m.merchant, m.note, m.account_id is not None)
 
 
-@pytest.mark.parametrize("persistence", ["csv", "sqlite"])
-def test_voice_note_same_as_text(tmp_path: Path, persistence: str) -> None:
+def test_voice_note_same_as_text(tmp_path: Path) -> None:
     for name in ("spoken", "typed"):
         (tmp_path / name).mkdir()
-    spoken, typed = Harness(tmp_path / "spoken", persistence), Harness(tmp_path / "typed", persistence)
+    spoken, typed = Harness(tmp_path / "spoken"), Harness(tmp_path / "typed")
     for h in (spoken, typed):
         assert h.execute(UpdateSettingsCommand(home_currency="EUR", timezone="Europe/Madrid"), h.OWNER).is_success
         h.set_mode(Mode.AUTOMATIC)

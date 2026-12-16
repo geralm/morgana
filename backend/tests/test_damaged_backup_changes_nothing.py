@@ -23,7 +23,7 @@ EXPECTED = {"file_changed": ("backup_incomplete", "backup_damaged"), "outside_fi
 
 @pytest.mark.parametrize("damage", DAMAGE)
 def test_damaged_backup_changes_nothing(api, damage):
-    api.setup_owner("sqlite")
+    api.setup_owner()
     instance = BackupFixture(api)
     instance.fill()
     backup = instance.backup()
@@ -37,7 +37,7 @@ def test_damaged_backup_changes_nothing(api, damage):
 
 
 def test_a_file_that_is_not_a_backup_is_refused(api):
-    api.setup_owner("csv")
+    api.setup_owner()
     instance = BackupFixture(api)
     instance.fill()
     before = instance.state()

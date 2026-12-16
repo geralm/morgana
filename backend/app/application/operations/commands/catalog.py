@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from app.domain.models.enums import AccountKind, CategoryKind, Mode, PersistenceKind
+from app.domain.models.enums import AccountKind, CategoryKind, Mode
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -60,7 +60,6 @@ class InitializeInstanceCommand:
     """First-start seeding (Epic 1 step 6, DL-25). System actor only; does nothing once done."""
 
     name: ClassVar[str] = "initialize_instance"
-    persistence: PersistenceKind = PersistenceKind.CSV   # the store chosen at setup (DL-37)
     default_account_name: str = "Main"
 
 

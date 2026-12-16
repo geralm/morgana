@@ -17,7 +17,7 @@ class RefusingStorage:
 
 
 def test_failed_restore_keeps_previous_data(api, tmp_path):
-    api.setup_owner("sqlite")
+    api.setup_owner()
     instance = BackupFixture(api)
     instance.fill()
     backup, backed_up = instance.backup(), instance.state()

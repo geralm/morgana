@@ -9,7 +9,6 @@ from typing import Any
 from app.application.operations.audited_writer import REPOSITORIES
 from app.application.operations.context import Context
 from app.config.bootstrap_config import BootstrapConfig
-from app.devtools.parity_scenario import ParityScenario
 from app.devtools.sandbox_check import SandboxCheck
 from app.domain.models.enums import Actor, TriggerType
 from app.domain.models.filter import Filter
@@ -25,7 +24,6 @@ class DevCli:
       python -m app.devtools run [--actor agent|user_chat|user_dashboard] '<command JSON>'
       python -m app.devtools list <table> [--all]
       python -m app.devtools history <record id>
-      python -m app.devtools parity
       python -m app.devtools sandbox-check
     Command JSON uses the serializer's shape, e.g.
       {"command": "register_movements", "movements": [{"type": "expense", "date": "2026-12-03",
@@ -44,16 +42,11 @@ class DevCli:
         listing.add_argument("--all", action="store_true", help="include soft-deleted rows")
         history = sub.add_parser("history", help="print the audit entries of a record")
         history.add_argument("record_id")
-        sub.add_parser("parity", help="run the CSV/SQLite parity scenario on temporary stores")
         sub.add_parser("sandbox-check", help="check the Python sandbox's limits and refusals (run in the backend image)")
         args = parser.parse_args(argv)
         return asyncio.run(self._dispatch(args))
 
     async def _dispatch(self, args: argparse.Namespace) -> int:
-        if args.action == "parity":
-            report = await ParityScenario().run()
-            self._print(report)
-            return 0 if report["identical"] else 1
         if args.action == "sandbox-check":
             checked = await SandboxCheck().run()
             self._print(checked)
@@ -63,7 +56,7 @@ class DevCli:
         if not started.is_success:
             self._print({"error": started.error_details.code, "message": started.error_details.message})
             return 2
-        if not container.instance_store.is_open():   # the store is chosen at setup (DL-37)
+        if not container.instance_store.is_open():   # setup creates the store (DL-37)
             self._print({"error": "setup_required", "message": "Finish setup in the app first."})
             return 2
         if args.action == "run":

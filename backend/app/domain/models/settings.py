@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from app.domain.models.enums import Mode, PersistenceKind, StorageKind
+from app.domain.models.enums import Mode, StorageKind
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -14,7 +14,6 @@ class Settings:
     home_currency: str | None = None            # set at setup in Epic 2 (DL-12)
     default_account_id: str | None = None       # "Main" after first start
     mode: Mode = Mode.PILOT                     # FR-SET-1
-    persistence: PersistenceKind = PersistenceKind.CSV
     storage: StorageKind = StorageKind.LOCAL
     capabilities_json: dict[str, Any] = field(default_factory=dict)
     ocr_languages: str = "spa,eng"

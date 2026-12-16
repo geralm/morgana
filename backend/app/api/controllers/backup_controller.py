@@ -11,7 +11,7 @@ from app.application.auth.auth_service import AuthService
 from app.application.operations.backup_restore import BackupRestore
 from app.application.operations.context import Context
 from app.application.setup.setup_service import SetupService
-from app.domain.models.enums import Actor, PersistenceKind, TriggerType
+from app.domain.models.enums import Actor, TriggerType
 from app.shared.result import Result
 
 
@@ -37,14 +37,13 @@ class BackupController:
         self.router.add_api_route("/restore/prepare", self.prepare, methods=["POST"])
         self.router.add_api_route("/restore/{restore_id}/confirm", self.confirm, methods=["POST"])
 
-    async def at_setup(self, request: Request, file: UploadFile = File(...), password: str = Form(max_length=200),
-                       persistence: PersistenceKind = Form(...)) -> Response:
+    async def at_setup(self, request: Request, file: UploadFile = File(...), password: str = Form(max_length=200)) -> Response:
         saved = await self._uploads.save(file)
         if not saved.is_success:
             return self._mapper.to_response(saved)
         opener, cleanup = saved.value
         try:
-            restored = await self._restore.at_setup(opener, password, persistence, self._setup.is_complete)
+            restored = await self._restore.at_setup(opener, password, self._setup.is_complete)
         finally:
             cleanup()
         if not restored.is_success:

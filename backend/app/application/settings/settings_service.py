@@ -7,7 +7,7 @@ from app.application.operations.commands.catalog import UpdateSettingsCommand
 from app.application.operations.context import Context
 from app.application.operations.operations_service import OperationsService
 from app.application.settings.capabilities_service import CapabilitiesService, CapabilityInput, CapabilityView
-from app.domain.models.enums import Actor, Capability, Lifecycle, Mode, PersistenceKind, StorageKind, TriggerType
+from app.domain.models.enums import Actor, Capability, Lifecycle, Mode, StorageKind, TriggerType
 from app.domain.models.filter import Filter
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.clock import Clock
@@ -23,7 +23,7 @@ class AccountOption:
 
 @dataclass(frozen=True)
 class SettingsView:
-    """`GET /settings` (api.md). Keys only masked (AD-10); store and storage are read-only (architecture.md §3)."""
+    """`GET /settings` (api.md). Keys only masked (AD-10); storage is read-only (architecture.md §3)."""
 
     mode: Mode
     default_account_id: str | None
@@ -32,7 +32,6 @@ class SettingsView:
     timezone: str | None
     language: str
     ocr_languages: str
-    persistence: PersistenceKind
     storage: StorageKind
     debug_tracing_until: datetime | None
     records_exist: bool                  # drives the FR-SET-3 warning
@@ -88,7 +87,7 @@ class SettingsService:
             accounts=[AccountOption(a.id, a.name, a.kind.value) for a in accounts.value],
             home_currency=s.home_currency, timezone=s.timezone, language=s.language,
             ocr_languages=s.ocr_languages,
-            persistence=s.persistence, storage=s.storage, debug_tracing_until=tracing,
+            storage=s.storage, debug_tracing_until=tracing,
             records_exist=bool(movements.value), capabilities=capabilities.value))
 
     async def update(self, change: SettingsChange) -> Result[SettingsView, ErrorDetail]:

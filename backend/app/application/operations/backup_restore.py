@@ -11,7 +11,7 @@ from app.application.export.backup_reader import BackupContents, BackupReader
 from app.application.export.backup_tables import BackupTables
 from app.application.operations.context import Context
 from app.domain.models.access import Owner, Session
-from app.domain.models.enums import Actor, Lifecycle, PersistenceKind
+from app.domain.models.enums import Actor, Lifecycle
 from app.domain.models.filter import Filter
 from app.domain.models.meta import Meta
 from app.ports.instance import IDataSetAside, IInstanceEraser, IInstanceStore
@@ -51,7 +51,7 @@ class BackupRestore:
     stored and every original file (encrypted again with this instance's key). The whole backup is checked first
     (`BackupReader`); nothing is replaced before that.
 
-    - At first setup (`at_setup`): into the store the owner picks, with a new password; logs the owner in.
+    - At first setup (`at_setup`): into a new store, with a new password; logs the owner in.
     - From Settings (`prepare`, then `confirm`): owner only, acting in the app (never an agent tool, any mode), with
       the word RESTORE (or RESTAURAR) typed. The current data is set aside, the backup written, and the old data
       deleted only once the restore succeeded; if writing fails, the old data is put back. The owner, the sessions,
@@ -81,8 +81,7 @@ class BackupRestore:
 
     # ---- first setup -----------------------------------------------------------------------------------------------
 
-    async def at_setup(self, opener: Opener, password: str, persistence: PersistenceKind,
-                       set_up: Callable[[], Any]) -> Result[None, ErrorDetail]:
+    async def at_setup(self, opener: Opener, password: str, set_up: Callable[[], Any]) -> Result[None, ErrorDetail]:
         if len(password) < self.MIN_PASSWORD_LENGTH or not password.strip():
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
                 "invalid_input", "The password needs at least 8 characters.", {"fields": {"password": "too_short"}}))
@@ -91,14 +90,14 @@ class BackupRestore:
         read = await asyncio.to_thread(self._reader.read, opener)
         if not read.is_success:
             return read.propagate()
-        chosen = self._instance.chosen()
-        if not chosen.is_success:
-            return chosen.propagate()
-        if chosen.value is not None:   # an unfinished setup left a store behind (no owner yet): start clean
+        exists = self._instance.exists()
+        if not exists.is_success:
+            return exists.propagate()
+        if exists.value:   # an unfinished setup left a store behind (no owner yet): start clean
             erased = self._eraser.erase()
             if not erased.is_success:
                 return erased.propagate()
-        opened = self._instance.choose_and_open(persistence)
+        opened = self._instance.create_and_open()
         if not opened.is_success:
             return opened.propagate()
         owner = Owner(id=self._ids.new_id(), password_hash=await asyncio.to_thread(self._hasher.hash, password),
@@ -150,14 +149,14 @@ class BackupRestore:
         async with self._units.begin():   # the store lock: nothing reads or writes while the data is set aside
             aside = self._aside.put_aside()
         if not aside.is_success:
-            self._instance.open_chosen()
+            self._instance.open_existing()
             return aside
-        opened = self._instance.open_chosen()
+        opened = self._instance.create_and_open()   # a new, empty store in place of the one set aside
         written = await self._write(pending.contents, pending.opener, owners.value[0] if owners.value else None,
                                     sessions.value) if opened.is_success else opened
         if not written.is_success:
             back = self._aside.bring_back()
-            self._instance.open_chosen()
+            self._instance.open_existing()
             return written if back.is_success else back
         self._aside.discard()
         self._drop_pending()

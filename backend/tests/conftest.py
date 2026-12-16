@@ -12,7 +12,7 @@ from app.application.operations.commands.catalog import UpdateSettingsCommand
 from app.application.operations.commands.movements import NewItem, NewMovement, RegisterMovementsCommand
 from app.application.operations.context import Context
 from app.config.bootstrap_config import BootstrapConfig
-from app.domain.models.enums import Actor, Mode, MovementType, PersistenceKind, TriggerType, ValueStatus
+from app.domain.models.enums import Actor, Mode, MovementType, TriggerType, ValueStatus
 from app.domain.models.filter import Filter
 from app.main import Container
 from app.shared.clock import FixedClock
@@ -27,13 +27,13 @@ class Harness:
     AGENT = Context(Actor.AGENT, TriggerType.MESSAGE, "agent-message")
     TABLES = ("movements", "items", "links", "accounts", "categories", "review_items", "audit", "operation_groups")
 
-    def __init__(self, directory: Path, persistence: str) -> None:
+    def __init__(self, directory: Path) -> None:
         (directory / "data").mkdir()
         config = BootstrapConfig.from_env({"APP_DATA_DIR": str(directory / "data"),
                                            "APP_FILES_DIR": str(directory / "files")})
         self.container = Container(config.value, clock=FixedClock(datetime(2026, 12, 4, 10, tzinfo=timezone.utc)))
-        kind = self.container.instance_store.choose_and_open(PersistenceKind(persistence)).value
-        assert self.sync(self.container.instance_initializer.ensure_initialized(kind)).is_success
+        assert self.container.instance_store.create_and_open().is_success
+        assert self.sync(self.container.instance_initializer.ensure_initialized()).is_success
 
     def sync(self, awaitable: Any) -> Any:
         return asyncio.run(awaitable)
@@ -116,9 +116,9 @@ class Harness:
                 for t in self.TABLES}
 
 
-@pytest.fixture(params=["csv", "sqlite"])
-def harness(request: pytest.FixtureRequest, tmp_path: Path) -> Harness:
-    return Harness(tmp_path, request.param)
+@pytest.fixture
+def harness(tmp_path: Path) -> Harness:
+    return Harness(tmp_path)
 
 
 class ApiHarness:
@@ -144,9 +144,9 @@ class ApiHarness:
         """A separate browser: its own cookie jar."""
         return self._client_type(self.app, base_url="http://testserver")
 
-    def setup_owner(self, persistence: str) -> None:
+    def setup_owner(self) -> None:
         response = self.client.post("/api/setup/owner", json={
-            "password": self.PASSWORD, "persistence": persistence, "home_currency": "EUR",
+            "password": self.PASSWORD, "home_currency": "EUR",
             "timezone": "Europe/Madrid"})
         assert response.status_code == 201, response.text
 

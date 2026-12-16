@@ -11,14 +11,13 @@ from app.api.session_cookie import SessionCookie
 from app.application.auth.auth_service import AuthService
 from app.application.settings.capabilities_service import CapabilitiesService, CapabilityInput
 from app.application.setup.setup_service import OwnerSetup, SetupService
-from app.domain.models.enums import Capability, PersistenceKind, ProviderKind
+from app.domain.models.enums import Capability, ProviderKind
 
 
 class OwnerSetupBody(BaseModel):
     """`POST /api/setup/owner`. Currency and time zone come prefilled from the browser (DL-38)."""
 
     password: str = Field(min_length=1, max_length=1024)
-    persistence: PersistenceKind = PersistenceKind.CSV
     home_currency: str = Field(min_length=3, max_length=3)
     timezone: str | None = Field(default=None, max_length=64)
     language: str | None = Field(default=None, max_length=35)   # browser language tag (DL-48)
@@ -86,8 +85,7 @@ class SetupController:
 
     async def create_owner(self, body: OwnerSetupBody, request: Request) -> JSONResponse:
         created = await self._setup.create_owner(OwnerSetup(
-            password=body.password, persistence=body.persistence,
-            home_currency=body.home_currency, timezone=body.timezone,
+            password=body.password, home_currency=body.home_currency, timezone=body.timezone,
             language=body.language or "en"))
         if not created.is_success:
             return self._mapper.to_response(created)

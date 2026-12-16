@@ -1,7 +1,6 @@
 /** API types (api.md), kept in sync with the backend models. */
 
 export type Mode = "planning" | "pilot" | "automatic";
-export type Persistence = "csv" | "sqlite";
 export type ProviderKind = "openai" | "anthropic" | "local";
 export type Capability = "agent" | "vision" | "transcription" | "embeddings";
 
@@ -16,12 +15,10 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; 
 export interface SetupStatus {
   owner_exists: boolean;
   capabilities_configured: Capability[];
-  persistence: Persistence | null;
 }
 
 export interface OwnerSetupBody {
   password: string;
-  persistence: Persistence;
   home_currency: string;
   timezone: string | null;
   language: string;   // browser language tag; the server keeps en or es (DL-48)
@@ -66,7 +63,6 @@ export interface SettingsView {
   timezone: string | null;
   language: CardLanguage;
   ocr_languages: string;
-  persistence: Persistence;
   storage: string;
   debug_tracing_until: string | null;
   records_exist: boolean;

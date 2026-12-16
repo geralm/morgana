@@ -6,9 +6,8 @@ import pytest
 KEY = "sk-proj-TESTKEY-0123456789abcd"
 
 
-@pytest.mark.parametrize("persistence", ["csv", "sqlite"])
-def test_key_is_masked_in_responses_files_and_logs(api, persistence: str, capfd: pytest.CaptureFixture[str]) -> None:  # type: ignore[no-untyped-def]
-    api.setup_owner(persistence)
+def test_key_is_masked_in_responses_files_and_logs(api, capfd: pytest.CaptureFixture[str]) -> None:  # type: ignore[no-untyped-def]
+    api.setup_owner()
     capability = {"agent": {"provider": "openai", "model": "gpt-x", "api_key": KEY}}
     responses = [
         api.client.put("/api/setup/capabilities", json=capability),

@@ -1,4 +1,4 @@
-"""Which entity lives in which table (data-schema.md §3). Shared by the CSV and SQLite stores (DL-33)."""
+"""Which entity lives in which table (data-schema.md §3)."""
 from __future__ import annotations
 
 from dataclasses import dataclass

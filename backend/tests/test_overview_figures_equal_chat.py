@@ -6,16 +6,13 @@ import datetime as dt
 import json
 from decimal import Decimal
 
-import pytest
-
 from app.agents.tools.turn_context import TurnContext
 from app.domain.models.enums import Mode
 from tests.conftest import ApiHarness
 
 
-@pytest.mark.parametrize("persistence", ["csv", "sqlite"])
-def test_overview_figures_equal_chat(api: ApiHarness, persistence: str) -> None:
-    api.setup_owner(persistence)
+def test_overview_figures_equal_chat(api: ApiHarness) -> None:
+    api.setup_owner()
     assert api.login(api.client).status_code == 200
     container = api.app.state.container
     facts = api_sync(container.messages.turn_facts()).value

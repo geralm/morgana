@@ -18,9 +18,8 @@ class _Kind(Enum):
 class RowCodec:
     """Converts between plain record dicts (`DataclassCodec` output) and stored cells.
 
-    CSV cells are strings; SQLite cells are TEXT / INTEGER / NULL. Empty value =
-    empty string in CSV, NULL in SQLite (data-schema.md §1), except for non-optional
-    text fields, which keep an empty string.
+    SQLite cells are TEXT / INTEGER / NULL. An empty value is NULL (data-schema.md §1), except for
+    non-optional text fields, which keep an empty string; an empty string in an optional field reads as empty.
     """
 
     def __init__(self) -> None:
@@ -34,20 +33,6 @@ class RowCodec:
         return "INTEGER" if kind in (_Kind.INT, _Kind.BOOL) else "TEXT"
 
     # ---- plain → cells ----------------------------------------------------------
-
-    def to_csv(self, entity: type, row: dict[str, Any]) -> dict[str, str]:
-        cells: dict[str, str] = {}
-        for column, (kind, _) in self._kinds_for(entity).items():
-            value = row.get(column)
-            if value is None:
-                cells[column] = ""
-            elif kind is _Kind.BOOL:
-                cells[column] = "true" if value else "false"
-            elif kind is _Kind.JSON:
-                cells[column] = self._json(value)
-            else:
-                cells[column] = str(value)
-        return cells
 
     def to_sql(self, entity: type, row: dict[str, Any]) -> dict[str, Any]:
         cells: dict[str, Any] = {}
@@ -66,15 +51,14 @@ class RowCodec:
     # ---- cells → plain ----------------------------------------------------------
 
     def from_cells(self, entity: type, cells: dict[str, Any]) -> dict[str, Any]:
-        """Accepts CSV strings or SQLite values. Unknown columns are ignored; missing ones omitted."""
+        """Unknown columns are ignored; missing ones omitted."""
         row: dict[str, Any] = {}
         for column, (kind, optional) in self._kinds_for(entity).items():
             if column not in cells:
                 continue
             value = cells[column]
             if not optional and (value is None or (value == "" and kind is not _Kind.TEXT)):
-                # A column added later is empty in older rows (NULL in SQLite, an empty cell in a CSV file
-                # rewritten since): use the field's default, as for a missing column.
+                # A column added later is NULL in older rows: use the field's default, as for a missing column.
                 continue
             if value is None or (value == "" and (optional or kind is not _Kind.TEXT)):
                 row[column] = None
