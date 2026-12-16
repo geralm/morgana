@@ -82,4 +82,15 @@ If Tailscale runs in a container with `network_mode: host`, prefix the command w
 
 ---
 
-<sub>Product spec: [`docs/spec/`](docs/spec/README.md) · Contributors and coding agents: [`AGENTS.md`](AGENTS.md)</sub>
+## Architecture
+
+Where Morgana is heading: the target of the port now under way. Details and phases: [`docs/engineering/architecture.md`](docs/engineering/architecture.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/target-architecture-dark.svg">
+  <img alt="Target architecture: web app, API, ledger, ingestion worker, agent, query engine, LLM gateway, sandbox runner, over a platform of database, object storage and outbox" src="docs/images/target-architecture.svg" width="760">
+</picture>
+
+---
+
+<sub>Product spec: [`docs/spec/`](docs/spec/README.md) · Engineering docs: [`docs/engineering/`](docs/engineering/README.md) · Contributors and coding agents: [`AGENTS.md`](AGENTS.md)</sub>
