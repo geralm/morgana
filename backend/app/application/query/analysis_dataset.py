@@ -5,10 +5,10 @@ from dataclasses import dataclass, field
 from app.application.query.analysis_filters import AnalysisFilters
 from app.domain.models.account import Account
 from app.domain.models.category import Category
-from app.domain.models.classification import EquivalenceGroup, EquivalenceMember
+from app.domain.models.classification import EquivalenceGroup
 from app.domain.models.enums import HintKeyType, Lifecycle, MovementType
 from app.domain.models.filter import Filter
-from app.domain.models.movement import Item, Movement, ReceiptDiscount
+from app.domain.models.movement import Item, Movement
 from app.domain.rules.spending_rule import SpendingRule
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.result import ErrorDetail, ErrorType, Result

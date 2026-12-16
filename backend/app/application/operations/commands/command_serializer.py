@@ -12,6 +12,13 @@ from app.application.operations.commands.catalog import (
     SetCategoryActiveCommand,
     UpdateSettingsCommand,
 )
+from app.application.operations.commands.classification import (
+    ClassifyCommand,
+    CreateEquivalenceGroupCommand,
+    DeleteEquivalenceGroupCommand,
+    DeleteHintCommand,
+    UpdateHintCommand,
+)
 from app.application.operations.commands.movements import (
     AttachEvidenceCommand,
     EditFieldsCommand,
@@ -21,13 +28,6 @@ from app.application.operations.commands.movements import (
     SetTypeCommand,
     SoftDeleteCommand,
     UnlinkCommand,
-)
-from app.application.operations.commands.classification import (
-    ClassifyCommand,
-    CreateEquivalenceGroupCommand,
-    DeleteEquivalenceGroupCommand,
-    DeleteHintCommand,
-    UpdateHintCommand,
 )
 from app.shared.dataclass_codec import DataclassCodec
 from app.shared.result import ErrorDetail, ErrorType, Result

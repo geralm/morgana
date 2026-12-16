@@ -16,7 +16,6 @@ from app.domain.models.enums import DecidedBy, Mode, ReviewKind, ReviewStatus
 from app.domain.models.review import ReviewItem
 
 
-
 def _resolve(harness, item_id: str, version: int, option: str, ctx: Any = None) -> Any:
     return harness.execute(ResolveReviewCommand(review_item_id=item_id, card_version=version, option_id=option),
                            ctx or harness.OWNER)

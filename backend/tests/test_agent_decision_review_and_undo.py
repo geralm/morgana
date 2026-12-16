@@ -80,4 +80,4 @@ def test_undo_asks_before_losing_a_later_change(harness: Harness) -> None:
     confirmed = harness.execute(UndoGroupCommand(group_id=decision["group_id"], confirm_overwrite=True), harness.OWNER)
     assert confirmed.is_success
     assert harness.get("movements", refund.id).lifecycle is Lifecycle.DELETED
-    assert [l for l in harness.rows("links") if l.lifecycle is Lifecycle.ACTIVE] == []
+    assert [link for link in harness.rows("links") if link.lifecycle is Lifecycle.ACTIVE] == []

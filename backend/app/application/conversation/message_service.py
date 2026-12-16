@@ -10,7 +10,7 @@ from app.application.operations.commands.intake import RecordDocumentCommand
 from app.application.operations.context import Context
 from app.application.operations.operations_service import OperationsService
 from app.domain.models.conversation import ConversationMessage
-from app.domain.models.enums import PlanStatus, Actor, Lifecycle, MessageRole, Mode, ReviewStatus, TriggerType
+from app.domain.models.enums import Actor, Lifecycle, MessageRole, Mode, PlanStatus, ReviewStatus, TriggerType
 from app.domain.models.filter import Filter
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.clock import Clock

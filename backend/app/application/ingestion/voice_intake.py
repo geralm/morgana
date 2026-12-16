@@ -15,8 +15,8 @@ from app.application.operations.commands.intake import (
 from app.application.operations.context import Context
 from app.application.operations.operations_service import OperationsService
 from app.domain.models.enums import Actor, DocumentKind, ProcessingStatus, TriggerType
-from app.domain.models.filter import Filter
 from app.domain.models.events import DomainEvent, EventType
+from app.domain.models.filter import Filter
 from app.domain.rules.card_number_masker import CardNumberMasker
 from app.domain.rules.retry_schedule import RetrySchedule
 from app.ports.events import IEventBus

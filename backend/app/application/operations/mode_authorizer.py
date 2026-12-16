@@ -9,12 +9,14 @@ from app.application.operations.commands.catalog import (
     CreateCategoryCommand,
     InitializeInstanceCommand,
     SeedCatalogCommand,
+    UpdateAccountCommand,
 )
 from app.application.operations.commands.classification import (
     CreateEquivalenceGroupCommand,
     DeleteEquivalenceGroupCommand,
     DeleteHintCommand,
     StoreHintEmbeddingsCommand,
+    UpdateEquivalenceGroupCommand,
     UpdateHintCommand,
 )
 from app.application.operations.commands.intake import (
@@ -30,6 +32,7 @@ from app.application.operations.commands.intake import (
     SubmitPlanCommand,
 )
 from app.application.operations.commands.movements import LinkCommand
+from app.application.operations.commands.plans import InvalidatePlanStepCommand, RecordPlanOutcomeCommand
 from app.application.operations.commands.review import (
     DecideReviewCommand,
     DismissReviewCommand,
@@ -39,9 +42,6 @@ from app.application.operations.commands.review import (
     ReviseDecisionCommand,
 )
 from app.application.operations.commands.undo import UndoGroupCommand
-from app.application.operations.commands.plans import InvalidatePlanStepCommand, RecordPlanOutcomeCommand
-from app.application.operations.commands.catalog import UpdateAccountCommand
-from app.application.operations.commands.classification import UpdateEquivalenceGroupCommand
 from app.application.operations.context import Context
 from app.domain.models.enums import Actor, Mode, ReviewKind
 from app.shared.result import ErrorDetail, ErrorType, Result

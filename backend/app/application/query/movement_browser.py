@@ -85,8 +85,8 @@ class MovementBrowser:
             for found in (items, item_tags, movement_tags, discounts, links_from, links_to, evidence, names):
                 if found is not None and not found.is_success:
                     return found
-            others = [l.to_movement_id if l.from_movement_id == movement_id else l.from_movement_id
-                      for l in links_from.value + links_to.value]
+            others = [link.to_movement_id if link.from_movement_id == movement_id else link.from_movement_id
+                      for link in links_from.value + links_to.value]
             linked = await uow.movements.find(Filter.all().and_("id", FilterOp.IN, others)) if others else None
             if linked is not None and not linked.is_success:
                 return linked
@@ -106,11 +106,11 @@ class MovementBrowser:
             "tags": [t.category_id for t in movement_tags.value],
             "items": [self._item(i, tags.get(i.id, []), n) for i in items.value],
             "discounts": [{"id": d.id, "amount_minor": d.amount_minor, "text": d.original_text} for d in discounts.value],
-            "links": [{"id": l.id, "kind": l.kind.value, "decided_by": l.decided_by.value,
-                       "role": "from" if l.from_movement_id == movement_id else "to",
-                       "other": self._brief(other.get(l.to_movement_id if l.from_movement_id == movement_id
-                                                      else l.from_movement_id))}
-                      for l in links_from.value + links_to.value],
+            "links": [{"id": link.id, "kind": link.kind.value, "decided_by": link.decided_by.value,
+                       "role": "from" if link.from_movement_id == movement_id else "to",
+                       "other": self._brief(other.get(link.to_movement_id if link.from_movement_id == movement_id
+                                                      else link.from_movement_id))}
+                      for link in links_from.value + links_to.value],
             "evidence": [{"id": e.id, "document_id": e.document_id, "item_id": e.item_id, "kind": e.kind.value,
                           "page": e.page, "field": e.field, "source_text": e.source_text} for e in evidence.value],
             "version": m.version, "created_at": m.created_at, "updated_at": m.updated_at})

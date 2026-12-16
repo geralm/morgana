@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from typing import Any
-
 import dataclasses
 from datetime import datetime, timedelta
+from typing import Any
 
 from app.domain.models.conversation import ConversationMessage
 from app.domain.models.enums import MessageRole

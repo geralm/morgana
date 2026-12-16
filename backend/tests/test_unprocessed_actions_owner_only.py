@@ -3,7 +3,11 @@ assistant is refused; an item already closed is refused (`not_open`); both choic
 from __future__ import annotations
 
 from app.application.operations.commands.intake import (
-    DismissUnprocessedCommand, RecordDocumentCommand, RecordUnprocessedCommand, ResolveUnprocessedCommand)
+    DismissUnprocessedCommand,
+    RecordDocumentCommand,
+    RecordUnprocessedCommand,
+    ResolveUnprocessedCommand,
+)
 from app.application.operations.commands.undo import UndoGroupCommand
 from app.application.operations.context import Context
 from app.domain.models.enums import Actor, TriggerType, UnprocessedStatus

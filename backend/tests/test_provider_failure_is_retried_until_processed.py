@@ -9,8 +9,8 @@ from datetime import timedelta
 from typing import Any
 
 from app.application.conversation.message_service import AcceptedMessage
-from app.application.operations.commands.catalog import UpdateSettingsCommand
 from app.application.ingestion.document_files import DocumentFiles
+from app.application.operations.commands.catalog import UpdateSettingsCommand
 from app.application.unprocessed.provider_retry_worker import ProviderRetryWorker
 from app.domain.models.enums import UnprocessedStatus
 from app.domain.rules.retry_schedule import RetrySchedule

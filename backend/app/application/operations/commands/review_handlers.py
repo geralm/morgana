@@ -8,11 +8,11 @@ from app.application.operations.commands.command_serializer import CommandSerial
 from app.application.operations.commands.review import (
     DecideReviewCommand,
     DecisionChoice,
-    ReviseDecisionCommand,
     DismissReviewCommand,
     RecordReviewReminderCommand,
     ResolveBatchCommand,
     ResolveReviewCommand,
+    ReviseDecisionCommand,
 )
 from app.application.operations.commands.undo import UndoGroupCommand
 from app.application.operations.handler_context import HandlerContext

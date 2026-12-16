@@ -6,11 +6,11 @@ from typing import Any
 
 from app.application.operations.audited_writer import REPOSITORIES
 from app.domain.models.audit import AuditEntry
-from app.domain.models.document import Evidence
 from app.domain.models.classification import EquivalenceMember
-from app.domain.models.movement import ItemTag, MovementTag
+from app.domain.models.document import Evidence
 from app.domain.models.enums import AuditAction, Lifecycle, ReviewStatus
 from app.domain.models.filter import Filter
+from app.domain.models.movement import ItemTag, MovementTag
 from app.ports.persistence import IUnitOfWork
 from app.shared.dataclass_codec import DataclassCodec
 from app.shared.result import ErrorDetail, ErrorType, Result

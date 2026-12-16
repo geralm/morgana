@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 
 import pytest
-
 from backup_fixture import BackupFixture
 from conftest import ApiHarness
 

@@ -1,23 +1,22 @@
 from __future__ import annotations
 
-import hashlib
-
 import dataclasses
+import hashlib
 from typing import Any
 
+from app.application.operations.commands.command_serializer import CommandSerializer
 from app.application.operations.commands.intake import (
-    RecordDocumentCommand,
-    RecordDocumentResultCommand,
-    RecordFileCommand,
     DiscardDocumentFileCommand,
     DismissUnprocessedCommand,
     EndUnprocessedRetriesCommand,
     MarkUnprocessedRetriedCommand,
+    RecordDocumentCommand,
+    RecordDocumentResultCommand,
+    RecordFileCommand,
     RecordUnprocessedCommand,
     ResolveUnprocessedCommand,
     SubmitPlanCommand,
 )
-from app.application.operations.commands.command_serializer import CommandSerializer
 from app.application.operations.handler_context import HandlerContext
 from app.application.operations.stored_command_masker import StoredCommandMasker
 from app.application.plans.plan_targets import PlanTargets

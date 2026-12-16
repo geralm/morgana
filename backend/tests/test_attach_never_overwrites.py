@@ -1,9 +1,10 @@
 """An exact-match attach fills only empty or pending values and reports differences (FR-DUP-3, DL-69, DL-72)."""
 from __future__ import annotations
 
+from conftest import TODAY
+
 from app.application.operations.commands.movements import AttachEvidenceCommand, NewMovement
 from app.domain.models.enums import MovementType, ValueStatus
-from conftest import TODAY
 
 
 def test_attach_fills_pending_and_keeps_owner_values(harness):

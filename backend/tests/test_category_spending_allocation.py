@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from conftest import TODAY
+
 from app.application.operations.commands.classification import Classification, ClassifyCommand
 from app.application.operations.commands.movements import NewItem
 from app.domain.models.enums import MovementType, ValueStatus
 from app.domain.rules.spending_rule import SpendingRule
-from conftest import TODAY
 
 
 def test_allocation_floors_and_gives_leftover_cents_to_the_largest_lines():

@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import InvalidToken
 
 from app.adapters.secrets.secret_key_file import SecretKeyFile
 from app.shared.result import ErrorDetail, ErrorType, Result

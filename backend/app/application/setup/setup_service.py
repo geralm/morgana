@@ -17,8 +17,8 @@ from app.ports.security import IPasswordHasher
 from app.shared.clock import Clock
 from app.shared.currency_catalog import CurrencyCatalog
 from app.shared.id_generator import IdGenerator
-from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.language_catalog import LanguageCatalog
+from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.timezone_catalog import TimezoneCatalog
 
 

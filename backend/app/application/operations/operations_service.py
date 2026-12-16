@@ -14,16 +14,24 @@ from app.application.operations.commands.review import DecideReviewCommand, Deci
 from app.application.operations.context import Context, OperationResult, OperationStatus
 from app.application.operations.handler_context import HandlerContext
 from app.application.operations.mode_authorizer import Decision, ModeAuthorizer
-from app.application.review.review_item_factory import ReviewItemFactory
+from app.application.operations.stored_command_masker import StoredCommandMasker
 from app.application.review.card_invalidator import CardInvalidator
+from app.application.review.review_item_factory import ReviewItemFactory
 from app.application.review.review_queries import ReviewQueries
 from app.domain.models.audit import OperationGroup
-from app.domain.models.enums import (Actor, AuditAction, Mode, MovementType, ReviewKind, ReviewStatus, TriggerType,
-                                     ValueStatus)
+from app.domain.models.enums import (
+    Actor,
+    AuditAction,
+    Mode,
+    MovementType,
+    ReviewKind,
+    ReviewStatus,
+    TriggerType,
+    ValueStatus,
+)
 from app.domain.models.events import DomainEvent, EventType
 from app.domain.models.filter import Filter
 from app.domain.rules.card_number_masker import CardNumberMasker
-from app.application.operations.stored_command_masker import StoredCommandMasker
 from app.domain.rules.movement_validator import MovementValidator
 from app.ports.events import IEventBus
 from app.ports.persistence import IUnitOfWork, IUnitOfWorkFactory

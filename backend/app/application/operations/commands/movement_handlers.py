@@ -5,10 +5,13 @@ import dataclasses
 from dataclasses import dataclass
 from typing import Any
 
+from app.application.classification.classification_follow_ups import ClassificationFollowUps, Unclassified
+from app.application.classification.hint_recorder import HintRecorder
+from app.application.operations.commands.link_handlers import LinkHandler
 from app.application.operations.commands.movements import (
     AttachEvidenceCommand,
-    LinkCommand,
     EditFieldsCommand,
+    LinkCommand,
     NewMovement,
     RegisterMovementsCommand,
     RestoreCommand,
@@ -16,11 +19,9 @@ from app.application.operations.commands.movements import (
     SoftDeleteCommand,
 )
 from app.application.operations.handler_context import HandlerContext
-from app.domain.rules.pending_fields import PendingFields
 from app.domain.models.document import Evidence
 from app.domain.models.enums import (
     AccountSource,
-    Actor,
     AuditAction,
     CurrencyChoice,
     DecidedBy,
@@ -35,14 +36,12 @@ from app.domain.models.enums import (
 )
 from app.domain.models.filter import Filter
 from app.domain.models.movement import Item, ItemTag, Link, Movement, MovementTag, ReceiptDiscount
-from app.application.operations.commands.link_handlers import LinkHandler
 from app.domain.rules.field_merger import FieldMerger
 from app.domain.rules.hint_key import HintKey
-from app.application.classification.classification_follow_ups import ClassificationFollowUps, Unclassified
-from app.application.classification.hint_recorder import HintRecorder
-from app.shared.text_normalizer import TextNormalizer
 from app.domain.rules.movement_validator import FollowUp, MovementDraft
+from app.domain.rules.pending_fields import PendingFields
 from app.shared.result import ErrorDetail, ErrorType, Result
+from app.shared.text_normalizer import TextNormalizer
 
 _OK: Result[None, ErrorDetail] = Result.ok(None)
 

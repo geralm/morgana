@@ -10,7 +10,12 @@ from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from app.application.classification.category_suggester import CategorySuggester
-from app.application.ingestion.extraction_checker import CheckContext, CheckedExtraction, ExtractionChecker, PendingValue
+from app.application.ingestion.extraction_checker import (
+    CheckContext,
+    CheckedExtraction,
+    ExtractionChecker,
+    PendingValue,
+)
 from app.application.ingestion.extraction_result import ExtractionBatch
 from app.application.ingestion.incoming_file import IncomingFile
 from app.application.operations.commands.intake import (

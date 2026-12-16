@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from app.adapters.persistence.row_codec import RowCodec
-from app.adapters.persistence.table_unit_of_work import TableChange, TableStoreError
 from app.adapters.persistence.table_registry import TableSpec
+from app.adapters.persistence.table_unit_of_work import TableChange, TableStoreError
 
 _SINGLE_ROW_KEY = "1"
 

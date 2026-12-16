@@ -3,13 +3,12 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any
 
 from app.application.query.analysis_dataset import AnalysisDataset, Dataset
-from app.application.query.sandbox_tables import SandboxTable, SandboxTables
 from app.application.query.analysis_filters import AnalysisFilters
-from decimal import Decimal
-
+from app.application.query.sandbox_tables import SandboxTable, SandboxTables
 from app.domain.models.enums import MovementType, ValueStatus
 from app.domain.models.movement import Item, Movement
 from app.domain.rules.month_periods import Period

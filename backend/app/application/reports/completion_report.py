@@ -5,7 +5,7 @@ from typing import Any
 
 from app.application.review.review_queries import ReviewQueries
 from app.domain.models.audit import AuditEntry, OperationGroup
-from app.domain.models.enums import Actor, AuditAction, Mode, ReviewStatus
+from app.domain.models.enums import AuditAction, Mode, ReviewStatus
 from app.domain.models.filter import Filter
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.result import ErrorDetail, Result

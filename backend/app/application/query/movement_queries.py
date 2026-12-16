@@ -119,8 +119,8 @@ class MovementQueries:
                     # FR-ANA-6: how the category was set (hint, agent_judgment, user_confirmed...) and by whom
                     "category_source": i.category_source.value if i.category_source else None,
                     "decided_by": i.decided_by.value if i.decided_by else None} for i in items.value],
-            links=[{"id": l.id, "kind": l.kind.value, "from": l.from_movement_id, "to": l.to_movement_id}
-                   for l in links_from.value + links_to.value],
+            links=[{"id": link.id, "kind": link.kind.value, "from": link.from_movement_id, "to": link.to_movement_id}
+                   for link in links_from.value + links_to.value],
             evidence=[{"document_id": e.document_id, "kind": e.kind.value, "field": e.field,
                        "added_in_group": groups.get(e.id)} for e in evidence.value],
             version=m.version))

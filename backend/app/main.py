@@ -2,24 +2,27 @@ from __future__ import annotations
 
 import logging
 import os
-from pathlib import Path
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.adapters.events.in_process.in_process_event_bus import InProcessEventBus
+from app.adapters.export.openpyxl_writer import OpenpyxlWriter
 from app.adapters.llm.agent_llm_resolver import AgentLLMResolver
 from app.adapters.llm.chat_model_factory import ChatModelFactory
 from app.adapters.llm.debug_tracer import DebugTracer
+from app.adapters.llm.langchain_embedder import LangChainEmbedder
 from app.adapters.llm.langchain_environment import LangChainEnvironment
 from app.adapters.llm.provider_model_catalog import ProviderModelCatalog
 from app.adapters.llm.transcriber_resolver import TranscriberResolver
 from app.adapters.llm.usage_recorder import UsageRecorder
 from app.adapters.llm.vision_llm_resolver import VisionLLMResolver
+from app.adapters.parser.docingest.docingest_parser import DocingestParser
 from app.adapters.persistence.csv.csv_table_store import CsvTableStore
 from app.adapters.persistence.instance_eraser import InstanceEraser
 from app.adapters.persistence.instance_store_manager import InstanceStoreManager
@@ -27,128 +30,121 @@ from app.adapters.persistence.row_codec import RowCodec
 from app.adapters.persistence.single_process_guard import SingleProcessGuard
 from app.adapters.persistence.sqlite.sqlite_table_store import SqliteTableStore
 from app.adapters.persistence.table_unit_of_work import TableStore, TableUnitOfWorkFactory
+from app.adapters.sandbox.subprocess.subprocess_sandbox import SubprocessSandbox
 from app.adapters.secrets.file_secret_store import FileSecretStore
 from app.adapters.secrets.secret_key_file import SecretKeyFile
 from app.adapters.security.argon2_password_hasher import Argon2PasswordHasher
-from app.adapters.parser.docingest.docingest_parser import DocingestParser
 from app.adapters.storage.encrypting.encrypting_storage_provider import EncryptingStorageProvider
 from app.adapters.storage.local.local_storage_provider import LocalStorageProvider
 from app.agents.assistant.assistant_graph import AssistantGraph
 from app.agents.assistant.chat_turn_runner import ChatTurnRunner
 from app.agents.assistant.conversation_memory import ConversationMemory
+from app.agents.assistant.file_plan import FilePlan
 from app.agents.assistant.prompt_builder import PromptBuilder
-from app.adapters.sandbox.subprocess.subprocess_sandbox import SubprocessSandbox
-from app.agents.tools.python_tools import PythonTools
-from app.domain.rules.import_allowlist import ImportAllowlist
-from app.ports.sandbox import ISandbox
 from app.agents.binding import ToolBinder
 from app.agents.ingestion.ingestion_graph import IngestionGraph
+from app.agents.tools.analysis_tools import AnalysisTools
 from app.agents.tools.plan_tools import PlanTools
 from app.agents.tools.propose_tools import ProposeTools
+from app.agents.tools.python_tools import PythonTools
 from app.agents.tools.read_tools import ReadTools
 from app.agents.tools.review_tools import ReviewTools
 from app.agents.tools.tool_result import ToolResult
-from app.agents.tools.write_tools import WriteTools
 from app.agents.tools.write_command_factory import WriteCommandFactory
-from app.api.controllers.documents_controller import DocumentsController
-from app.api.controllers.auth_controller import AuthController
-from app.api.controllers.messages_controller import MessagesController
-from app.api.controllers.undo_controller import UndoController
-from app.api.controllers.plan_controller import PlanController
-from app.application.export.backup_reader import BackupReader
-from app.application.export.full_export import FullExport
-from app.application.operations.backup_restore import BackupRestore
-from app.application.operations.account_purge import AccountPurge
-from app.application.operations.commands.classification import UpdateEquivalenceGroupCommand
-from app.application.operations.commands.catalog import UpdateAccountCommand
-from app.application.operations.commands.classification_handlers import UpdateEquivalenceGroupHandler
-from app.application.operations.commands.catalog_handlers import UpdateAccountHandler
-from app.api.controllers.movements_controller import MovementsController
-from app.api.controllers.history_controller import HistoryController
-from app.api.controllers.records_controller import RecordsController
-from app.api.write_response import WriteResponse
-from app.application.dashboard.dashboard_writes import DashboardWrites
+from app.agents.tools.write_tools import WriteTools
+from app.api.backup_uploads import BackupUploads
 from app.api.controllers.accounts_controller import AccountsController
-from app.application.query.movement_browser import MovementBrowser
-from app.application.query.history_queries import HistoryQueries
-from app.application.catalog.catalog_queries import CatalogQueries
-from app.application.plans.plan_decisions import PlanDecisions
-from app.application.plans.plan_executor import PlanExecutor
-from app.application.operations.commands.plans import InvalidatePlanStepCommand, RecordPlanOutcomeCommand
-from app.application.operations.commands.plan_handlers import InvalidatePlanStepHandler, RecordPlanOutcomeHandler
 from app.api.controllers.agent_decisions_controller import AgentDecisionsController
-from app.api.controllers.unprocessed_controller import UnprocessedController
-from app.api.controllers.review_controller import ReviewController
-from app.application.conversation.conversation_store import ConversationStore
-from app.application.conversation.message_service import MessageService
-from app.application.query.candidate_finder import CandidateFinder
-from app.application.query.movement_queries import MovementQueries
-from app.application.query.query_engine import QueryEngine
-from app.application.review.card_builder import CardBuilder
-from app.application.review.card_invalidator import CardInvalidator
-from app.application.review.review_decisions import ReviewDecisions
-from app.application.review.review_reminder import ReviewReminder
-from app.application.review.review_queries import ReviewQueries
-from app.shared.money_parser import MoneyParser
+from app.api.controllers.analysis_controller import AnalysisController
+from app.api.controllers.auth_controller import AuthController
+from app.api.controllers.backup_controller import BackupController
+from app.api.controllers.catalog_controller import CatalogController
+from app.api.controllers.documents_controller import DocumentsController
 from app.api.controllers.events_controller import EventsController
 from app.api.controllers.health_controller import HealthController
+from app.api.controllers.history_controller import HistoryController
+from app.api.controllers.messages_controller import MessagesController
+from app.api.controllers.movements_controller import MovementsController
+from app.api.controllers.plan_controller import PlanController
+from app.api.controllers.purge_controller import PurgeController
+from app.api.controllers.records_controller import RecordsController
+from app.api.controllers.review_controller import ReviewController
 from app.api.controllers.settings_controller import SettingsController
-from app.api.controllers.analysis_controller import AnalysisController
-from app.api.controllers.catalog_controller import CatalogController
-from app.application.catalog.catalog_service import CatalogService
-from app.application.classification.hint_service import HintService
 from app.api.controllers.setup_controller import SetupController
+from app.api.controllers.undo_controller import UndoController
+from app.api.controllers.unprocessed_controller import UnprocessedController
 from app.api.request_error_handler import RequestErrorHandler
+from app.api.result_http_mapper import ResultHttpMapper
 from app.api.route_error_handler import RouteErrorHandler
 from app.api.session_cookie import SessionCookie
 from app.api.session_guard import SessionGuard
+from app.api.setup_gate import SetupGate
+from app.api.write_response import WriteResponse
 from app.application.auth.auth_service import AuthService
 from app.application.auth.login_rate_limiter import LoginRateLimiter
+from app.application.automatic.agent_decider import AgentDecider
+from app.application.catalog.catalog_queries import CatalogQueries
+from app.application.catalog.catalog_seeder import CatalogSeeder
+from app.application.catalog.catalog_service import CatalogService
+from app.application.classification.catalog_view import CatalogView
+from app.application.classification.category_suggester import CategorySuggester
+from app.application.classification.classification_follow_ups import ClassificationFollowUps
+from app.application.classification.hint_book import HintBook
+from app.application.classification.hint_recorder import HintRecorder
+from app.application.classification.hint_service import HintService
+from app.application.classification.similar_items import SimilarItems
+from app.application.conversation.conversation_store import ConversationStore
+from app.application.conversation.message_service import MessageService
+from app.application.dashboard.dashboard_writes import DashboardWrites
 from app.application.events.event_log import EventLog
-from app.api.backup_uploads import BackupUploads
-from app.api.controllers.backup_controller import BackupController
-from app.api.controllers.purge_controller import PurgeController
-from app.api.setup_gate import SetupGate
+from app.application.export.backup_reader import BackupReader
+from app.application.export.full_export import FullExport
+from app.application.ingestion.document_files import DocumentFiles
+from app.application.ingestion.extraction_checker import ExtractionChecker
+from app.application.ingestion.voice_intake import VoiceIntake
+from app.application.matching.registration_matcher import RegistrationMatcher
+from app.application.operations.account_purge import AccountPurge
+from app.application.operations.backup_restore import BackupRestore
+from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.catalog import (
     CreateAccountCommand,
     CreateCategoryCommand,
     InitializeInstanceCommand,
-    SeedCatalogCommand,
     RenameCategoryCommand,
+    SeedCatalogCommand,
     SetCategoryActiveCommand,
+    UpdateAccountCommand,
     UpdateSettingsCommand,
 )
 from app.application.operations.commands.catalog_handlers import (
     CreateAccountHandler,
     CreateCategoryHandler,
     InitializeInstanceHandler,
-    SeedCatalogHandler,
     RenameCategoryHandler,
+    SeedCatalogHandler,
     SetCategoryActiveHandler,
+    UpdateAccountHandler,
     UpdateSettingsHandler,
 )
-from app.application.matching.registration_matcher import RegistrationMatcher
+from app.application.operations.commands.classification import (
+    ClassifyCommand,
+    CreateEquivalenceGroupCommand,
+    DeleteEquivalenceGroupCommand,
+    DeleteHintCommand,
+    StoreHintEmbeddingsCommand,
+    UpdateEquivalenceGroupCommand,
+    UpdateHintCommand,
+)
+from app.application.operations.commands.classification_handlers import (
+    ClassifyHandler,
+    CreateEquivalenceGroupHandler,
+    DeleteEquivalenceGroupHandler,
+    DeleteHintHandler,
+    StoreHintEmbeddingsHandler,
+    UpdateEquivalenceGroupHandler,
+    UpdateHintHandler,
+)
 from app.application.operations.commands.command_serializer import CommandSerializer
-from app.application.operations.commands.link_handlers import LinkHandler, UnlinkHandler
-from app.application.operations.commands.movement_handlers import (
-    AttachEvidenceHandler,
-    EditFieldsHandler,
-    RegisterMovementsHandler,
-    RestoreHandler,
-    SetTypeHandler,
-    SoftDeleteHandler,
-)
-from app.application.operations.commands.movements import (
-    AttachEvidenceCommand,
-    EditFieldsCommand,
-    LinkCommand,
-    RegisterMovementsCommand,
-    RestoreCommand,
-    SetTypeCommand,
-    SoftDeleteCommand,
-    UnlinkCommand,
-)
-from app.application.operations.command_dispatcher import CommandDispatcher
 from app.application.operations.commands.intake import (
     DiscardDocumentFileCommand,
     DismissUnprocessedCommand,
@@ -172,93 +168,97 @@ from app.application.operations.commands.intake_handlers import (
     RecordUnprocessedHandler,
     SubmitPlanHandler,
 )
+from app.application.operations.commands.link_handlers import LinkHandler, UnlinkHandler
+from app.application.operations.commands.movement_handlers import (
+    AttachEvidenceHandler,
+    EditFieldsHandler,
+    RegisterMovementsHandler,
+    RestoreHandler,
+    SetTypeHandler,
+    SoftDeleteHandler,
+)
+from app.application.operations.commands.movements import (
+    AttachEvidenceCommand,
+    EditFieldsCommand,
+    LinkCommand,
+    RegisterMovementsCommand,
+    RestoreCommand,
+    SetTypeCommand,
+    SoftDeleteCommand,
+    UnlinkCommand,
+)
+from app.application.operations.commands.plan_handlers import InvalidatePlanStepHandler, RecordPlanOutcomeHandler
+from app.application.operations.commands.plans import InvalidatePlanStepCommand, RecordPlanOutcomeCommand
 from app.application.operations.commands.review import (
     DecideReviewCommand,
     DismissReviewCommand,
-    ReviseDecisionCommand,
     RecordReviewReminderCommand,
     ResolveBatchCommand,
     ResolveReviewCommand,
+    ReviseDecisionCommand,
 )
 from app.application.operations.commands.review_handlers import (
     DecideReviewHandler,
     DismissReviewHandler,
-    ReviseDecisionHandler,
     RecordReviewReminderHandler,
     ResolveBatchHandler,
     ResolveReviewHandler,
+    ReviseDecisionHandler,
 )
 from app.application.operations.commands.undo import RevertRecordCommand, UndoGroupCommand
 from app.application.operations.commands.undo_handlers import RevertRecordHandler, UndoGroupHandler
 from app.application.operations.instance_initializer import InstanceInitializer
-from app.application.catalog.catalog_seeder import CatalogSeeder
-from app.application.classification.classification_follow_ups import ClassificationFollowUps
-from app.application.automatic.agent_decider import AgentDecider
-from app.application.reports.completion_report import CompletionReport
-from app.agents.assistant.file_plan import FilePlan
-from app.application.review.review_subjects import ReviewSubjects
-from app.application.plans.plan_targets import PlanTargets
-from app.application.plans.plan_card_builder import PlanCardBuilder
-from app.application.operations.stored_command_masker import StoredCommandMasker
-from app.application.classification.category_suggester import CategorySuggester
-from app.application.classification.catalog_view import CatalogView
-from app.application.query.excel_exporter import ExcelExporter
-from app.application.query.chart_series import ChartSeries
-from app.agents.tools.analysis_tools import AnalysisTools
-from app.adapters.export.openpyxl_writer import OpenpyxlWriter
-from app.application.classification.hint_book import HintBook
-from app.application.classification.similar_items import SimilarItems
-from app.adapters.llm.langchain_embedder import LangChainEmbedder
-from app.domain.rules.vector_similarity import VectorSimilarity
-from app.application.classification.hint_recorder import HintRecorder
-from app.application.operations.commands.classification import (
-    ClassifyCommand,
-    CreateEquivalenceGroupCommand,
-    DeleteEquivalenceGroupCommand,
-    DeleteHintCommand,
-    StoreHintEmbeddingsCommand,
-    UpdateHintCommand,
-)
-from app.application.operations.commands.classification_handlers import (
-    ClassifyHandler,
-    CreateEquivalenceGroupHandler,
-    DeleteEquivalenceGroupHandler,
-    DeleteHintHandler,
-    StoreHintEmbeddingsHandler,
-    UpdateHintHandler,
-)
-from app.domain.rules.standard_catalog import StandardCatalog
 from app.application.operations.mode_authorizer import ModeAuthorizer
-from app.application.operations.undo_planner import UndoPlanner
 from app.application.operations.operations_service import OperationsService
+from app.application.operations.stored_command_masker import StoredCommandMasker
+from app.application.operations.undo_planner import UndoPlanner
+from app.application.plans.plan_card_builder import PlanCardBuilder
+from app.application.plans.plan_decisions import PlanDecisions
+from app.application.plans.plan_executor import PlanExecutor
+from app.application.plans.plan_targets import PlanTargets
+from app.application.query.candidate_finder import CandidateFinder
+from app.application.query.chart_series import ChartSeries
+from app.application.query.excel_exporter import ExcelExporter
+from app.application.query.history_queries import HistoryQueries
+from app.application.query.movement_browser import MovementBrowser
+from app.application.query.movement_queries import MovementQueries
+from app.application.query.query_engine import QueryEngine
+from app.application.reports.completion_report import CompletionReport
+from app.application.review.card_builder import CardBuilder
+from app.application.review.card_invalidator import CardInvalidator
+from app.application.review.review_decisions import ReviewDecisions
 from app.application.review.review_item_factory import ReviewItemFactory
-from app.application.ingestion.document_files import DocumentFiles
-from app.application.ingestion.voice_intake import VoiceIntake
-from app.application.unprocessed.provider_retry_worker import ProviderRetryWorker
-from app.application.unprocessed.unanswered_messages import UnansweredMessages
-from app.application.unprocessed.unprocessed_queries import UnprocessedQueries
-from app.application.unprocessed.unprocessed_retry import UnprocessedRetry
-from app.application.ingestion.extraction_checker import ExtractionChecker
+from app.application.review.review_queries import ReviewQueries
+from app.application.review.review_reminder import ReviewReminder
+from app.application.review.review_subjects import ReviewSubjects
 from app.application.settings.capabilities_service import CapabilitiesService
 from app.application.settings.ocr_language_source import OcrLanguageSource
 from app.application.settings.settings_service import SettingsService
 from app.application.settings.usage_report import UsageReport
 from app.application.setup.setup_service import SetupService
-from app.api.result_http_mapper import ResultHttpMapper
+from app.application.unprocessed.provider_retry_worker import ProviderRetryWorker
+from app.application.unprocessed.unanswered_messages import UnansweredMessages
+from app.application.unprocessed.unprocessed_queries import UnprocessedQueries
+from app.application.unprocessed.unprocessed_retry import UnprocessedRetry
 from app.config.bootstrap_config import BootstrapConfig
 from app.config.json_logging import LoggingSetup
 from app.domain.models.enums import PersistenceKind, UnprocessedStatus
 from app.domain.rules.card_number_masker import CardNumberMasker
 from app.domain.rules.currency_detector import CurrencyDetector
 from app.domain.rules.field_merger import FieldMerger
+from app.domain.rules.import_allowlist import ImportAllowlist
 from app.domain.rules.movement_matcher import MatchWindow
+from app.domain.rules.movement_validator import MovementValidator
 from app.domain.rules.number_text import NumberText
 from app.domain.rules.printed_date_reader import PrintedDateReader
-from app.domain.rules.movement_validator import MovementValidator
+from app.domain.rules.standard_catalog import StandardCatalog
+from app.domain.rules.vector_similarity import VectorSimilarity
+from app.ports.sandbox import ISandbox
 from app.shared.clock import Clock, SystemClock
 from app.shared.currency_catalog import CurrencyCatalog
 from app.shared.dataclass_codec import DataclassCodec
 from app.shared.id_generator import IdGenerator, UuidIdGenerator
+from app.shared.money_parser import MoneyParser
 from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.text_normalizer import TextNormalizer
 from app.shared.timezone_catalog import TimezoneCatalog

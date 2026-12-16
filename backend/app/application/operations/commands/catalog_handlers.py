@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import dataclasses
 import re
-from typing import Any
 from datetime import timedelta
+from typing import Any
 
 from app.application.operations.commands.catalog import (
     CreateAccountCommand,
@@ -21,8 +21,8 @@ from app.domain.models.account import Account
 from app.domain.models.category import Category
 from app.domain.models.enums import (
     AccountCreatedBy,
-    AuditAction,
     AccountKind,
+    AuditAction,
     CategoryKind,
     CategoryOrigin,
     Lifecycle,
@@ -31,9 +31,9 @@ from app.domain.models.enums import (
 from app.domain.models.settings import Settings
 from app.domain.rules.standard_catalog import StandardCatalog
 from app.shared.currency_catalog import CurrencyCatalog
+from app.shared.language_catalog import LanguageCatalog
 from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.text_normalizer import TextNormalizer
-from app.shared.language_catalog import LanguageCatalog
 from app.shared.timezone_catalog import TimezoneCatalog
 
 

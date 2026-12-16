@@ -2,7 +2,6 @@
 from app.application.operations.commands.classification import Classification, ClassifyCommand
 from app.application.operations.commands.movements import AttachEvidenceCommand, NewItem, NewMovement
 from app.domain.models.enums import MovementType, ValueStatus
-
 from tests.conftest import TODAY
 
 C = ValueStatus.CONFIRMED
