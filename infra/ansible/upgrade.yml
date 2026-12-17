@@ -1,0 +1,10 @@
+# Deploy (DL-181): the previous release with a real backup, then the candidate over it; the data must be the same.
+#   ansible-playbook upgrade.yml -l windows -e previous=/path/old-setup.exe -e candidate=/path/new-setup.exe \
+#                                -e backup=/path/backup.mor
+# The backup is copied to the test machine only, read by the check, and deleted at the end (AD-21: the output
+# holds table names and counts, never values).
+- hosts: all
+  gather_facts: true
+  roles:
+    - check_tools
+    - upgrade

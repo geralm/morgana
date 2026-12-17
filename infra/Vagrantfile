@@ -1,0 +1,33 @@
+# Clean test machines for the desktop app (DL-181): `vagrant up windows`, then the Ansible playbooks in ansible/.
+# The Windows machine has virtualization turned off inside it, like the machine that could not run Docker.
+#
+# Boxes (override with the environment variables):
+#   MORGANA_WINDOWS_BOX  a Windows 11 box for your provider (default below: VMware on Apple silicon runs Windows
+#                        11 ARM, which runs the x64 installer under emulation)
+# Provider: VMware Fusion (free) with `vagrant plugin install vagrant-vmware-desktop` on Apple silicon;
+# VirtualBox or libvirt elsewhere.
+WINDOWS_BOX = ENV.fetch("MORGANA_WINDOWS_BOX", "gusztavvargadotcom/windows-11-arm64")
+
+Vagrant.configure("2") do |config|
+  config.vm.define "windows", primary: true do |win|
+    win.vm.box = WINDOWS_BOX
+    win.vm.guest = :windows
+    win.vm.communicator = "winrm"
+    win.winrm.transport = :plaintext
+    win.winrm.basic_auth_only = true
+    win.vm.boot_timeout = 900
+    win.vm.network "forwarded_port", guest: 5985, host: 55985, id: "winrm", auto_correct: true
+    win.vm.synced_folder ".", "/vagrant", disabled: true
+
+    win.vm.provider "vmware_desktop" do |v|
+      v.memory = 8192
+      v.cpus = 4
+      v.vmx["vhv.enable"] = "FALSE"        # no virtualization inside the machine
+    end
+    win.vm.provider "virtualbox" do |v|
+      v.memory = 8192
+      v.cpus = 4
+      v.customize ["modifyvm", :id, "--nested-hw-virt", "off"]
+    end
+  end
+end

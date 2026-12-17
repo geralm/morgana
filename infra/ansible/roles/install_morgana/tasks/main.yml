@@ -1,0 +1,31 @@
+# Installs `installer` the way a user would, silently, and sets `backend_exe` to the installed backend.
+- name: Install on Windows (current user, no administrator)
+  when: ansible_os_family == "Windows"
+  block:
+    - name: Copy the installer
+      win_copy:
+        src: "{{ installer }}"
+        dest: 'C:\Users\{{ ansible_user }}\Downloads\morgana-setup.exe'
+    - name: Run it silently
+      win_command: 'C:\Users\{{ ansible_user }}\Downloads\morgana-setup.exe /S'
+    - name: The installed backend
+      set_fact:
+        backend_exe: 'C:\Users\{{ ansible_user }}\AppData\Local\Morgana\backend\morgana-backend.exe'
+    - name: It is there
+      win_stat:
+        path: "{{ backend_exe }}"
+      register: installed
+      failed_when: not installed.stat.exists
+
+- name: Install on macOS (drag to Applications)
+  when: ansible_os_family == "Darwin"
+  block:
+    - name: Mount the disk image
+      command: hdiutil attach -nobrowse -readonly -mountpoint /tmp/morgana-dmg "{{ installer }}"
+    - name: Copy the app to Applications
+      command: ditto /tmp/morgana-dmg/Morgana.app "{{ ansible_env.HOME }}/Applications/Morgana.app"
+    - name: Unmount
+      command: hdiutil detach /tmp/morgana-dmg
+    - name: The installed backend
+      set_fact:
+        backend_exe: "{{ ansible_env.HOME }}/Applications/Morgana.app/Contents/Resources/backend/morgana-backend"

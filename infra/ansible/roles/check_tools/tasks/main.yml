@@ -1,0 +1,15 @@
+# Python runs the checks (smoke.py, upgrade_check.py); the app itself never uses it: it brings its own.
+- name: Python for the checks (Windows)
+  when: ansible_os_family == "Windows"
+  block:
+    - name: Chocolatey's Python
+      win_chocolatey:
+        name: python311
+        state: present
+    - name: The checks' Python
+      set_fact:
+        check_python: 'C:\Python311\python.exe'
+- name: Python for the checks (macOS)
+  when: ansible_os_family == "Darwin"
+  set_fact:
+    check_python: python3

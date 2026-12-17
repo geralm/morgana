@@ -1,0 +1,14 @@
+# The test machines (DL-181). `windows` is the Vagrant box from ../Vagrantfile (vagrant/vagrant is the box's
+# own throwaway login); `local` is the machine running the playbook (a GitHub macOS runner, or your Mac).
+all:
+  hosts:
+    windows:
+      ansible_host: 127.0.0.1
+      ansible_port: 55985
+      ansible_user: vagrant
+      ansible_password: vagrant
+      ansible_connection: winrm
+      ansible_winrm_transport: basic
+      ansible_winrm_scheme: http
+    local:
+      ansible_connection: local

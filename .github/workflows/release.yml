@@ -1,0 +1,40 @@
+# Stage 4 of 4, release (DL-181): a version tag (v1.2.0) builds the installers, writes their checksums and opens a
+# DRAFT GitHub Release. The `release` environment waits for the owner's approval before the draft is created, and
+# the owner publishes it. Tag a release only after its v*-rc.N passed deploy.yml.
+# Unsigned until the Apple and Windows signing accounts exist; the README says how to open an unsigned build.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    if: ${{ !contains(github.ref_name, '-rc.') }}
+    uses: ./.github/workflows/desktop-build.yml
+
+  draft:
+    needs: desktop
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: morgana-*
+          path: built
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          mkdir out && find built -type f \( -name "*.dmg" -o -name "*.exe" \) -exec cp {} out/ \;
+          cd out && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - name: Draft release
+        run: >-
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --draft
+          --title "Morgana $GITHUB_REF_NAME" --notes "Unsigned beta. See README, Install the desktop app."
+        env:
+          GH_TOKEN: ${{ github.token }}
