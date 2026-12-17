@@ -508,6 +508,8 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 .reply-rating .icon-button { min-width: 36px; min-height: 36px; color: var(--muted); border-radius: 999px; }
 .reply-rating .icon-button:hover { color: var(--text); background: var(--surface); }
 .reply-rating .icon-button[aria-pressed="true"] { color: var(--accent); }
+.reply-rating .icon-button[aria-pressed="true"] .ui-icon { fill: currentColor; fill-opacity: 0.35; }
+.reply-rating-thumbs small { margin-left: 0.4rem; }
 .reply-rating .thumb-down .ui-icon { transform: rotate(180deg); }
 .reply-rating-reasons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
 .reply-rating-reasons small { width: 100%; }

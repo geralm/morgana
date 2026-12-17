@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServices } from "../shell/AppServices";
 import { Icon } from "../shared/Icon";
 import { useI18n } from "../shared/i18n/I18n";
@@ -16,6 +16,11 @@ export function ReplyRating({ messageId, rating, reason }: {
   const [current, setCurrent] = useState<{ rating: Rating | null; reason: RatingReason | null }>({ rating, reason });
   const [asking, setAsking] = useState(false);
   const [thanked, setThanked] = useState(false);
+  const reasons = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {   // the reasons open below the last reply, behind the message box: bring them up
+    if (asking) reasons.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [asking]);
 
   async function save(next: Rating | null, why: RatingReason | null): Promise<void> {
     const before = current;
@@ -56,7 +61,7 @@ export function ReplyRating({ messageId, rating, reason }: {
         {thanked && !asking && <small className="muted reply-rating-thanks" role="status">{i18n.t("chat.rate.thanks")}</small>}
       </div>
       {asking && (
-        <div className="reply-rating-reasons" role="group" aria-label={i18n.t("chat.rate.why")}>
+        <div ref={reasons} className="reply-rating-reasons" role="group" aria-label={i18n.t("chat.rate.why")}>
           <small className="muted">{i18n.t("chat.rate.why")}</small>
           {RATING_REASONS.map((why) => (
             <button key={why} type="button" className="chip" onClick={() => because(why)}>
