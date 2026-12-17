@@ -1,10 +1,12 @@
 # Feedback relay
 
 Morgana instances send feedback (stars, text, app version, language) here; this Worker posts it to your Discord
-channel. The Discord webhook stays a secret of the Worker and never ships in the app (DL-175).
+channel. The Discord webhook stays a secret of the Worker and never ships in the app (DL-175). When the owner ticks
+"Include anonymous usage details", the counts listed in [docs/DIAGNOSTICS.md](../../docs/DIAGNOSTICS.md) come too and
+are attached as `diagnostics.json` (DL-178). Deploy again after changing `worker.js`.
 
 ```
-instance backend ──POST JSON──► this Worker ──embed──► Discord #feedback
+instance backend ──POST JSON──► this Worker ──embed (+ diagnostics.json)──► Discord #feedback
 ```
 
 ## Deploy (once)
