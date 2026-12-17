@@ -65,6 +65,7 @@ curl -s localhost:8080/api/health                  # health through the frontend
 docker compose run --rm backend python -m <module> # backend one-off commands (runs as user app)
 docker compose run --rm backend python -m app.devtools --help   # dev CLI: run, list, history (stop the server first)
 docker compose run --rm backend python -m app.devtools sandbox-check   # Python sandbox limits and refusals (~15 s; exit 0 = all pass)
+docker compose stop backend && docker compose run --rm backend python -m app.devtools set-login && docker compose start backend   # forgot the password: set the email and a new one (DL-173)
 docker compose run --rm -v "$PWD/backup.mor":/tmp/backup.mor:ro backend python -m app.devtools restore-drill /tmp/backup.mor   # a real backup (.mor or .zip) restores (temporary folders; exit 0 = same)
 
 # API contract (DL-171): rewrite backend/openapi.json after changing a response, in a throwaway container

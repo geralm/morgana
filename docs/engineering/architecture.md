@@ -19,6 +19,7 @@ Decided, and applied by the port phases below. A phase marked done is reflected 
 | DL-171 | Cards travel as keys and values; the frontend words them (§8) | 4a, done |
 | DL-171 | Charts only when the owner asks; a `run_python` result can be charted | 4a, done |
 | DL-171 | Typed frontend client generated from `openapi.json`, once the generator supports TypeScript 7 | later |
+| DL-173 | Users log in with email and password; identities per login method; `set-login` as the way back in (§5) | done |
 | DL-172 | One dark brand theme with gradients; every colour, shape and font in `theme/theme.css`; Satoshi served from a local, git-ignored folder | 4b, done |
 
 ## Target of the port
@@ -60,6 +61,7 @@ finance-assistant/
 │       │   ├── models/            # entities, value objects, enums
 │       │   └── rules/             # validators and policies (VAL-*, INV-*), CardNumberMasker
 │       ├── application/
+│       │   ├── auth/              # users and identities, password login, sessions, account (DL-173)
 │       │   ├── operations/        # THE write path: executor, registration workflow, commands with their
 │       │   │                      #   mode policy (command_policy.py), audit, undo, purge
 │       │   ├── query/             # query engine: fixed analysis operations
@@ -145,9 +147,24 @@ The host exposes only the frontend port. HTTPS is the owner's responsibility (AD
 
 ## 5. Authentication
 
-- One owner. Login with password → server-side session, sent as an `HttpOnly`, `SameSite=Strict` cookie (`Secure` when served over HTTPS).
-- Sessions persist (default 90 days, sliding) and are listed and revocable in Settings.
-- Every REST route and the SSE stream require a session. Rate-limit failed logins (e.g. 5 per minute).
+```
+user ◄── user_identity (provider, subject)     password today: subject = email, secret = argon2id hash
+  ▲          │                                  later: google, github … one more identity, same user
+  │          ▼
+session ◄── PasswordLogin / an IIdentityProvider later ──► SessionIssuer
+```
+
+- Users log in with email and password (DL-173). `UserDirectory` is the only writer of users and identities; no audit
+  (DL-41). Emails are lowercased and unique. Passwords are kept only as argon2id hashes, with their salt.
+- `PasswordLogin` answers the same for a wrong password and an unknown email, and checks a hash either way; failed
+  logins are throttled (5 per minute). `SessionIssuer` opens the session: server-side, sent as an `HttpOnly`,
+  `SameSite=Strict` cookie (`Secure` over HTTPS), 90 days sliding, listed and revocable in Settings.
+- Every REST route and the SSE stream require a session; each session belongs to one user (`request.state.session.user_id`).
+- `/api/me`: the user's own email, display name and password. `/api/accounts` is the money accounts.
+- No password recovery yet. The way back in is `python -m app.devtools set-login`, run on the server (backend stopped).
+- Later, on these seams: recovery by email (`email_verified_at`, a reset-token table, an `IEmailSender` port), OAuth
+  (an `IIdentityProvider` port per provider), more users and shared workspaces (a workspace with members and roles;
+  financial tables gain a workspace then). Nothing is scoped by user today.
 
 ## 6. Sandbox (AD-14, A21)
 
