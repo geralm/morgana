@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useI18n } from "../shared/i18n/I18n";
 import { useMessageText } from "../shared/i18n/MessageText";
+import { Icon } from "../shared/Icon";
 import type { ReviewCard } from "../types/api";
+import { EnterKeyPolicy } from "./EnterKeyPolicy";
 import { VoiceButton, VoiceHint } from "./VoiceButton";
 
 const MAX_LENGTH = 4000;
@@ -9,9 +11,10 @@ const MAX_LENGTH = 4000;
 const MAX_FILES = 10;
 const MAX_BYTES = 20 * 1024 * 1024;
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
+const MAX_LINES = 4;   // DL-174: the box grows with its text up to 4 lines, then scrolls
 
-/** Text, photos and PDFs (FR-CAP-1). Enter sends; Shift+Enter adds a line. "Attach" picks photos or PDFs;
- * "Camera" opens the phone camera. When answering a card in words (FR-REV-4) the card is named above the box. */
+/** Text, photos and PDFs (FR-CAP-1). Enter sends with a keyboard and breaks the line on a touch screen
+ * (EnterKeyPolicy, DL-174). "Attach" picks photos or PDFs; "Camera" opens the phone camera. When answering a card in words (FR-REV-4) the card is named above the box. */
 export function Composer({ onSend, answering, onCancelAnswer, voiceAvailable }: {
   onSend: (text: string, files: File[]) => Promise<boolean>;
   answering: ReviewCard | null;
@@ -27,6 +30,20 @@ export function Composer({ onSend, answering, onCancelAnswer, voiceAvailable }: 
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
+  const enter = useMemo(() => EnterKeyPolicy.forThisDevice(), []);
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const style = getComputedStyle(el);
+    const frame = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+      + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+    const tallest = parseFloat(style.lineHeight) * MAX_LINES + frame;
+    el.style.height = "auto";
+    const wanted = el.scrollHeight + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+    el.style.height = `${Math.min(wanted, tallest)}px`;
+    el.style.overflowY = wanted > tallest ? "auto" : "hidden";
+  }, [text]);
 
   useEffect(() => {
     if (answering) {
@@ -79,7 +96,7 @@ export function Composer({ onSend, answering, onCancelAnswer, voiceAvailable }: 
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (enter.sends({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing })) {
       event.preventDefault();
       void submit();
     }
@@ -98,9 +115,9 @@ export function Composer({ onSend, answering, onCancelAnswer, voiceAvailable }: 
         <ul className="chosen-files" aria-label={i18n.t("chat.files.chosen")}>
           {files.map((file, index) => (
             <li key={`${file.name}-${index}`} className="file-chip">
-              <span>{file.type === "application/pdf" ? "📄" : "🖼"} {file.name}</span>
+              <Icon name={file.type === "application/pdf" ? "file" : "image"} size={16} /><span>{file.name}</span>
               <button type="button" className="link" aria-label={i18n.t("chat.files.remove", { name: file.name })}
-                onClick={() => setFiles(files.filter((_, i) => i !== index))}>×</button>
+                onClick={() => setFiles(files.filter((_, i) => i !== index))}><Icon name="close" size={16} /></button>
             </li>
           ))}
         </ul>
@@ -108,18 +125,22 @@ export function Composer({ onSend, answering, onCancelAnswer, voiceAvailable }: 
       {problem && <p className="error" role="alert">{problem}</p>}
       <VoiceHint available={voiceAvailable} />
       <div className="composer">
-        <input ref={picker} type="file" accept={ACCEPT} multiple hidden onChange={(e) => add(e.target.files)} />
-        <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => add(e.target.files)} />
-        <button type="button" className="icon" aria-label={i18n.t("chat.files.attach")} title={i18n.t("chat.files.attach")}
-          onClick={() => picker.current?.click()}>📎</button>
-        <button type="button" className="icon" aria-label={i18n.t("chat.files.camera")} title={i18n.t("chat.files.camera")}
-          onClick={() => camera.current?.click()}>📷</button>
-        <VoiceButton available={voiceAvailable} busy={busy} onAudio={(file) => void sendVoice(file)} />
         <textarea ref={box} rows={1} maxLength={MAX_LENGTH} value={text} placeholder={i18n.t("chat.placeholder")}
-          aria-label={i18n.t("chat.placeholder")} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} />
-        <button type="submit" className="primary" disabled={busy || (!text.trim() && files.length === 0)}>
-          {i18n.t("chat.send")}
-        </button>
+          aria-label={i18n.t("chat.placeholder")} enterKeyHint={enter.hint}
+          onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} />
+        <div className="composer-tools">
+          <input ref={picker} type="file" accept={ACCEPT} multiple hidden onChange={(e) => add(e.target.files)} />
+          <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => add(e.target.files)} />
+          <button type="button" className="icon" aria-label={i18n.t("chat.files.attach")} title={i18n.t("chat.files.attach")}
+            onClick={() => picker.current?.click()}><Icon name="paperclip" /></button>
+          <button type="button" className="icon" aria-label={i18n.t("chat.files.camera")} title={i18n.t("chat.files.camera")}
+            onClick={() => camera.current?.click()}><Icon name="camera" /></button>
+          <VoiceButton available={voiceAvailable} busy={busy} onAudio={(file) => void sendVoice(file)} />
+          <button type="submit" className="send" aria-label={i18n.t("chat.send")} title={i18n.t("chat.send")}
+            disabled={busy || (!text.trim() && files.length === 0)}>
+            <Icon name="arrow-up" size={20} />
+          </button>
+        </div>
       </div>
     </form>
   );

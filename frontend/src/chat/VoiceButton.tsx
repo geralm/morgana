@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../shared/i18n/I18n";
+import { Icon } from "../shared/Icon";
 
 const AUDIO = "audio/webm,audio/ogg,audio/mp4,audio/x-m4a,audio/mpeg,audio/wav,audio/x-wav,.webm,.ogg,.m4a,.mp3,.wav";
 
@@ -58,19 +59,19 @@ export function VoiceButton({ available, busy, onAudio }: {
 
   if (!available) {
     return (
-      <button type="button" className="icon" disabled aria-label={i18n.t("voice.disabled")} title={i18n.t("voice.disabled")}>🎤</button>
+      <button type="button" className="icon" disabled aria-label={i18n.t("voice.disabled")} title={i18n.t("voice.disabled")}><Icon name="mic" /></button>
     );
   }
   if (canRecord && !denied) {
     return recording ? (
       <button type="button" className="icon recording" onClick={stop} aria-label={i18n.t("voice.stop")}
         title={i18n.t("voice.stop")}>
-        ⏹ <span className="sr-only">{i18n.t("voice.recording", { seconds })}</span>
+        <Icon name="stop" /><span className="sr-only">{i18n.t("voice.recording", { seconds })}</span>
         <span aria-hidden="true" className="rec-time">{seconds}s</span>
       </button>
     ) : (
       <button type="button" className="icon" disabled={busy} onClick={() => void start()}
-        aria-label={i18n.t("voice.record")} title={i18n.t("voice.record")}>🎤</button>
+        aria-label={i18n.t("voice.record")} title={i18n.t("voice.record")}><Icon name="mic" /></button>
     );
   }
   return (
@@ -81,7 +82,7 @@ export function VoiceButton({ available, busy, onAudio }: {
         e.target.value = "";
       }} />
       <button type="button" className="icon" disabled={busy} onClick={() => upload.current?.click()}
-        aria-label={i18n.t("voice.upload")} title={denied ? i18n.t("voice.denied") : i18n.t("voice.insecure")}>🎙</button>
+        aria-label={i18n.t("voice.upload")} title={denied ? i18n.t("voice.denied") : i18n.t("voice.insecure")}><Icon name="upload" /></button>
     </>
   );
 }
