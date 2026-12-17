@@ -76,6 +76,7 @@ export const es: Messages = {
   "chart.basis.per_package": "Precio por pieza",
   "chart.basis.per_kg": "Precio por kg",
   "chart.basis.per_l": "Precio por litro",
+  "chart.basis.custom": "Cálculo personalizado",
   "chart.pending": "{count} con valores sin leer no incluidos; podrían cambiarlo.",
   "chart.missing": "{count} compras sin datos para esta base.",
   "export.download": "Descargar {filename}",

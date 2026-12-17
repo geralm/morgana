@@ -74,6 +74,7 @@ export const en = {
   "chart.basis.per_package": "Price per piece",
   "chart.basis.per_kg": "Price per kg",
   "chart.basis.per_l": "Price per litre",
+  "chart.basis.custom": "Custom calculation",
   "chart.pending": "{count} with unread values not included; they could change it.",
   "chart.missing": "{count} purchases lacked data for this basis.",
   "export.download": "Download {filename}",
