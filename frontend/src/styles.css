@@ -5,9 +5,11 @@
   line-height: 1.45;
   background: var(--bg);
   color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
+body { background: var(--backdrop) fixed var(--bg); }
 body { overflow-x: hidden; }
 h1 { font-size: 1.25rem; margin: 0; }
 
@@ -17,8 +19,8 @@ button {
   background: var(--surface); cursor: pointer;
 }
 button:disabled { opacity: 0.5; cursor: default; }
-button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-button.link { background: none; border: none; color: var(--accent); padding: 0 0.5rem; }
+button.primary { background: var(--accent-fill); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+button.link { background: none; border: none; color: var(--link); padding: 0 0.5rem; text-decoration: underline; text-underline-offset: 0.2em; }
 input, select, textarea {
   width: 100%; padding: 0.5rem 0.75rem; border-radius: var(--radius-control);
   border: 1px solid var(--border); background: var(--bg);
@@ -46,9 +48,9 @@ label.choice input { width: auto; min-height: 0; }
 .chat-footer { padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
 .empty { text-align: center; margin-top: 2rem; }
 
-.mode-switcher { display: flex; border: 1px solid var(--border); border-radius: var(--radius-control); overflow: hidden; }
+.mode-switcher { display: flex; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); overflow: hidden; background: var(--bg); }
 .mode-switcher button { border: none; border-radius: 0; padding: 0 0.6rem; background: transparent; }
-.mode-switcher button.selected { background: var(--accent); color: var(--accent-text); }
+.mode-switcher button.selected { background: var(--accent-fill); color: var(--accent-text); font-weight: 600; }
 .badge { background: var(--badge); color: var(--on-badge); border-radius: var(--radius-pill); padding: 0.15rem 0.6rem; font-size: 0.85rem; }
 
 .messages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
@@ -96,7 +98,7 @@ h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
 h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
 .row.between { justify-content: space-between; }
 .settings { max-width: 40rem; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
-.card { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1rem; }
+.card { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1rem; background: var(--bg); }
 .warning { border: 1px solid var(--badge); border-radius: var(--radius-control); padding: 0.5rem 0.75rem; }
 .warning p { margin: 0 0 0.5rem; }
 button.danger-link { background: none; border: none; color: var(--error); padding: 0; margin-top: 0.5rem; }
@@ -180,14 +182,16 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .chart-bars li { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "label value" "track track"; gap: 0.15rem 0.5rem; }
 .chart-label { grid-area: label; overflow-wrap: anywhere; font-size: 0.9rem; }
 .chart-value { grid-area: value; font-variant-numeric: tabular-nums; font-size: 0.9rem; }
-.chart-track { grid-area: track; height: 0.6rem; background: var(--border); border-radius: var(--radius-mark); overflow: hidden; }
-.chart-bar { display: block; height: 100%; background: var(--accent); border-radius: var(--radius-mark); }
-.chart-line { display: grid; grid-template-columns: auto 1fr; gap: 0 0.5rem; color: var(--accent); }
+.chart-track { grid-area: track; height: 0.6rem; background: var(--surface); border-radius: var(--radius-mark); overflow: hidden; }
+.chart-bar { display: block; height: 100%; background: var(--chart); border-radius: var(--radius-mark); }
+.chart-line { display: grid; grid-template-columns: auto 1fr; gap: 0 0.5rem; color: var(--chart-line); }
+.chart-fill-top { stop-color: var(--chart-fill-top); }
+.chart-fill-bottom { stop-color: var(--chart-fill-bottom); }
 .chart-line svg { width: 100%; height: 120px; }
 .chart-axis { display: flex; flex-direction: column; justify-content: space-between; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .chart-x { grid-column: 2; display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); }
 .chart-notes { margin: 0.5rem 0 0; font-size: 0.85rem; }
-.export-link { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-card); }
+.export-link { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg); }
 .export-link a { min-height: 44px; display: flex; align-items: center; overflow-wrap: anywhere; }
 
 /* Voice notes and what was not processed (Epic 8, FR-CAP-2, FR-ERR-2, FR-ERR-3, A23). */
@@ -196,7 +200,7 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .rec-time { font-size: 0.8rem; margin-left: 0.25rem; font-variant-numeric: tabular-nums; }
 .voice-hint { margin: 0.25rem 0 0; font-size: 0.85rem; }
 .attachment.voice audio { width: min(100%, 280px); height: 40px; }
-.unprocessed-notice { border: 1px solid var(--error); border-radius: var(--radius-card); padding: 0.75rem; margin-top: 0.5rem; }
+.unprocessed-notice { border: 1px solid var(--error); border-radius: var(--radius-card); background: var(--bg); padding: 0.75rem; margin-top: 0.5rem; }
 .unprocessed-notice ul { list-style: none; margin: 0.25rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 .unprocessed-notice li { display: flex; flex-direction: column; gap: 0.15rem; align-items: flex-start; }
 .unprocessed-what { overflow-wrap: anywhere; }
@@ -204,7 +208,7 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .unprocessed-list h3 { overflow-wrap: anywhere; margin: 0 0 0.25rem; }
 .row.wrap { flex-wrap: wrap; gap: 0.5rem; }
 
-.completion-report { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 0.75rem; margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.completion-report { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg); padding: 0.75rem; margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; }
 .completion-report ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
 .completion-report p { margin: 0; }
 .report-heading { font-weight: 600; margin-top: 0.25rem; }
@@ -218,20 +222,21 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
  * stretched the page past its bottom on the Dashboard (DL-156). */
 .app-main { flex: 1; min-height: 0; overflow-y: auto; position: relative; overscroll-behavior: contain; }
 .side-menu { width: 15rem; flex-shrink: 0; display: flex; flex-direction: column; gap: 0.25rem; padding: 0.75rem;
-  background: var(--surface); border-right: 1px solid var(--border); overflow-y: auto; }
+  background: var(--bg); border-right: 1px solid var(--border); overflow-y: auto; }
 .side-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; flex: 1; }
 .side-menu-head { min-height: 44px; padding: 0 0.25rem; }
 .menu-item { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 44px; border: none;
   background: none; text-align: left; border-radius: var(--radius-control); }
-.menu-item.current { background: var(--bg); font-weight: 600; color: var(--accent); }
+.menu-item.current { background: var(--glow); font-weight: 600; color: var(--text); }
+.menu-item.current .menu-icon { color: var(--accent); }
 .menu-item .count { margin-left: auto; min-width: 1.5rem; padding: 0 0.4rem; border-radius: var(--radius-pill); text-align: center;
   background: var(--accent); color: var(--accent-text); font-size: 0.8rem; }
-.menu-item .count.warn { background: var(--warning); }
+.menu-item .count.warn { background: var(--warning); color: var(--on-badge); }
 .menu-icon { flex-shrink: 0; }
 .icon-button { min-width: 44px; min-height: 44px; padding: 0; border: none; background: none; display: inline-flex;
   align-items: center; justify-content: center; }
 .app-topbar { display: none; align-items: center; gap: 0.5rem; padding: 0 0.5rem; min-height: 52px;
-  border-bottom: 1px solid var(--border); }
+  border-bottom: 1px solid var(--border); background: var(--bg); }
 .count-chip { margin-left: auto; min-height: 32px; border-radius: var(--radius-pill); border: none; background: var(--accent);
   color: var(--accent-text); padding: 0 0.75rem; }
 .menu-close, .menu-backdrop { display: none; }
@@ -245,16 +250,16 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 }
 .tabs { display: flex; gap: 0.25rem; overflow-x: auto; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
 .tabs button { border: none; background: none; border-radius: 0; border-bottom: 2px solid transparent; white-space: nowrap; }
-.tabs button.current { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+.tabs button.current { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
 .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
 .stat { display: flex; flex-direction: column; justify-content: flex-start; text-align: left; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-card);
-  background: var(--surface); min-height: 44px; }
+  background: var(--hero); min-height: 44px; }
 .stat h2 { margin: 0; font-size: 0.85rem; font-weight: 500; color: var(--muted); }
-.stat-value { margin: 0.25rem 0; font-size: 1.5rem; font-weight: 600; }
+.stat-value { margin: 0.25rem 0; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.01em; }
 .stat.warn .stat-value { color: var(--warning); }
-.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-control); overflow: hidden; }
+.segmented { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); overflow: hidden; background: var(--bg); }
 .segmented button { border: none; border-radius: 0; background: none; }
-.segmented button.current { background: var(--accent); color: var(--accent-text); }
+.segmented button.current { background: var(--accent-fill); color: var(--accent-text); font-weight: 600; }
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0 0.75rem; }
 .dashboard h2 { font-size: 1rem; }
 .filter-box { margin: 0.75rem 0; }
@@ -298,7 +303,7 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .products-table tbody th small { display: block; }
 .products-table .unread-note { display: block; font-size: 0.75rem; }
 /* "Use the same provider and model" on the photos step (DL-144). */
-.same-provider { border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.75rem; margin: 0.75rem 0; }
+.same-provider { border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg); padding: 0.75rem; margin: 0.75rem 0; }
 .same-provider p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
 /* DL-147: a saved key shows masked in its empty field, darker than an ordinary placeholder. */
 input.saved-key::placeholder { color: var(--text); opacity: 0.75; font-family: var(--font-mono); }
@@ -320,7 +325,7 @@ input.saved-key::placeholder { color: var(--text); opacity: 0.75; font-family: v
 .price-change-name { overflow-wrap: anywhere; font-size: 0.9rem; }
 .price-change-figure { font-variant-numeric: tabular-nums; font-size: 0.9rem; white-space: nowrap; }
 .price-change-detail { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
-/* DL-152: the danger zone and its confirmation dialog. White on the danger red is ≥ 4.5:1 in both themes. */
+/* DL-152: the danger zone and its confirmation dialog. White on the danger red is ≥ 4.5:1. */
 .danger-zone { border-color: var(--error); margin-top: 1.5rem; }
 .danger-zone h2 { color: var(--error); }
 button.danger { background: var(--danger-bg); color: var(--on-danger); border-color: var(--danger-bg); }
@@ -330,7 +335,7 @@ button.danger:disabled { opacity: 0.5; }
 .danger-dialog h2 { margin-top: 0; }
 .danger-export { padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); }
 .danger-export p { margin-top: 0; }
-a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--text); text-decoration: none; background: var(--bg); }
+a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); color: var(--text); text-decoration: none; background: var(--bg); }
 .danger-dialog p { margin: 0; }
 .danger-export a.button { margin-top: 0.5rem; }
 /* DL-154: a product line's field problems and the totals warning. */
@@ -350,4 +355,4 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 @media (max-width: 30rem) { .products-table .col-quantity { display: none; } }
 
 /* DL-157: start fresh or restore at first setup */
-.setup-start { border: 1px solid var(--border); border-radius: var(--radius-control); margin: 0 0 1rem; padding: 0.5rem 0.75rem; }
+.setup-start { border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg); margin: 0 0 1rem; padding: 0.5rem 0.75rem; }

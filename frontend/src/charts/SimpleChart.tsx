@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 import { MoneyFormatter } from "../shared/MoneyFormatter";
 import { useI18n } from "../shared/i18n/I18n";
 import type { MessageKey } from "../shared/i18n/en";
@@ -60,6 +60,8 @@ function Line({ labels, values, show }: { labels: string[]; values: number[]; sh
   const x = (i: number) => values.length === 1 ? width / 2 : pad + (i * (width - 2 * pad)) / (values.length - 1);
   const y = (v: number) => height - pad - ((v - low) / span) * (height - 2 * pad);
   const points = values.map((v, i) => `${x(i)},${y(v)}`).join(" ");
+  const fill = useId();   // DL-172: the area under the line fades from the chart colour to clear
+  const area = values.length > 1 ? `${x(0)},${height} ${points} ${x(values.length - 1)},${height}` : "";
   return (
     <div className="chart-line" aria-hidden="true">
       <div className="chart-axis">
@@ -67,6 +69,13 @@ function Line({ labels, values, show }: { labels: string[]; values: number[]; sh
         <span>{show(low)}</span>
       </div>
       <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="presentation">
+        <defs>
+          <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" className="chart-fill-top" />
+            <stop offset="1" className="chart-fill-bottom" />
+          </linearGradient>
+        </defs>
+        {area && <polygon points={area} fill={`url(#${fill})`} />}
         <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         {values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="3" fill="currentColor" />)}
       </svg>

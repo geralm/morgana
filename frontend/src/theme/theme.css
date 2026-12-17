@@ -1,63 +1,78 @@
 /* Every colour, gradient, shape and font of the app, in one place (DL-172). Components in styles.css use only these
- * variables; no colour code appears anywhere else. */
+ * variables; no colour code appears anywhere else. One dark theme from the brand palette: the page is a lit
+ * gradient, cards and controls sit on it darker, and text always meets 4.5:1 against the lightest colour behind it. */
+
+/* Satoshi (ITF FFL 2.0) may not be committed: each instance serves its own copy from public/fonts/ (git-ignored).
+ * Without the files the system font is used. */
+@font-face { font-family: "Satoshi"; src: url("/fonts/Satoshi-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("/fonts/Satoshi-Medium.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("/fonts/Satoshi-Bold.woff2") format("woff2"); font-weight: 600 700; font-display: swap; }
+
 :root {
-  color-scheme: light dark;
-  /* roles */
-  --bg: #ffffff;
-  --surface: #f3f4f6;
-  --text: #111827;
-  --muted: #6b7280;
-  --border: #d1d5db;
-  --accent: #2563eb;
-  --accent-text: #ffffff;
-  --user: #dbeafe;
-  --error: #b91c1c;
-  --danger-bg: #b91c1c;
-  --badge: #f59e0b;
-  /* DL-150: tag colors, the validated 8-hue categorical palette (light steps) */
-  --tag-0: #257de0;
-  --tag-1: #f47230;
-  --tag-2: #00b894;
-  --tag-3: #f2a600;
-  --tag-4: #ee7fac;
-  --tag-5: #008a17;
-  --tag-6: #6a4ce2;
-  --tag-7: #ec4647;
-  --warning: #b45309;
-  --positive: #15803d;
-  --error-soft: #fee2e2;
-  --on-badge: #111827;
+  color-scheme: dark;
+
+  /* 1. palette: the brand colours (docs/spec/brand.md), darkest to lightest. Used only by the roles below. */
+  --brand-1: #100D14;
+  --brand-2: #24192F;
+  --brand-3: #493252;
+  --brand-4: #89669F;
+  --brand-5: #CE87D6;
+  --brand-6: #CCA9DF;
+  --brand-7: #F5EFF8;
+
+  /* 2. roles */
+  --bg: var(--brand-1);             /* cards, inputs, side menu, dialogs */
+  --surface: var(--brand-2);        /* buttons, the assistant's messages, hover */
+  --border: var(--brand-3);
+  --border-strong: var(--brand-4);  /* pill outlines */
+  --text: var(--brand-7);
+  --muted: var(--brand-6);
+  --link: var(--brand-6);           /* words that act: readable on the backdrop too */
+  --accent: var(--brand-5);         /* fills, marks and the current place; text only on cards */
+  --accent-text: var(--brand-1);    /* text on an accent fill */
+  --user: var(--brand-3);           /* the owner's messages */
+  --chart: var(--brand-4);          /* bars */
+  --chart-line: var(--brand-5);
+
+  /* 3. effects: the gradients */
+  --backdrop: radial-gradient(ellipse 120% 70% at 50% 0%, var(--brand-3) 0%, var(--brand-2) 45%, var(--brand-1) 100%);
+  --hero: linear-gradient(135deg, var(--brand-3) 0%, var(--brand-2) 100%);
+  --glow: radial-gradient(circle at 1.4rem 50%, color-mix(in srgb, var(--brand-4) 60%, transparent) 0, transparent 4.5rem),
+          var(--brand-2);
+  --accent-fill: linear-gradient(135deg, var(--brand-6) 0%, var(--brand-5) 100%);
+  --chart-fill-top: color-mix(in srgb, var(--brand-4) 55%, transparent);
+  --chart-fill-bottom: transparent;
+
+  /* 4. status: outside the palette, each ≥ 4.5:1 on every background */
+  --error: #f87171;
+  --error-soft: color-mix(in srgb, #f87171 18%, var(--brand-1));
+  --warning: #fbbf24;
+  --badge: #fbbf24;
+  --on-badge: var(--brand-1);
+  --positive: #4ade80;
+  --danger-bg: #dc2626;
   --on-danger: #ffffff;
-  --scrim: rgb(0 0 0 / 0.4);
-  --scrim-strong: rgb(0 0 0 / 0.5);
-  /* shape */
+  --scrim: rgb(0 0 0 / 0.5);
+  --scrim-strong: rgb(0 0 0 / 0.6);
+
+  /* 5. tags: DL-150, the validated 8-hue categorical palette (dark steps) */
+  --tag-0: #338ced;
+  --tag-1: #e76624;
+  --tag-2: #00a888;
+  --tag-3: #d28e05;
+  --tag-4: #e24d8b;
+  --tag-5: #0aac23;
+  --tag-6: #9887ef;
+  --tag-7: #eb6263;
+
+  /* 6. shape */
   --radius-mark: 4px;
   --radius-code: 0.25rem;
-  --radius-control: 0.5rem;
-  --radius-card: 0.75rem;
+  --radius-control: 0.75rem;
+  --radius-card: 1rem;
   --radius-pill: 999px;
-  /* type */
-  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* 7. type */
+  --font: "Satoshi", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #111827;
-    --surface: #1f2937;
-    --text: #f9fafb;
-    --muted: #9ca3af;
-    --border: #374151;
-    --accent: #3b82f6;
-    --user: #1e3a8a;
-    --error: #f87171;
-    --danger-bg: #dc2626;
-    --tag-0: #338ced;
-    --tag-1: #e76624;
-    --tag-2: #00a888;
-    --tag-3: #d28e05;
-    --tag-4: #e24d8b;
-    --tag-5: #0aac23;
-    --tag-6: #9887ef;
-    --tag-7: #eb6263;
-  }
 }
