@@ -103,6 +103,7 @@ function Line({ labels, values, show }: { labels: string[]; values: number[]; sh
   const line = MonotoneCurve.path(points);
   const base = y(Math.max(low, 0));
   const area = line && `${line} L${x(values.length - 1)},${base} L${x(0)},${base} Z`;
+  const crowded = values.length > 2 && (width - 2 * PAD.side) / (values.length - 1) < 64;
 
   function pick(event: PointerEvent<SVGSVGElement>) {
     const left = event.currentTarget.getBoundingClientRect().left;
@@ -151,7 +152,11 @@ function Line({ labels, values, show }: { labels: string[]; values: number[]; sh
         )}
       </div>
       <div className="chart-x">
-        {labels.map((label, i) => <span key={i} style={{ left: width ? x(i) : undefined }}>{label}</span>)}
+        {labels.map((label, i) => (
+          // where months are closer than a label's width, every other one is named (the last always is)
+          crowded && i % 2 !== (labels.length - 1) % 2 ? null
+            : <span key={i} style={{ left: width ? x(i) : undefined }}>{label}</span>
+        ))}
       </div>
     </div>
   );
