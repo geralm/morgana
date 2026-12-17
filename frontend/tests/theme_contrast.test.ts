@@ -74,8 +74,9 @@ test("text on fills and status text read at 4.5:1", () => {
   }
 });
 
+// DL-174: the logo sits on the side menu, which is --bg.
 test("marks read at 3:1 on cards", () => {
-  for (const mark of ["--chart", "--chart-line", "--accent", "--border-strong"]) {
+  for (const mark of ["--chart", "--chart-line", "--accent", "--border-strong", "--logo"]) {
     const ratio = contrast(token(mark), token("--bg"));
     assert.ok(ratio >= 3, `${mark}: ${ratio.toFixed(2)}:1`);
   }

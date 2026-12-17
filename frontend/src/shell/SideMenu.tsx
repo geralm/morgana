@@ -3,6 +3,7 @@ import { useI18n } from "../shared/i18n/I18n";
 import { useLiveRefresh } from "../shared/LiveRefresh";
 import type { ReviewCountEvent } from "../types/api";
 import { useServices } from "./AppServices";
+import { BrandLogo } from "./BrandLogo";
 import { Icon, type IconName } from "../shared/Icon";
 
 export type Place = "chat" | "dashboard" | "catalog" | "review" | "unprocessed" | "settings";
@@ -53,7 +54,10 @@ export function AppLayout({ current, onGo, onLogout, children }: {
     <div className={`app-layout ${open ? "menu-open" : ""}`}>
       <nav className="side-menu" aria-label={i18n.t("menu.label")}>
         <div className="side-menu-head row between">
-          <strong>{i18n.t("app.title")}</strong>
+          <div className="brand">
+            <BrandLogo height={30} />
+            <span className="brand-name">{i18n.t("app.title")}</span>
+          </div>
           <button type="button" className="icon-button menu-close" aria-label={i18n.t("menu.close")}
             onClick={() => setOpen(false)}><Icon name="close" /></button>
         </div>
