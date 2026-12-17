@@ -26,6 +26,7 @@ export interface CurrentUser {
   email_verified: boolean;
   created_at: string;
   last_login_at: string | null;
+  terms_accepted: { version: string; at: string } | null;   // DL-177
 }
 
 export interface OwnerSetupBody {
@@ -34,6 +35,7 @@ export interface OwnerSetupBody {
   home_currency: string;
   timezone: string | null;
   language: string;   // browser language tag; the server keeps en or es (DL-48)
+  terms_version: string;   // the Terms of Use shown, accepted by creating the account (DL-177)
 }
 
 export interface CapabilityBody {

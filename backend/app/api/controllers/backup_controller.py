@@ -10,6 +10,7 @@ from app.api.result_http_mapper import ResultHttpMapper
 from app.api.schemas.backup_schemas import Restored, RestorePreview
 from app.api.schemas.setup_schemas import SetupStatus
 from app.api.session_cookie import SessionCookie
+from app.application.auth.account_service import AccountService
 from app.application.auth.session_issuer import SessionIssuer
 from app.application.operations.backup_restore import BackupRestore
 from app.application.operations.context import Context
@@ -28,8 +29,9 @@ class BackupController:
     The backup itself is downloaded from `GET /api/full-export`."""
 
     def __init__(self, restore: BackupRestore, uploads: BackupUploads, setup: SetupService, auth: SessionIssuer,
-                 cookie: SessionCookie, mapper: ResultHttpMapper) -> None:
+                 cookie: SessionCookie, account: AccountService, mapper: ResultHttpMapper) -> None:
         self._restore = restore
+        self._account = account
         self._uploads = uploads
         self._setup = setup
         self._auth = auth
@@ -41,7 +43,8 @@ class BackupController:
         self.router.add_api_route("/restore/{restore_id}/confirm", self.confirm, methods=["POST"], response_model=Restored)
 
     async def at_setup(self, request: Request, file: UploadFile = File(...), email: str = Form(max_length=254),
-                       password: str = Form(max_length=200)) -> Response:
+                       password: str = Form(max_length=200),
+                       terms_version: str | None = Form(default=None, max_length=10)) -> Response:
         saved = await self._uploads.save(file)
         if not saved.is_success:
             return self._mapper.to_response(saved)
@@ -52,6 +55,10 @@ class BackupController:
             cleanup()
         if not restored.is_success:
             return self._mapper.to_response(restored)
+        if terms_version:   # DL-177: creating the account accepts the Terms of Use shown
+            accepted = await self._account.accept_terms(restored.value.id, terms_version)
+            if not accepted.is_success:
+                return self._mapper.to_response(accepted)
         issued = await self._auth.issue(restored.value.id, request.headers.get("user-agent"))
         if not issued.is_success:
             return self._mapper.to_response(issued)

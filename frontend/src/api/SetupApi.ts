@@ -14,11 +14,12 @@ export class SetupApi {
   }
 
   /** DL-157: first setup from a backup, with a new email and password (DL-173); logs that user in. */
-  restore(file: File, email: string, password: string): Promise<ApiResult<SetupStatus>> {
+  restore(file: File, email: string, password: string, termsVersion: string): Promise<ApiResult<SetupStatus>> {
     const form = new FormData();
     form.append("file", file);
     form.append("email", email);
     form.append("password", password);
+    form.append("terms_version", termsVersion);   // DL-177
     return this.client.postForm("/setup/restore", form);
   }
 

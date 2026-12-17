@@ -25,6 +25,13 @@ class SessionRevoked(ApiModel):
     revoked: str
 
 
+class TermsAccepted(ApiModel):
+    """DL-177: the Terms of Use version (its date) the user accepted, and when."""
+
+    version: str
+    at: str
+
+
 class CurrentUserView(ApiModel):
     """`/api/me` (DL-173): the logged-in user. Never a password or its hash."""
 
@@ -35,6 +42,7 @@ class CurrentUserView(ApiModel):
     email_verified: bool
     created_at: str
     last_login_at: str | None
+    terms_accepted: TermsAccepted | None
 
 
 class PasswordChanged(ApiModel):

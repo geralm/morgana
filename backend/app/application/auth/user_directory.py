@@ -120,6 +120,21 @@ class UserDirectory:
             committed = await uow.commit()
             return committed if not committed.is_success else Result.ok(None)
 
+    async def accept_terms(self, user_id: str, version: str) -> Result[User, ErrorDetail]:
+        """DL-177: which Terms of Use the user accepted and when, in `system_metadata["terms_accepted"]`."""
+        async with self._units.begin() as uow:
+            found = await self._user(uow, user_id)
+            if not found.is_success:
+                return found.propagate()
+            now = self._clock.now()
+            metadata = {**found.value.system_metadata, "terms_accepted": {"version": version, "at": now.isoformat()}}
+            user = dataclasses.replace(found.value, system_metadata=metadata, updated_at=now)
+            updated = await uow.users.update(user)
+            if not updated.is_success:
+                return updated.propagate()
+            committed = await uow.commit()
+            return committed.propagate() if not committed.is_success else Result.ok(user)
+
     async def _update(self, user_id: str, email: str | None, password_hash: str | None) -> Result[User, ErrorDetail]:
         """A new email (user and password subject together) and/or a new password hash, in one commit."""
         now = self._clock.now()

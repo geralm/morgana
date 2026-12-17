@@ -1,3 +1,5 @@
+import { terms } from "../legal/terms";
+import { TermsDialog } from "../legal/TermsDialog";
 import { AuthFrame } from "./AuthFrame";
 import { useState, type FormEvent } from "react";
 import { BackupErrors } from "../shared/BackupErrors";
@@ -26,6 +28,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
   const [restoring, setRestoring] = useState(false);
   const [backup, setBackup] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showTerms, setShowTerms] = useState(false);   // DL-177
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -37,7 +40,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
     setError(null);
     if (restoring) {
       if (!backup) return;
-      const restored = await services.setup.restore(backup, email, password);
+      const restored = await services.setup.restore(backup, email, password, terms.version);
       setBusy(false);
       if (restored.ok) onDone();
       else setError(backupErrors.explain(restored.error, i18n));
@@ -49,6 +52,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
       home_currency: currency.trim().toUpperCase(),
       timezone: timezone.trim() || null,
       language: navigator.language || "en",
+      terms_version: terms.version,
     });
     setBusy(false);
     if (result.ok) {
@@ -104,6 +108,12 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
         )}
         {restoring && <p className="muted">{i18n.t("setup.restoreNote")}</p>}
         <ErrorText error={error} />
+        <p className="terms-accept">
+          {i18n.t("setup.termsBefore")}{" "}
+          <button type="button" className="link" onClick={() => setShowTerms(true)}>{i18n.t("terms.title")}</button>
+          {i18n.t("setup.termsAfter")}
+        </p>
+        <TermsDialog open={showTerms} onClose={() => setShowTerms(false)} />
         <button type="submit" className="primary" disabled={busy || (restoring && !backup)}>
           {busy && restoring ? i18n.t("setup.restoring") : i18n.t(restoring ? "setup.restore" : "setup.create")}
         </button>

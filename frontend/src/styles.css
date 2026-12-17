@@ -463,6 +463,18 @@ button.danger:disabled { opacity: 0.5; }
 .stars button:hover { transform: scale(1.12); }
 .feedback-thanks { margin: 1rem 0; text-align: center; font-size: 1.1rem; animation: activity-in 0.35s ease-out; }
 @media (prefers-reduced-motion: reduce) { .stars button { transition: none; } .stars button:hover { transform: none; } }
+/* DL-177: Terms of Use: the dialog, the text in Settings, the setup line and the "terms changed" notice */
+.terms-dialog { width: min(44rem, calc(100vw - 2rem)); max-height: min(85dvh, 52rem); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card); padding: 1.25rem; background: var(--bg); color: var(--text); }
+.terms-dialog::backdrop { background: var(--scrim-strong); }
+.terms-dialog h2 { margin-top: 0; }
+.terms-text { font-size: 0.95rem; }
+.terms-text h2 { font-size: 1.05rem; margin: 1.1rem 0 0.4rem; }
+.terms-text .table-wrap, .terms-text table { max-width: 100%; overflow-x: auto; }
+.terms-accept { margin: 0.25rem 0; font-size: 0.9rem; color: var(--muted); }
+.terms-accept .link { padding: 0; min-height: 0; font-size: inherit; }
+.terms-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.25rem 0.75rem;
+  padding: 0.4rem 1rem; border-bottom: 1px solid var(--border); background: var(--bg); font-size: 0.9rem; }
 .danger-dialog { max-width: min(30rem, calc(100vw - 2rem)); border: 1px solid var(--error); border-radius: var(--radius-card); padding: 1rem; background: var(--bg); color: var(--text); }
 .danger-dialog::backdrop { background: var(--scrim-strong); }
 .danger-dialog h2 { margin-top: 0; }

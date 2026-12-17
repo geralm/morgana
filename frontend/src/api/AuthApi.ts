@@ -24,6 +24,11 @@ export class AuthApi {
     return this.client.post("/me/password", { current_password, new_password });
   }
 
+  /** DL-177: the user opened this version of the Terms of Use. */
+  acceptTerms(version: string): Promise<ApiResult<CurrentUser>> {
+    return this.client.post("/me/terms", { version });
+  }
+
   logout(): Promise<ApiResult<unknown>> {
     return this.client.post("/auth/logout");
   }
