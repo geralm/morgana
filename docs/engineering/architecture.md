@@ -19,6 +19,7 @@ Decided, and applied by the port phases below. A phase marked done is reflected 
 | DL-171 | Cards travel as keys and values; the frontend words them (§8) | 4a, done |
 | DL-171 | Charts only when the owner asks; a `run_python` result can be charted | 4a, done |
 | DL-171 | Typed frontend client generated from `openapi.json`, once the generator supports TypeScript 7 | later |
+| DL-172 | One dark brand theme with gradients; every colour, shape and font in `theme/theme.css`; Satoshi served from a local, git-ignored folder | 4b, done |
 
 ## Target of the port
 
@@ -35,7 +36,7 @@ Every box maps to a port or seam that exists today, so the split moves code with
 | 1 | Pipeline: the CI walking skeleton and an import-boundary check (DL-168) |
 | 2 | Storage: SQLite only, one SQL transaction per unit of work, key volume, restore drill (DL-169) |
 | 3 | Write path, ingestion and agent: `RegistrationWorkflow` out of `OperationsService`, command policies, card renderers, `main.py` split per context with one unit of work per context, DL-159 to DL-161 |
-| 4 | Frontend and brand. 4a: response contracts, translation layer, charts from rows, `.mor` backups (DL-171). 4b: design stage |
+| 4 | Frontend and brand. 4a: response contracts, translation layer, charts from rows, `.mor` backups (DL-171). 4b: design stage, restyle only (DL-172) |
 | 5 | New specs: reminders and shopping lists (DL-164), then feedback and telemetry (DL-165) |
 
 ## 1. Repository layout
@@ -95,7 +96,9 @@ finance-assistant/
 └── frontend/
     ├── Dockerfile
     ├── package.json  pnpm-lock.yaml
-    └── src/   (see frontend.md); shared/i18n/: UI words, card words (cards.en.ts, cards.es.ts), MessageText
+    ├── public/fonts/          # Satoshi woff2, placed by each instance; git-ignored (licence, DL-172)
+    └── src/   (see frontend.md); shared/i18n/: UI words, card words (cards.en.ts, cards.es.ts), MessageText;
+               theme/theme.css: every colour, gradient, shape and font (DL-172); styles.css: components only
 ```
 
 Dependency direction (enforced by review, and later by an import-lint check if the owner approves):

@@ -97,4 +97,8 @@ Agent tools convert a failed `Result` into a short JSON `{"error": code, "messag
 - API routes (DL-171): each controller uses a `ContractRouter` and every route declares its `response_model`, an `ApiModel` in
   `api/schemas/`. A change to a response regenerates `backend/openapi.json` (`python -m app.devtools openapi openapi.json`).
 - Card text (DL-171) is a `CardValue` built with `CardWording`, never a worded string: no joined sentences, no formatted money or dates.
+- Styling (DL-172): colours, gradients, corner sizes and fonts are set only in `frontend/src/theme/theme.css`, in its order:
+  palette, roles, effects, status, tags, shape, type. Components use roles (`var(--text)`), never the palette (`--brand-N`)
+  and never a colour code; a test enforces it. Only `index.html`'s `theme-color` repeats the page colour, since a meta tag
+  cannot read a variable.
 - TypeScript (frontend): the same spirit — components grouped by feature, one API client class per REST group, no shared "utils" grab-bag; formatting logic lives in named classes or modules under `src/shared/` (`MoneyFormatter`, `DateFormatter`).
