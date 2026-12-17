@@ -1,12 +1,19 @@
 import { useId, type ReactElement, cloneElement } from "react";
 
+/** What Field gives its control: put these on the control's own element. */
+export interface FieldProps {
+  id?: string;
+  "aria-describedby"?: string | undefined;
+  "aria-invalid"?: boolean | undefined;
+}
+
 /** A labelled form control with an optional hint and an optional error (DL-154). Both are linked with
  * aria-describedby, so they are read as a description and not as part of the field's name. */
 export function Field({ label, hint, error, children }: {
   label: string;
   hint?: string | undefined;
   error?: string | undefined;
-  children: ReactElement<{ id?: string; "aria-describedby"?: string; "aria-invalid"?: boolean }>;
+  children: ReactElement<FieldProps>;
 }) {
   const id = useId();
   const hintId = `${id}-hint`;

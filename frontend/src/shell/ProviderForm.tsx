@@ -11,8 +11,7 @@ const OTHER = "\u0000other";
 const LIST_DELAY_MS = 600;
 const keyMask = new KeyMask();
 
-/** What was saved, so the setup screen can offer the same provider for photos (DL-144). The key is only the one
- * the owner just typed, kept in memory; the server never sends a key back (AD-10). */
+/** What was saved. The key is only the one the owner just typed; the server never sends a key back (AD-10). */
 export interface SavedProvider {
   provider: ProviderKind;
   model: string;
@@ -20,14 +19,16 @@ export interface SavedProvider {
   apiKey: string | null;
   priceIn: string | null;
   priceOut: string | null;
-  acceptsImages: boolean | null;
 }
 
 /** One capability's provider (A22, AD-10). The key is sent once and only ever shown masked;
  * leaving it empty keeps the saved key (DL-45). The model is chosen from the provider's own list, fetched live with
- * the key (DL-143), or typed when the list cannot be loaded or the model is not in it. */
-export function ProviderForm({ capability, current, onSaved, onSkip, providers = PROVIDERS }: {
+ * the key (DL-143), or typed when the list cannot be loaded or the model is not in it.
+ * With `photos` (first setup, DL-180) there are no prices and an optional model for photos follows: same provider,
+ * same key, saved in the same request. It starts as the chosen model when that model reads images. */
+export function ProviderForm({ capability, current, onSaved, onSkip, providers = PROVIDERS, photos = false }: {
   capability: Capability;
+  photos?: boolean;
   providers?: ProviderKind[];
   current: CapabilityView | null;
   onSaved: (saved: SavedProvider) => void;
@@ -47,6 +48,8 @@ export function ProviderForm({ capability, current, onSaved, onSkip, providers =
   const [listing, setListing] = useState(false);
   const [listError, setListError] = useState<ApiError | null>(null);
   const [typing, setTyping] = useState(false);
+  const [photoModel, setPhotoModel] = useState("");
+  const [photoTouched, setPhotoTouched] = useState(false);
   const request = useRef(0);
   const isLocal = provider === "local";
   const savedKey = current?.provider === provider && Boolean(current?.api_key_masked);
@@ -77,6 +80,12 @@ export function ProviderForm({ capability, current, onSaved, onSkip, providers =
   const choosing = listed && !typing;
   const options = listed && model && !models.some((m) => m.id === model) ? [{ id: model, accepts_images: null }, ...models] : models ?? [];
 
+  // The photo model follows the chosen model while it reads images, until the owner picks one themselves.
+  const readsImages = models?.find((m) => m.id === model)?.accepts_images === true;
+  useEffect(() => {
+    if (photos && !photoTouched) setPhotoModel(readsImages ? model : "");
+  }, [photos, photoTouched, readsImages, model]);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -88,7 +97,6 @@ export function ProviderForm({ capability, current, onSaved, onSkip, providers =
       apiKey: apiKey.trim() || null,
       priceIn: priceIn.trim() || null,
       priceOut: priceOut.trim() || null,
-      acceptsImages: models?.find((m) => m.id === model.trim())?.accepts_images ?? null,
     };
     const result = await services.setup.configure({
       [capability]: {
@@ -99,6 +107,10 @@ export function ProviderForm({ capability, current, onSaved, onSkip, providers =
         price_in_per_million: saved.priceIn,
         price_out_per_million: saved.priceOut,
       },
+      ...(photos && photoModel.trim() ? { vision: {
+        provider: saved.provider, model: photoModel.trim(), endpoint: saved.endpoint, api_key: saved.apiKey,
+        price_in_per_million: null, price_out_per_million: null,
+      } } : {}),
     });
     setBusy(false);
     setApiKey("");
@@ -159,12 +171,30 @@ export function ProviderForm({ capability, current, onSaved, onSkip, providers =
           {i18n.t("provider.modelBack")}
         </button>
       )}
-      <Field label={i18n.t("provider.priceIn")}>
-        <input inputMode="decimal" value={priceIn} onChange={(e) => setPriceIn(e.target.value)} />
-      </Field>
-      <Field label={i18n.t("provider.priceOut")} hint={i18n.t("provider.priceHint")}>
-        <input inputMode="decimal" value={priceOut} onChange={(e) => setPriceOut(e.target.value)} />
-      </Field>
+      {photos ? (
+        <Field label={i18n.t("provider.photoModel")} hint={i18n.t("provider.photoModelHint")}>
+          {choosing ? (
+            <select value={photoModel} onChange={(e) => { setPhotoTouched(true); setPhotoModel(e.target.value); }}>
+              <option value="">{i18n.t("provider.photoNone")}</option>
+              {options.map((m) => (
+                <option key={m.id} value={m.id}>{m.accepts_images ? `${m.id} · ${i18n.t("provider.modelImages")}` : m.id}</option>
+              ))}
+            </select>
+          ) : (
+            <input value={photoModel} autoComplete="off" placeholder={i18n.t("provider.photoNone")}
+              onChange={(e) => { setPhotoTouched(true); setPhotoModel(e.target.value); }} />
+          )}
+        </Field>
+      ) : (
+        <>
+          <Field label={i18n.t("provider.priceIn")}>
+            <input inputMode="decimal" value={priceIn} onChange={(e) => setPriceIn(e.target.value)} />
+          </Field>
+          <Field label={i18n.t("provider.priceOut")} hint={i18n.t("provider.priceHint")}>
+            <input inputMode="decimal" value={priceOut} onChange={(e) => setPriceOut(e.target.value)} />
+          </Field>
+        </>
+      )}
       <ErrorText error={error} />
       <div className="row">
         <button type="submit" className="primary" disabled={busy}>

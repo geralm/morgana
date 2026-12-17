@@ -9,6 +9,11 @@ export class SetupApi {
     return this.client.get("/setup/status");
   }
 
+  /** DL-180: the currency codes account creation accepts, for the selector; open before the owner exists. */
+  currencies(): Promise<ApiResult<{ currencies: string[] }>> {
+    return this.client.get("/setup/currencies");
+  }
+
   createOwner(body: OwnerSetupBody): Promise<ApiResult<SetupStatus>> {
     return this.client.post("/setup/owner", body);
   }

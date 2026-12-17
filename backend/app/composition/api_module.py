@@ -106,7 +106,7 @@ class ApiModule:
         write_response = WriteResponse(ledger.review_queries, mapper)
         self.health_controller = HealthController(mapper)
         self.setup_controller = SetupController(self.setup, self.auth, self.capabilities, self.session_cookie,
-                                                self.account, mapper)
+                                                self.account, CurrencyCatalog(), mapper)
         self.auth_controller = AuthController(self.password_login, self.auth, self.session_cookie, mapper)
         self.me_controller = MeController(self.account, mapper)
         self.conversations_controller = ConversationsController(intake.conversations, mapper)   # DL-175

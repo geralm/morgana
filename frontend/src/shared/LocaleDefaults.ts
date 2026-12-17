@@ -1,7 +1,7 @@
 /** Setup defaults from the browser (FR-SET-1, DL-38): time zone from Intl, currency from the region.
  *
- * A browser locale carries no currency, so a small region → currency map is used. Unknown regions
- * leave the field empty and the owner types it.
+ * A browser locale carries no currency, so a small region → currency map is used. Unknown regions start on EUR
+ * (DL-180); the owner picks another in the selector.
  */
 export class LocaleDefaults {
   private static readonly EURO = ["AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU",
@@ -16,8 +16,10 @@ export class LocaleDefaults {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   }
 
-  currency(): string {
-    for (const language of navigator.languages ?? [navigator.language]) {
+  static readonly FALLBACK_CURRENCY = "EUR";
+
+  currency(languages: readonly string[] = navigator.languages ?? [navigator.language]): string {
+    for (const language of languages) {
       const region = this.region(language);
       if (region === null) {
         continue;
@@ -30,7 +32,7 @@ export class LocaleDefaults {
         return code;
       }
     }
-    return "";
+    return LocaleDefaults.FALLBACK_CURRENCY;
   }
 
   private region(language: string): string | null {

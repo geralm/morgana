@@ -527,3 +527,17 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 .feedback-diagnostics-what { font-size: 0.85rem; color: var(--muted); margin-top: -0.4rem; padding-left: 1.55rem; }
 .feedback-diagnostics-what summary { cursor: pointer; color: var(--link); min-height: 28px; display: flex; align-items: center; }
 .feedback-diagnostics-what ul { margin: 0.2rem 0 0.4rem; padding-left: 1.1rem; }
+
+/* DL-180: the first screen of setup: the logo floats in, then the words and the button follow. */
+.welcome { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1.1rem; padding: 2rem 1.5rem; text-align: center; }
+.welcome .brand-logo { animation: welcome-in 0.9s ease-out both, welcome-float 6s ease-in-out 0.9s infinite; }
+.welcome-tagline { margin: 0; font-size: 1.15rem; color: var(--muted); letter-spacing: 0.04em;
+  animation: welcome-in 0.7s ease-out 0.35s both; }
+.welcome-start { margin-top: 1rem; min-width: 11rem; min-height: 48px; font-size: 1.05rem; border-radius: 999px;
+  animation: welcome-in 0.7s ease-out 0.6s both; }
+@keyframes welcome-in { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes welcome-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .welcome .brand-logo, .welcome-tagline, .welcome-start { animation: none; }
+}

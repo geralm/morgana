@@ -25,6 +25,7 @@ Decided, and applied by the port phases below. A phase marked done is reflected 
 | DL-175 | Conversation threads: + New, a second sidebar with a toggle, delete on wide screens and phones | later |
 | DL-177 | FSL-1.1-ALv2 license, trademark policy, Terms of Use accepted at setup and recorded on the user, contribution agreement (§1) | done |
 | DL-178 | 👍/👎 on replies, a content-free metric per reply, anonymous usage details with feedback when ticked (§1, docs/DIAGNOSTICS.md) | done |
+| DL-180 | Setup: welcome, how to start, account with currency and time zone lists, one AI step with an optional photo model on the same key | done |
 | DL-173 | Users log in with email and password; identities per login method; `set-login` as the way back in (§5) | done |
 | DL-172 | One dark brand theme with gradients; every colour, shape and font in `theme/theme.css`; Satoshi served from a local, git-ignored folder | 4b, done |
 

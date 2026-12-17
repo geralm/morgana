@@ -8,6 +8,12 @@ CapabilityName = Literal["agent", "vision", "transcription", "embeddings"]
 ProviderName = Literal["openai", "anthropic", "local"]
 
 
+class CurrencyList(ApiModel):
+    """DL-180: the currency codes setup accepts, for the setup screen's currency selector."""
+
+    currencies: list[str]
+
+
 class SetupStatus(ApiModel):
     owner_exists: bool
     capabilities_configured: list[CapabilityName]
