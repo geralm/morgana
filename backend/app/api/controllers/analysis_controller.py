@@ -6,11 +6,13 @@ import re
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import Depends, Query
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.analysis_schemas import ExportAnswer, QueryAnswer
 from app.application.conversation.message_service import MessageService
 from app.application.query.analysis_filters import AnalysisFilters
 from app.application.query.excel_exporter import ExcelExporter
@@ -55,14 +57,14 @@ class AnalysisController:
         self._exporter = exporter
         self._facts = facts
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api", tags=["analysis"])
-        self.router.add_api_route("/analysis/spending", self.spending, methods=["GET"])
-        self.router.add_api_route("/analysis/compare", self.compare, methods=["GET"])
-        self.router.add_api_route("/analysis/rank", self.rank, methods=["GET"])
-        self.router.add_api_route("/analysis/price-history", self.price_history, methods=["GET"])
-        self.router.add_api_route("/analysis/price-changes", self.price_changes, methods=["GET"])
-        self.router.add_api_route("/exports", self.create_export, methods=["POST"])
-        self.router.add_api_route("/exports/{export_id}", self.download, methods=["GET"])
+        self.router = ContractRouter(prefix="/api", tags=["analysis"])
+        self.router.add_api_route("/analysis/spending", self.spending, methods=["GET"], response_model=QueryAnswer)
+        self.router.add_api_route("/analysis/compare", self.compare, methods=["GET"], response_model=QueryAnswer)
+        self.router.add_api_route("/analysis/rank", self.rank, methods=["GET"], response_model=QueryAnswer)
+        self.router.add_api_route("/analysis/price-history", self.price_history, methods=["GET"], response_model=QueryAnswer)
+        self.router.add_api_route("/analysis/price-changes", self.price_changes, methods=["GET"], response_model=QueryAnswer)
+        self.router.add_api_route("/exports", self.create_export, methods=["POST"], response_model=ExportAnswer, status_code=201)
+        self.router.add_api_route("/exports/{export_id}", self.download, methods=["GET"], response_model=None)
 
     async def spending(self, date_from: dt.date | None = None, date_to: dt.date | None = None,
                        group_by: str | None = None, net: bool = True,

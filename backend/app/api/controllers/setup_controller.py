@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from fastapi import APIRouter, Request
+from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.setup_schemas import CapabilityView, ModelList, SetupStatus
 from app.api.session_cookie import SessionCookie
 from app.application.auth.auth_service import AuthService
 from app.application.settings.capabilities_service import CapabilitiesService, CapabilityInput
@@ -73,12 +75,12 @@ class SetupController:
         self._capabilities = capabilities
         self._cookie = cookie
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api/setup", tags=["setup"])
-        self.router.add_api_route("/status", self.status, methods=["GET"])
-        self.router.add_api_route("/owner", self.create_owner, methods=["POST"])
-        self.router.add_api_route("/capabilities", self.capabilities, methods=["GET"])
-        self.router.add_api_route("/capabilities", self.configure, methods=["PUT"])
-        self.router.add_api_route("/capabilities/models", self.models, methods=["POST"])
+        self.router = ContractRouter(prefix="/api/setup", tags=["setup"])
+        self.router.add_api_route("/status", self.status, methods=["GET"], response_model=SetupStatus)
+        self.router.add_api_route("/owner", self.create_owner, methods=["POST"], response_model=SetupStatus, status_code=201)
+        self.router.add_api_route("/capabilities", self.capabilities, methods=["GET"], response_model=list[CapabilityView])
+        self.router.add_api_route("/capabilities", self.configure, methods=["PUT"], response_model=list[CapabilityView])
+        self.router.add_api_route("/capabilities/models", self.models, methods=["POST"], response_model=ModelList)
 
     async def status(self) -> JSONResponse:
         return self._mapper.to_response(await self._setup.status())

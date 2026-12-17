@@ -10,6 +10,7 @@ from typing import Any
 from app.application.operations.audited_writer import REPOSITORIES
 from app.application.operations.context import Context
 from app.config.bootstrap_config import BootstrapConfig
+from app.devtools.openapi_writer import OpenApiWriter
 from app.devtools.restore_drill import RestoreDrill
 from app.devtools.sandbox_check import SandboxCheck
 from app.domain.models.enums import Actor, TriggerType
@@ -28,6 +29,7 @@ class DevCli:
       python -m app.devtools history <record id>
       python -m app.devtools sandbox-check
       python -m app.devtools restore-drill <backup.zip>
+      python -m app.devtools openapi <path>
     Command JSON uses the serializer's shape, e.g.
       {"command": "register_movements", "movements": [{"type": "expense", "date": "2026-12-03",
        "date_status": "confirmed", "amount_minor": 1200, "amount_status": "confirmed"}]}
@@ -48,6 +50,8 @@ class DevCli:
         sub.add_parser("sandbox-check", help="check the Python sandbox's limits and refusals (run in the backend image)")
         drill = sub.add_parser("restore-drill", help="restore a backup into temporary folders and compare (live data untouched)")
         drill.add_argument("backup", type=Path)
+        schema = sub.add_parser("openapi", help="write the API schema the frontend types come from (no live data opened)")
+        schema.add_argument("path", type=Path)
         args = parser.parse_args(argv)
         return asyncio.run(self._dispatch(args))
 
@@ -56,6 +60,10 @@ class DevCli:
             checked = await SandboxCheck().run()
             self._print(checked)
             return 0 if checked["passed"] else 1
+        if args.action == "openapi":
+            written = OpenApiWriter().write(args.path)
+            self._print({"paths": written.value} if written.is_success else {"error": written.error_details.code})
+            return 0 if written.is_success else 2
         if args.action == "restore-drill":
             drilled = await RestoreDrill().run(args.backup)
             if not drilled.is_success:

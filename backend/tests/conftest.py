@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from app.api.contract_route import ContractRoute
 from app.application.operations.commands.catalog import UpdateSettingsCommand
 from app.application.operations.commands.movements import NewItem, NewMovement, RegisterMovementsCommand
 from app.application.operations.context import Context
@@ -18,6 +19,9 @@ from app.main import Container
 from app.shared.clock import FixedClock
 
 TODAY = date(2026, 12, 4)
+
+# Every JSON answer in the suite must match the model its route declares (DL-171).
+ContractRoute.checks_responses = True
 
 
 class Harness:

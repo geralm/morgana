@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.movement_schemas import ItemCheck
+from app.api.schemas.operation_schemas import WriteResult
 from app.api.write_response import WriteResponse
 from app.application.dashboard.dashboard_writes import DashboardWrites, ItemForm
 from app.domain.models.enums import LinkKind
@@ -33,11 +35,11 @@ class RecordsController:
         self._mapper = mapper
         self._writes = writes
         self._answer = answer
-        self.router = APIRouter(prefix="/api", tags=["records"])
-        self.router.add_api_route("/items/{item_id}", self.patch_item, methods=["PATCH"])
-        self.router.add_api_route("/items/{item_id}/check", self.check_item, methods=["POST"])
-        self.router.add_api_route("/links", self.link, methods=["POST"])
-        self.router.add_api_route("/links/{link_id}", self.unlink, methods=["DELETE"])
+        self.router = ContractRouter(prefix="/api", tags=["records"])
+        self.router.add_api_route("/items/{item_id}", self.patch_item, methods=["PATCH"], response_model=WriteResult)
+        self.router.add_api_route("/items/{item_id}/check", self.check_item, methods=["POST"], response_model=ItemCheck)
+        self.router.add_api_route("/links", self.link, methods=["POST"], response_model=WriteResult, status_code=201)
+        self.router.add_api_route("/links/{link_id}", self.unlink, methods=["DELETE"], response_model=WriteResult)
 
     async def patch_item(self, item_id: str, body: ItemBody) -> JSONResponse:
         return await self._answer.of(await self._writes.edit_item(item_id, ItemForm(**body.model_dump())))

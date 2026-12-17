@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.api.contract_router import ContractRouter
 from app.api.controllers.setup_controller import CapabilitiesBody
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.settings_schemas import SettingsView, UsageSummary
 from app.application.settings.settings_service import SettingsChange, SettingsService
 from app.application.settings.usage_report import UsageReport
 from app.domain.models.enums import Mode
@@ -32,10 +34,10 @@ class SettingsController:
         self._usage = usage
         self._clock = clock
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api/settings", tags=["settings"])
-        self.router.add_api_route("", self.get, methods=["GET"])
-        self.router.add_api_route("", self.patch, methods=["PATCH"])
-        self.router.add_api_route("/usage", self.usage, methods=["GET"])
+        self.router = ContractRouter(prefix="/api/settings", tags=["settings"])
+        self.router.add_api_route("", self.get, methods=["GET"], response_model=SettingsView)
+        self.router.add_api_route("", self.patch, methods=["PATCH"], response_model=SettingsView)
+        self.router.add_api_route("/usage", self.usage, methods=["GET"], response_model=UsageSummary)
 
     async def get(self) -> JSONResponse:
         return self._mapper.to_response(await self._settings.view())

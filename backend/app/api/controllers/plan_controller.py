@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.agents.assistant.chat_turn_runner import ChatTurnRunner
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.message_schemas import AcceptedReply
+from app.api.schemas.review_schemas import PlanDecision
 from app.application.conversation.message_service import MessageService
 from app.application.plans.plan_decisions import PlanDecisions
 from app.application.plans.plan_executor import PlanExecutor
@@ -32,8 +34,8 @@ class PlanController:
         self._messages = messages
         self._turns = turns
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api/plans", tags=["plans"])
-        self.router.add_api_route("/{plan_id}/decide", self.decide, methods=["POST"])
+        self.router = ContractRouter(prefix="/api/plans", tags=["plans"])
+        self.router.add_api_route("/{plan_id}/decide", self.decide, methods=["POST"], response_model=PlanDecision, responses={202: {"model": AcceptedReply}})
 
     async def decide(self, plan_id: str, body: DecideBody) -> JSONResponse:
         current = await self._decisions.current(plan_id, body.card_version)

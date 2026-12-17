@@ -3,12 +3,14 @@ from __future__ import annotations
 import os
 import tempfile
 
-from fastapi import APIRouter, Request
+from fastapi import Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.backup_schemas import Purged, PurgePreview
 from app.api.session_cookie import SessionCookie
 from app.application.export.full_export import FullExport
 from app.application.operations.account_purge import AccountPurge
@@ -37,10 +39,10 @@ class PurgeController:
         self._cookie = cookie
         self._clock = clock
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api", tags=["purge"])
-        self.router.add_api_route("/purge/prepare", self.prepare, methods=["POST"])
-        self.router.add_api_route("/purge/{purge_id}/confirm", self.confirm, methods=["POST"])
-        self.router.add_api_route("/full-export", self.full_export, methods=["GET"])
+        self.router = ContractRouter(prefix="/api", tags=["purge"])
+        self.router.add_api_route("/purge/prepare", self.prepare, methods=["POST"], response_model=PurgePreview)
+        self.router.add_api_route("/purge/{purge_id}/confirm", self.confirm, methods=["POST"], response_model=Purged)
+        self.router.add_api_route("/full-export", self.full_export, methods=["GET"], response_model=None)
 
     async def prepare(self, body: PrepareBody) -> JSONResponse:
         return self._mapper.to_response(await self._purge.prepare())

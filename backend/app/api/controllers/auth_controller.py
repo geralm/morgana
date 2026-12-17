@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.auth_schemas import LoggedOut, LoginAnswer, SessionRevoked, SessionView
 from app.api.session_cookie import SessionCookie
 from app.application.auth.auth_service import AuthService
 from app.shared.result import Result
@@ -21,11 +23,11 @@ class AuthController:
         self._auth = auth
         self._cookie = cookie
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api/auth", tags=["auth"])
-        self.router.add_api_route("/login", self.login, methods=["POST"])
-        self.router.add_api_route("/logout", self.logout, methods=["POST"])
-        self.router.add_api_route("/sessions", self.sessions, methods=["GET"])
-        self.router.add_api_route("/sessions/{session_id}", self.revoke, methods=["DELETE"])
+        self.router = ContractRouter(prefix="/api/auth", tags=["auth"])
+        self.router.add_api_route("/login", self.login, methods=["POST"], response_model=LoginAnswer)
+        self.router.add_api_route("/logout", self.logout, methods=["POST"], response_model=LoggedOut)
+        self.router.add_api_route("/sessions", self.sessions, methods=["GET"], response_model=list[SessionView])
+        self.router.add_api_route("/sessions/{session_id}", self.revoke, methods=["DELETE"], response_model=SessionRevoked)
 
     async def login(self, body: LoginBody, request: Request) -> JSONResponse:
         issued = await self._auth.login(body.password, request.headers.get("user-agent"))

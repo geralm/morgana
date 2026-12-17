@@ -1,11 +1,14 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from app.api.backup_uploads import BackupUploads
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.backup_schemas import Restored, RestorePreview
+from app.api.schemas.setup_schemas import SetupStatus
 from app.api.session_cookie import SessionCookie
 from app.application.auth.auth_service import AuthService
 from app.application.operations.backup_restore import BackupRestore
@@ -32,10 +35,10 @@ class BackupController:
         self._auth = auth
         self._cookie = cookie
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api", tags=["backup"])
-        self.router.add_api_route("/setup/restore", self.at_setup, methods=["POST"])
-        self.router.add_api_route("/restore/prepare", self.prepare, methods=["POST"])
-        self.router.add_api_route("/restore/{restore_id}/confirm", self.confirm, methods=["POST"])
+        self.router = ContractRouter(prefix="/api", tags=["backup"])
+        self.router.add_api_route("/setup/restore", self.at_setup, methods=["POST"], response_model=SetupStatus, status_code=201)
+        self.router.add_api_route("/restore/prepare", self.prepare, methods=["POST"], response_model=RestorePreview)
+        self.router.add_api_route("/restore/{restore_id}/confirm", self.confirm, methods=["POST"], response_model=Restored)
 
     async def at_setup(self, request: Request, file: UploadFile = File(...), password: str = Form(max_length=200)) -> Response:
         saved = await self._uploads.save(file)
