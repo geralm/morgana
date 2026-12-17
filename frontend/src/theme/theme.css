@@ -1,0 +1,63 @@
+/* Every colour, gradient, shape and font of the app, in one place (DL-172). Components in styles.css use only these
+ * variables; no colour code appears anywhere else. */
+:root {
+  color-scheme: light dark;
+  /* roles */
+  --bg: #ffffff;
+  --surface: #f3f4f6;
+  --text: #111827;
+  --muted: #6b7280;
+  --border: #d1d5db;
+  --accent: #2563eb;
+  --accent-text: #ffffff;
+  --user: #dbeafe;
+  --error: #b91c1c;
+  --danger-bg: #b91c1c;
+  --badge: #f59e0b;
+  /* DL-150: tag colors, the validated 8-hue categorical palette (light steps) */
+  --tag-0: #257de0;
+  --tag-1: #f47230;
+  --tag-2: #00b894;
+  --tag-3: #f2a600;
+  --tag-4: #ee7fac;
+  --tag-5: #008a17;
+  --tag-6: #6a4ce2;
+  --tag-7: #ec4647;
+  --warning: #b45309;
+  --positive: #15803d;
+  --error-soft: #fee2e2;
+  --on-badge: #111827;
+  --on-danger: #ffffff;
+  --scrim: rgb(0 0 0 / 0.4);
+  --scrim-strong: rgb(0 0 0 / 0.5);
+  /* shape */
+  --radius-mark: 4px;
+  --radius-code: 0.25rem;
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
+  --radius-pill: 999px;
+  /* type */
+  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111827;
+    --surface: #1f2937;
+    --text: #f9fafb;
+    --muted: #9ca3af;
+    --border: #374151;
+    --accent: #3b82f6;
+    --user: #1e3a8a;
+    --error: #f87171;
+    --danger-bg: #dc2626;
+    --tag-0: #338ced;
+    --tag-1: #e76624;
+    --tag-2: #00a888;
+    --tag-3: #d28e05;
+    --tag-4: #e24d8b;
+    --tag-5: #0aac23;
+    --tag-6: #9887ef;
+    --tag-7: #eb6263;
+  }
+}
