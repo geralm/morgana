@@ -11,6 +11,7 @@ import { ProviderSetupScreen } from "./ProviderSetupScreen";
 import { SetupScreen } from "./SetupScreen";
 import { SettingsScreen } from "./settings/SettingsScreen";
 import { AppLayout, type Place } from "./SideMenu";
+import type { SettingsGroup } from "./settings/SettingsScreen";
 import { CatalogScreen } from "../dashboard/CatalogScreen";
 import { DashboardScreen } from "../dashboard/DashboardScreen";
 
@@ -21,7 +22,7 @@ type Screen =
   | { kind: "provider" }
   | { kind: "login" }
   | { kind: "chat"; mode: Mode }
-  | { kind: "settings" }
+  | { kind: "settings"; group?: SettingsGroup }
   | { kind: "review" }
   | { kind: "unprocessed" }
   | { kind: "dashboard" }
@@ -112,10 +113,11 @@ export function AppShell() {
       return (
         <MessageTextContext.Provider value={words}>
         <AppLayout current={screen.kind} onGo={go} onLogout={toLogin}>
-          {screen.kind === "chat" && <ChatScreen initialMode={screen.mode} onUnprocessed={() => go("unprocessed")} />}
+          {screen.kind === "chat" && <ChatScreen initialMode={screen.mode} onUnprocessed={() => go("unprocessed")}
+            onProviders={() => setScreen({ kind: "settings", group: "ai" })} />}
           {screen.kind === "dashboard" && <DashboardScreen onReview={() => go("review")} onUnprocessed={() => go("unprocessed")} />}
           {screen.kind === "catalog" && <CatalogScreen />}
-          {screen.kind === "settings" && <SettingsScreen onBack={() => go("chat")} onLoggedOut={toLogin} />}
+          {screen.kind === "settings" && <SettingsScreen initialGroup={screen.group} onBack={() => go("chat")} onLoggedOut={toLogin} />}
           {screen.kind === "review" && <ReviewQueueScreen onBack={() => go("chat")} />}
           {screen.kind === "unprocessed" && <UnprocessedScreen onBack={() => go("chat")} />}
         </AppLayout>

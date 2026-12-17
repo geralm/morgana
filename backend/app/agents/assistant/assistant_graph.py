@@ -83,14 +83,14 @@ class AssistantGraph:
         except ProviderCallFailed as failed:   # DL-139: say whether trying later can succeed
             return Result.fail(ErrorType.INTERNAL_ERROR, ErrorDetail(
                 "provider_failure", "The AI provider did not answer. Try again in a moment.",
-                {"retryable": failed.retryable}))
+                {"retryable": failed.retryable, "reason": failed.reason}))
         except GraphRecursionError:
             return Result.fail(ErrorType.INTERNAL_ERROR, ErrorDetail(
                 "turn_too_long", "That took too many steps. Please split the request."))
         except Exception as error:  # noqa: BLE001 — provider/library errors must not escape the turn
             return Result.fail(ErrorType.INTERNAL_ERROR, ErrorDetail(
                 "provider_failure", "The AI provider did not answer. Try again in a moment.",
-                {"error_type": type(error).__name__}))
+                {"error_type": type(error).__name__, "reason": "unknown"}))
         reply = "".join(streamed)
         if not reply and final and isinstance(final[-1], AIMessage):
             reply = self._text(final[-1].content)

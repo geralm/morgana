@@ -2,6 +2,7 @@ import { SimpleChart } from "../charts/SimpleChart";
 import { UnprocessedNotice } from "../unprocessed/UnprocessedNotice";
 import { CompletionReport } from "./CompletionReport";
 import { CustomCalculation } from "./CustomCalculation";
+import { ProviderHelp } from "./ProviderHelp";
 import { useI18n } from "../shared/i18n/I18n";
 import type { MessageAttachment } from "../types/api";
 
@@ -14,7 +15,8 @@ export function MessageAttachments({ attachments }: { attachments: MessageAttach
       {attachments.map((a, i) => a.type === "chart" ? <SimpleChart key={i} chart={a} />
         : a.type === "unprocessed" ? <UnprocessedNotice key={i} notice={a} />
         : a.type === "report" ? <CompletionReport key={i} report={a} />
-        : a.type === "custom_calculation" ? <CustomCalculation key={i} calc={a} /> : (
+        : a.type === "custom_calculation" ? <CustomCalculation key={i} calc={a} />
+        : a.type === "provider_problem" ? <ProviderHelp key={i} problem={a} /> : (
         <div key={i} className="export-link">
           <a href={`/api/exports/${encodeURIComponent(a.export_id)}`} download={a.filename}>
             {i18n.t("export.download", { filename: a.filename })}

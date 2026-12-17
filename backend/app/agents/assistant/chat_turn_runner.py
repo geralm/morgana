@@ -35,6 +35,9 @@ class ChatTurnRunner:
     lost silently (FR-ERR-3). Turns run one at a time. Logs carry ids and timings only (AD-21).
     """
 
+    # DL-176: provider failures that trying again can fix; for the others the reply does not say "try again".
+    WAIT_HELPS = frozenset({"rate_limited", "no_connection", "timeout", "provider_down", "unknown"})
+
     def __init__(self, graph: AssistantGraph, messages: MessageService, store: ConversationStore,
                  memory: ConversationMemory, events: IEventBus, cards: ReviewQueries,
                  ingestion: IngestionGraph, voice: VoiceIntake, unprocessed: UnprocessedQueries,
@@ -155,6 +158,11 @@ class ChatTurnRunner:
                     reply, tool_calls = result.value.reply, result.value.tool_calls
                 else:
                     reply, outcome_code = result.error_details.message, result.error_details.code
+                    if outcome_code == "provider_failure":   # DL-176: why, so the chat can say what to do
+                        reason = str(result.error_details.details.get("reason") or "unknown")
+                        attachments = [*attachments, {"type": "provider_problem", "reason": reason}]
+                        if reason not in self.WAIT_HELPS:
+                            reply = "The AI provider did not answer."
                     # DL-140: the provider did not answer and nothing was saved: keep the message to answer later
                     if (RetrySchedule.retryable(result.error_details) and text and document_id
                             and await self._unanswered.writes(accepted.message_id) == writes_before

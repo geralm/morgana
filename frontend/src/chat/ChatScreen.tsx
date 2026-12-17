@@ -10,6 +10,7 @@ import type {
 import { Composer } from "./Composer";
 import { MessageList, type PendingReply } from "./MessageList";
 import { UnprocessedContext } from "../unprocessed/UnprocessedNotice";
+import { ProviderSettingsContext } from "./ProviderHelp";
 import { ChatModeContext } from "../cards/PlanCard";
 
 const PAGE = 50;
@@ -20,9 +21,10 @@ const PAGE = 50;
  * history is reloaded, so what is shown is what was stored (masked, INV-10). Cards follow
  * `card_created` / `card_updated` events (FR-DSH-5). Opening the chat asks for the review reminder (DL-50).
  */
-export function ChatScreen({ initialMode, onUnprocessed }: {
+export function ChatScreen({ initialMode, onUnprocessed, onProviders }: {
   initialMode: Mode;
   onUnprocessed: () => void;
+  onProviders: () => void;   // DL-176: Settings › AI providers, from a failed reply's help
 }) {
   const i18n = useI18n();
   const services = useServices();
@@ -151,10 +153,12 @@ export function ChatScreen({ initialMode, onUnprocessed }: {
       </header>
       <section className="chat-body">
         <ChatModeContext.Provider value={setMode}>
+        <ProviderSettingsContext.Provider value={onProviders}>
         <UnprocessedContext.Provider value={{ open: openUnprocessed, refresh: refreshUnprocessed, showList: onUnprocessed }}>
           <MessageList messages={messages} pending={pending} cards={cards} progress={progress} onCard={onCard}
             onAnswer={setAnswering} />
         </UnprocessedContext.Provider>
+        </ProviderSettingsContext.Provider>
         </ChatModeContext.Provider>
       </section>
       <footer className="chat-footer">

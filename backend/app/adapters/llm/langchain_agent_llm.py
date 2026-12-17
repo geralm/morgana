@@ -76,10 +76,11 @@ class ProviderFailure:
         retryable = ProviderGate.retryable(error)
         _logger.warning("llm_call_failed", extra={"fields": {
             "capability": who.capability.value, "provider": who.provider, "model": who.model,
-            "error_type": type(error).__name__, "retryable": retryable}})
+            "error_type": type(error).__name__, "retryable": retryable, "reason": ProviderGate.reason(error)}})
         return Result.fail(ErrorType.INTERNAL_ERROR, ErrorDetail(
             "provider_failure", "The AI provider did not answer. Try again in a moment.",
-            {"capability": who.capability.value, "provider": who.provider, "retryable": retryable}))
+            {"capability": who.capability.value, "provider": who.provider, "retryable": retryable,
+             "reason": ProviderGate.reason(error)}))
 
 
 class DisabledCapability:

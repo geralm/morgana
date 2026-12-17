@@ -14,16 +14,18 @@ import { SessionsSection } from "./SessionsSection";
 import { SupportSection } from "./SupportSection";
 import { UsageSection } from "./UsageSection";
 
-type SettingsGroup = "profile" | "general" | "ai" | "data" | "support" | "legal";
+export type SettingsGroup = "profile" | "general" | "ai" | "data" | "support" | "legal";
 const GROUPS: SettingsGroup[] = ["profile", "general", "ai", "data", "support", "legal"];
 
 /** Settings (frontend.md §3, FR-SET-2). DL-174: the sections in four groups, picked from a side list on wide screens
  * and from tabs on phones (DL-175: one column, plus Support and feedback, and Licensing and terms). Categories (FR-CLS-1) and learned categories (FR-CLS-6); accounts, export and deletion arrive with their epics. */
-export function SettingsScreen({ onBack, onLoggedOut }: { onBack: () => void; onLoggedOut: () => void }) {
+export function SettingsScreen({ initialGroup = "profile", onBack, onLoggedOut }: {
+  initialGroup?: SettingsGroup; onBack: () => void; onLoggedOut: () => void;
+}) {
   const i18n = useI18n();
   const services = useServices();
   const [settings, setSettings] = useState<SettingsView | null>(null);
-  const [group, setGroup] = useState<SettingsGroup>("profile");
+  const [group, setGroup] = useState<SettingsGroup>(initialGroup);
 
   const load = useCallback(async () => {
     const result = await services.settings.get();

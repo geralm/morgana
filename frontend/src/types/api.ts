@@ -94,7 +94,12 @@ export interface ChatMessage {
 
 /** A chart of an engine result (values copied, money in minor units) or an Excel download (DL-83). */
 export type MessageAttachment = ChartAttachment | ExportAttachment | UnprocessedNotice | CompletionReport
-  | CustomCalculationAttachment;
+  | CustomCalculationAttachment | ProviderProblemAttachment;
+/** DL-176: why the AI provider failed this reply, as a key the chat explains (ProviderHelp). */
+export interface ProviderProblemAttachment {
+  type: "provider_problem";
+  reason: string;
+}
 /** FR-ANA-3, DL-132: what `run_python` stored with the reply. */
 export interface CustomCalculationAttachment {
   type: "custom_calculation";
