@@ -67,3 +67,15 @@ Please test these three points, because they are my least certain guesses:
 - How to avoid the luxury trap and kitsch in the visuals.
 
 **Your move:** read the draft once, then tell me **the single line that feels most wrong or least like you.** One correction is enough to begin with, and it will probably reveal more than a general "looks good" would.
+
+### 
+Colors:
+#100D14 :  
+#24192F :
+#493252 :
+#89669F :
+#CE87D6 :
+#CCA9DF :
+#F5EFF8 :
+
+Font: Satoshin
