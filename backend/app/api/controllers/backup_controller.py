@@ -1,17 +1,20 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from app.api.backup_uploads import BackupUploads
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.backup_schemas import Restored, RestorePreview
+from app.api.schemas.setup_schemas import SetupStatus
 from app.api.session_cookie import SessionCookie
-from app.application.auth.auth_service import AuthService
+from app.application.auth.session_issuer import SessionIssuer
 from app.application.operations.backup_restore import BackupRestore
 from app.application.operations.context import Context
 from app.application.setup.setup_service import SetupService
-from app.domain.models.enums import Actor, PersistenceKind, TriggerType
+from app.domain.models.enums import Actor, TriggerType
 from app.shared.result import Result
 
 
@@ -24,7 +27,7 @@ class BackupController:
     owner; logs the owner in), and from Settings `POST /api/restore/prepare` then `POST /api/restore/{id}/confirm`.
     The backup itself is downloaded from `GET /api/full-export`."""
 
-    def __init__(self, restore: BackupRestore, uploads: BackupUploads, setup: SetupService, auth: AuthService,
+    def __init__(self, restore: BackupRestore, uploads: BackupUploads, setup: SetupService, auth: SessionIssuer,
                  cookie: SessionCookie, mapper: ResultHttpMapper) -> None:
         self._restore = restore
         self._uploads = uploads
@@ -32,24 +35,24 @@ class BackupController:
         self._auth = auth
         self._cookie = cookie
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api", tags=["backup"])
-        self.router.add_api_route("/setup/restore", self.at_setup, methods=["POST"])
-        self.router.add_api_route("/restore/prepare", self.prepare, methods=["POST"])
-        self.router.add_api_route("/restore/{restore_id}/confirm", self.confirm, methods=["POST"])
+        self.router = ContractRouter(prefix="/api", tags=["backup"])
+        self.router.add_api_route("/setup/restore", self.at_setup, methods=["POST"], response_model=SetupStatus, status_code=201)
+        self.router.add_api_route("/restore/prepare", self.prepare, methods=["POST"], response_model=RestorePreview)
+        self.router.add_api_route("/restore/{restore_id}/confirm", self.confirm, methods=["POST"], response_model=Restored)
 
-    async def at_setup(self, request: Request, file: UploadFile = File(...), password: str = Form(max_length=200),
-                       persistence: PersistenceKind = Form(...)) -> Response:
+    async def at_setup(self, request: Request, file: UploadFile = File(...), email: str = Form(max_length=254),
+                       password: str = Form(max_length=200)) -> Response:
         saved = await self._uploads.save(file)
         if not saved.is_success:
             return self._mapper.to_response(saved)
         opener, cleanup = saved.value
         try:
-            restored = await self._restore.at_setup(opener, password, persistence, self._setup.is_complete)
+            restored = await self._restore.at_setup(opener, email, password, self._setup.is_complete)
         finally:
             cleanup()
         if not restored.is_success:
             return self._mapper.to_response(restored)
-        issued = await self._auth.issue(request.headers.get("user-agent"))
+        issued = await self._auth.issue(restored.value.id, request.headers.get("user-agent"))
         if not issued.is_success:
             return self._mapper.to_response(issued)
         response = self._mapper.to_response(await self._setup.status(), success_status=201)

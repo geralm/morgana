@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import datetime as dt
 
-from fastapi import APIRouter, File, Form, Query, UploadFile
+from fastapi import File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.agents.assistant.chat_turn_runner import ChatTurnRunner
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.message_schemas import AcceptedMessage, MessageList
 from app.application.conversation.message_service import MessageService
 from app.application.ingestion.document_files import DocumentFiles
 from app.application.ingestion.incoming_file import UploadPolicy
@@ -27,9 +29,9 @@ class MessagesController:
         self._cards = cards
         self._turns = turns
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api/messages", tags=["messages"])
-        self.router.add_api_route("", self.post, methods=["POST"])
-        self.router.add_api_route("", self.list, methods=["GET"])
+        self.router = ContractRouter(prefix="/api/messages", tags=["messages"])
+        self.router.add_api_route("", self.post, methods=["POST"], response_model=AcceptedMessage, status_code=202)
+        self.router.add_api_route("", self.list, methods=["GET"], response_model=MessageList)
 
     async def post(self, text: str = Form(default=""),
                    review_item_id: str | None = Form(default=None, max_length=64),

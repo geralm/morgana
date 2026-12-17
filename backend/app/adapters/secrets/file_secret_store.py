@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import InvalidToken
 
 from app.adapters.secrets.secret_key_file import SecretKeyFile
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -30,7 +30,7 @@ class FileSecretStore:
         async with self._lock:
             secrets = await self._read()
             if not secrets.is_success:
-                return secrets
+                return secrets.propagate()
             secrets.value[name] = value
             return await self._write(secrets.value)
 
@@ -51,7 +51,7 @@ class FileSecretStore:
         async with self._lock:
             secrets = await self._read()
             if not secrets.is_success:
-                return secrets
+                return secrets.propagate()
             if secrets.value.pop(name, None) is None:
                 return Result.ok(None)
             return await self._write(secrets.value)
@@ -59,7 +59,7 @@ class FileSecretStore:
     async def _read(self) -> Result[dict[str, str], ErrorDetail]:
         fernet = self._key.fernet()
         if not fernet.is_success:
-            return fernet
+            return fernet.propagate()
         try:
             token = await asyncio.to_thread(self._path.read_bytes)
         except FileNotFoundError:
@@ -75,7 +75,7 @@ class FileSecretStore:
     async def _write(self, secrets: dict[str, str]) -> Result[None, ErrorDetail]:
         fernet = self._key.fernet()
         if not fernet.is_success:
-            return fernet
+            return fernet.propagate()
         token = fernet.value.encrypt(json.dumps(secrets).encode())
         try:
             await asyncio.to_thread(self._replace, token)

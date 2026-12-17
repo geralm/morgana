@@ -15,27 +15,27 @@ class LinkHandler:
     async def handle(self, command: LinkCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         source = await hc.require("movements", command.from_movement_id)
         if not source.is_success:
-            return source
+            return source.propagate()
         expense = await hc.require("movements", command.to_movement_id)
         if not expense.is_success:
-            return expense
+            return expense.propagate()
         existing = await hc.uow.links.find(Filter.where(to_movement_id=expense.value.id, lifecycle=Lifecycle.ACTIVE))
         if not existing.is_success:
-            return existing
+            return existing.propagate()
         already = 0
         for link in existing.value:
             if link.from_movement_id == source.value.id:
                 return Result.fail(ErrorType.CONFLICT, ErrorDetail("already_linked", "These movements are already linked."))
             linked = await hc.require("movements", link.from_movement_id)
             if not linked.is_success:
-                return linked
+                return linked.propagate()
             if linked.value.amount_minor is not None and linked.value.amount_status in _COUNTED:
                 already += linked.value.amount_minor
         # DL-8: only the owner can confirm going over the limit; an agent's flag is ignored.
         confirmed = command.confirmed_over_limit and hc.is_owner
         valid = hc.validator.validate_link(command.kind, source.value, expense.value, already, confirmed)
         if not valid.is_success:
-            return valid
+            return valid.propagate()
         now = hc.clock.now()
         link = Link(id=hc.ids.new_id(), kind=command.kind, from_movement_id=source.value.id,
                     to_movement_id=expense.value.id, decided_by=DecidedBy.USER if hc.is_owner and not hc.approved_proposal else DecidedBy.AGENT,
@@ -48,7 +48,7 @@ class UnlinkHandler:
     async def handle(self, command: UnlinkCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         link = await hc.require("links", command.link_id)
         if not link.is_success:
-            return link
+            return link.propagate()
         if link.value.lifecycle is Lifecycle.DELETED:
             return Result.ok(None)
         done = await hc.writer.set_lifecycle("links", link.value, Lifecycle.DELETED, AuditAction.UNLINK)

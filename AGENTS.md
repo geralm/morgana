@@ -4,22 +4,23 @@ Instructions for any coding agent working in this repository. Read this file ful
 
 ## What we are building
 
-A self-hosted, single-owner personal finance assistant. The owner sends receipts, invoices, PDFs, text and voice notes; the app turns them into reliable financial records and answers questions about them in a chat and a dashboard.
+A self-hosted, single-owner personal finance assistant engine. The owner sends receipts, invoices, PDFs, text and voice notes; the app turns them into reliable financial records and answers questions about them in a chat and a dashboard.
 
-The full product specification is in `docs/spec/`. Start with `docs/spec/README.md`.
+The living engineering docs are in `docs/engineering/`: start with `docs/engineering/README.md`. The MVP specification in `docs/spec/` is the record of product behavior; `docs/spec/decisions-log.md` holds every decision made since.
 
 ## How to work
 
-0. **Follow the gated protocol in `docs/agent-kickoff-prompt.md`.** No code is written until the owner approves a plan, and every epic stops at the checkpoints defined there.
-1. **Work one epic at a time**, in the order of `docs/spec/epics/`. Do not start an epic until the ones it depends on are done.
-2. **Read the epic brief and every spec file it references** before writing code.
+0. **Follow the workflow in `docs/engineering/workflow.md`.** No code is written until the owner approves a plan.
+1. **Work one port phase at a time**, in the order of `docs/engineering/architecture.md` ("Target of the port"). The MVP epics in `docs/spec/epics/` are done.
+2. **Read the living docs and every spec file the change touches** before writing code.
 3. **Never invent product behavior.** If the spec does not say what should happen, stop and ask the owner. When the owner answers, add the decision to `docs/spec/decisions-log.md` in the same change.
 4. **Requirement IDs are the contract.** Cite them (e.g. `FR-DUP-3`, `INV-5`) in commit messages and in code comments where a rule is enforced.
-5. At the end of an epic, list each acceptance criterion from the brief and how you verified it.
-
+5. At the end of a change, list each done-when item of its plan and how you verified it.
+6. **Follow the project patterns**: The coding and documentation has defined engineering standards to provide the agent a guidelines. 
+ 
 ## Non-negotiable rules
 
-These hold in every epic. If a task seems to require breaking one, stop and ask.
+These hold in every change. If a task seems to require breaking one, stop and ask.
 
 | # | Rule | Source |
 | --- | --- | --- |
@@ -37,6 +38,7 @@ These hold in every epic. If a task seems to require breaking one, stop and ask.
 | 12 | **Generated Python runs only through `ISandbox`.** | AD-14 |
 | 13 | **Everything lives in a class with one responsibility,** grouped in the layer that owns it. No free helper functions, no `utils.py` / `helpers.py`. | conventions.md §1 |
 | 14 | **Expected failures return `Result[T, ErrorDetail]`** from `backend/app/shared/result.py`; exceptions only for programmer errors; adapters never let infrastructure exceptions cross a port. | conventions.md §2 |
+| 15 | **Never lose information.** Every value an input states is kept: as a value, as a review card, or in its evidence. A differing value opens a card; it is never dropped. | DL-159 |
 
 ## Tests
 
@@ -61,16 +63,31 @@ docker compose logs -f backend                     # backend logs
 docker compose down                                # stop; keeps the data and files volumes
 curl -s localhost:8080/api/health                  # health through the frontend proxy → {"status":"ok"}
 docker compose run --rm backend python -m <module> # backend one-off commands (runs as user app)
-docker compose run --rm backend python -m app.devtools --help   # dev CLI: run, list, history, parity (stop the server first)
-docker compose run --rm backend python -m app.devtools parity   # CSV vs SQLite parity on temporary stores
+docker compose run --rm backend python -m app.devtools --help   # dev CLI: run, list, history (stop the server first)
 docker compose run --rm backend python -m app.devtools sandbox-check   # Python sandbox limits and refusals (~15 s; exit 0 = all pass)
+docker compose stop backend && docker compose run --rm backend python -m app.devtools set-login && docker compose start backend   # forgot the password: set the email and a new one (DL-173)
+docker compose run --rm -v "$PWD/backup.mor":/tmp/backup.mor:ro backend python -m app.devtools restore-drill /tmp/backup.mor   # a real backup (.mor or .zip) restores (temporary folders; exit 0 = same)
+
+# Feedback relay (DL-175): deploy once, then set APP_FEEDBACK_URL in .env (git-ignored) and `docker compose up -d`
+cd tools/feedback-relay && npx wrangler deploy && npx wrangler secret put DISCORD_WEBHOOK_URL
+tools/feedback-relay/smoke-test.sh                 # live chain: posts ONE message to Discord; exit 0 = sent and guarded (DL-176)
+docker run --rm -v "$PWD/tools/feedback-relay":/r:ro -w /r node:22-alpine node --test worker.test.mjs   # the relay's rules
+
+# API contract (DL-171): rewrite backend/openapi.json after changing a response, in a throwaway container
+docker run --rm -v "$PWD/backend":/src ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
+  sh -c 'cd /src && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q && /tmp/venv/bin/python -m app.devtools openapi openapi.json'
 
 # Tests (pytest is dev-only, DL-36): a throwaway container on a copy of backend/, nothing installed on the host
 docker run --rm -v "$PWD/backend":/src:ro ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
   sh -c 'cp -r /src /w && cd /w && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q && /tmp/venv/bin/python -m pytest -q -p no:cacheprovider'
 
+# Lint and types, the CI gate (DL-168), in the same kind of throwaway container
+docker run --rm -v "$PWD/backend":/src:ro ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
+  sh -c 'cp -r /src /w && cd /w && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q && uv run --frozen ruff check app tests && uv run --frozen mypy app'
+
 # Frontend tests: Node's own test runner (no dependency), in a throwaway container
-docker run --rm -v "$PWD/frontend":/src:ro node:22-alpine \
+# (the card-key test reads backend/openapi.json, mounted beside the copy)
+docker run --rm -v "$PWD/frontend":/src:ro -v "$PWD/backend/openapi.json":/backend/openapi.json:ro node:22-alpine \
   sh -c 'cp -r /src /w && cd /w && rm -rf node_modules && corepack enable && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm install --frozen-lockfile --silent && pnpm test'
 
 # Lock files: generated in throwaway containers, nothing installed on the host
@@ -83,4 +100,83 @@ Never run `docker compose down -v`, `docker volume rm` or `docker system prune` 
 
 ## Repository layout
 
-See `docs/spec/architecture.md` §1.
+See `docs/engineering/architecture.md` §1.
+
+## Coding Patterns
+Engineering Standards
+1. Before implementing a feature, inspect the existing architecture and identify the responsible module.
+2. Reuse existing domain models, services and interfaces whenever possible.
+3. Do not duplicate existing business logic.
+4. Do not introduce new abstractions unless they solve a clearly identified problem.
+5. Keep business logic separate from infrastructure and presentation concerns.
+6. Respect module boundaries and dependency direction.
+7. Implement one cohesive change at a time.
+8. Prefer explicit, descriptive names over generic abstractions.
+9. Do not silently modify public interfaces or domain contracts.
+10. Update architecture documentation when a change modifies module responsibilities or dependencies.
+11. Explain architectural trade-offs and relevant alternatives.
+12. Run relevant tests and report what was not verified.
+
+## Writting specifications
+
+### Write from the reader's state
+
+Everything you write here outlives the context that produced it, and the
+reader gets only what their artifact carries: a comment's reader sees the
+file at one commit; a commit message's reader sees the commit and its
+parent, so the change itself is visible but nothing else is. Neither
+reader has the conversation, the review thread, or the session that
+produced the text. Reference only what your reader can see; if a
+referent lives anywhere else, restate it or drop it. This applies to
+examples too: an example must exhibit its pattern within its own text,
+not point at an instance the reader cannot see. The rules below are
+applications of this one.
+
+### Code comments
+
+Comments justify the current state of the code; commit messages justify the
+change. Write every comment for a reader who has only ever seen this version
+of the file: it should read the same whether the line was written today or
+ten years ago. Never reference a value or approach that exists only in the
+version you replaced ("3d, not 7d", "no longer uses X"). Mentioning an
+alternative is good only when it is still live — the default a maintainer
+would otherwise reach for, or sibling code elsewhere in the file — and then
+name the referent explicitly rather than leaving a bare "not X".
+
+### Writing for human readers
+
+You can read a paragraph as cheaply as a phrase; a human cannot. Comments,
+commit messages, and docs are read by people scanning, so ask first: "is
+this important enough to slow every future reader down?" If it is, shape it
+to be scanned — conclusion in the first few words, one idea per line, each
+fact on or beside the line it governs. Serialize your conclusions, not your
+reasoning; the full chain belongs in the commit message.
+
+State the important thing directly, once. Two sentences that partly
+restate each other mean you have not yet found the underlying fact — name
+it, and the restatements either follow from it or vanish ("entries are
+refreshed by builds" plus a "but skip failed builds" caveat collapse into
+"successful builds refresh every entry"). Every connection left implicit
+between sentences is integration work pushed onto the reader. Brevity is the symptom of
+directness, not the goal: chase the direct statement and concision
+follows.
+
+### Commit messages
+
+Use Conventional Commits (`type: short description`). Follow the 50/72 rule
+as best effort — clarity wins over the character limits. Be succinct and
+omit unnecessary information.
+
+The subject covers everything the commit does; when no honest subject
+can, split the commit. The body adds the why — never a restatement of
+the subject or the diff, and never the process that produced the change
+("I missed a callsite" is journey; "two callsites still assumed the old
+semantics" is the fact). A subject alone is fine when the why is evident
+from the diff.
+
+### Pushing and pull requests
+
+Do not push, and do not open a pull request, until a human has reviewed the
+changes and explicitly vouched for them. Commit locally and report instead.
+An approval covers only the push it was given for; do not reuse it for
+later changes.

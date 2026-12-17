@@ -108,6 +108,8 @@ class ReviewKind(Enum):
     PLAN_STEP_INVALIDATED = "plan_step_invalidated"
     DATE_CHECK = "date_check"
     TOTAL_MISMATCH = "total_mismatch"
+    VALUE_DIFFERENCE = "value_difference"       # DL-159: an exact match read other values
+    PRODUCT_DIFFERENCE = "product_difference"   # DL-159: an exact match read other products
 
 
 class ReviewStatus(Enum):
@@ -208,11 +210,6 @@ class PackageSizeUnit(Enum):
     ML = "ml"
     L = "l"
     UNIT = "unit"
-
-
-class PersistenceKind(Enum):
-    CSV = "csv"
-    SQLITE = "sqlite"
 
 
 class StorageKind(Enum):

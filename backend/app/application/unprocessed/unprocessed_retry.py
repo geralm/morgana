@@ -25,7 +25,7 @@ class UnprocessedRetry:
         async with self._units.read() as uow:
             found = await uow.unprocessed.get(unprocessed_id)
         if not found.is_success:
-            return found
+            return found.propagate()
         item = found.value
         if item is None:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Unprocessed item not found.",

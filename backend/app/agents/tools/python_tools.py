@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from app.agents.tools.analysis_tools import FilterArgs
 from app.agents.tools.tool_result import ToolResult
 from app.agents.tools.turn_context import TurnContext
+from app.application.query.custom_result import CustomResult
 from app.application.query.query_engine import QueryEngine
 from app.domain.models.enums import MovementType
 from app.ports.sandbox import ISandbox
@@ -58,6 +59,7 @@ class PythonTools:
                 return self._results.failure(ErrorDetail("invalid_input", "Ask for each table at most once."))
             data: dict[str, list[dict[str, Any]]] = {}
             left_out: dict[str, int] = {}
+            version = 0
             for t in tables:
                 found = await self._engine.table_for_sandbox(t.table, t.date_from, t.date_to,
                                                              t.filters.filters(tuple(t.types)), tuple(t.columns))
@@ -65,6 +67,7 @@ class PythonTools:
                     return self._results.failure(found.error_details)
                 data[t.table] = found.value.rows
                 left_out[t.table] = found.value.excluded_pending.get("count", 0)
+                version = max(version, found.value.data_version)
             ran = await self._sandbox.run(code, data)
             if not ran.ok:
                 return self._results.dump({"status": "failed", "code": ran.error.value if ran.error else "code_error",
@@ -73,7 +76,9 @@ class PythonTools:
             turn.outputs.attach({"type": "custom_calculation", "method": method, "assumptions": list(assumptions or []),
                                  "code": code, "tables": [t.model_dump(mode="json", exclude_defaults=True) for t in tables],
                                  "rows": {k: len(v) for k, v in data.items()}, "left_out_pending": left_out})
-            return self._results.dump({"status": "done", "result": ran.result, "rows_used": {k: len(v) for k, v in data.items()},
+            ref = turn.outputs.remember("custom", CustomResult(ran.result, sum(left_out.values()), version))
+            return self._results.dump({"status": "done", "result": ran.result, "result_ref": ref,
+                                       "rows_used": {k: len(v) for k, v in data.items()},
                                        "left_out_unread_values": left_out, "note": (
                                            "Amounts in the result are in cents of the home currency. Say this is a "
                                            "custom calculation, state the method and how many rows were left out "

@@ -60,7 +60,7 @@ class ChatModelFactory:
         async with self._units.read() as uow:
             settings = await uow.settings.get()
         if not settings.is_success:
-            return settings
+            return settings.propagate()
         until = settings.value.debug_tracing_until if settings.value else None
         await self._tracer.purge_if_inactive(until)
         config: dict[str, Any] = (settings.value.capabilities_json if settings.value else {}).get(capability.value) or {}
@@ -70,7 +70,7 @@ class ChatModelFactory:
         if config.get("secret_name"):
             secret = await self._secrets.get(config["secret_name"])
             if not secret.is_success:
-                return secret
+                return secret.propagate()
             key = secret.value
         provider = ProviderKind(config["provider"])
         who = ProviderIdentity(capability, provider.value, config["model"],

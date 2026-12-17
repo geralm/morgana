@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import Query
 from fastapi.responses import JSONResponse
 
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.operation_schemas import OperationAnswer
 from app.application.operations.commands.undo import UndoGroupCommand
 from app.application.operations.context import Context
 from app.application.operations.operations_service import OperationsService
@@ -20,8 +22,8 @@ class UndoController:
     def __init__(self, operations: OperationsService, mapper: ResultHttpMapper) -> None:
         self._operations = operations
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api/undo", tags=["undo"])
-        self.router.add_api_route("/groups/{group_id}", self.undo_group, methods=["POST"])
+        self.router = ContractRouter(prefix="/api/undo", tags=["undo"])
+        self.router.add_api_route("/groups/{group_id}", self.undo_group, methods=["POST"], response_model=OperationAnswer)
 
     async def undo_group(self, group_id: str, preview: bool = Query(False), confirm: bool = Query(False),
                          source: Literal["chat", "dashboard"] = Query("chat")) -> JSONResponse:

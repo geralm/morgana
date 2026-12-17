@@ -8,16 +8,20 @@ from typing import Any
 
 import pytest
 
+from app.api.contract_route import ContractRoute
 from app.application.operations.commands.catalog import UpdateSettingsCommand
 from app.application.operations.commands.movements import NewItem, NewMovement, RegisterMovementsCommand
 from app.application.operations.context import Context
 from app.config.bootstrap_config import BootstrapConfig
-from app.domain.models.enums import Actor, Mode, MovementType, PersistenceKind, TriggerType, ValueStatus
+from app.domain.models.enums import Actor, Mode, MovementType, TriggerType, ValueStatus
 from app.domain.models.filter import Filter
 from app.main import Container
 from app.shared.clock import FixedClock
 
 TODAY = date(2026, 12, 4)
+
+# Every JSON answer in the suite must match the model its route declares (DL-171).
+ContractRoute.checks_responses = True
 
 
 class Harness:
@@ -27,13 +31,13 @@ class Harness:
     AGENT = Context(Actor.AGENT, TriggerType.MESSAGE, "agent-message")
     TABLES = ("movements", "items", "links", "accounts", "categories", "review_items", "audit", "operation_groups")
 
-    def __init__(self, directory: Path, persistence: str) -> None:
+    def __init__(self, directory: Path) -> None:
         (directory / "data").mkdir()
         config = BootstrapConfig.from_env({"APP_DATA_DIR": str(directory / "data"),
                                            "APP_FILES_DIR": str(directory / "files")})
         self.container = Container(config.value, clock=FixedClock(datetime(2026, 12, 4, 10, tzinfo=timezone.utc)))
-        kind = self.container.instance_store.choose_and_open(PersistenceKind(persistence)).value
-        assert self.sync(self.container.instance_initializer.ensure_initialized(kind)).is_success
+        assert self.container.instance_store.create_and_open().is_success
+        assert self.sync(self.container.instance_initializer.ensure_initialized()).is_success
 
     def sync(self, awaitable: Any) -> Any:
         return asyncio.run(awaitable)
@@ -116,15 +120,16 @@ class Harness:
                 for t in self.TABLES}
 
 
-@pytest.fixture(params=["csv", "sqlite"])
-def harness(request: pytest.FixtureRequest, tmp_path: Path) -> Harness:
-    return Harness(tmp_path, request.param)
+@pytest.fixture
+def harness(tmp_path: Path) -> Harness:
+    return Harness(tmp_path)
 
 
 class ApiHarness:
     """The real app from `create_app` over HTTP (FastAPI TestClient), in a temporary data folder (DL-36)."""
 
     PASSWORD = "correct horse 42"
+    EMAIL = "owner@example.com"
 
     def __init__(self, directory: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         from fastapi.testclient import TestClient
@@ -144,14 +149,14 @@ class ApiHarness:
         """A separate browser: its own cookie jar."""
         return self._client_type(self.app, base_url="http://testserver")
 
-    def setup_owner(self, persistence: str) -> None:
+    def setup_owner(self) -> None:
         response = self.client.post("/api/setup/owner", json={
-            "password": self.PASSWORD, "persistence": persistence, "home_currency": "EUR",
+            "email": self.EMAIL, "password": self.PASSWORD, "home_currency": "EUR",
             "timezone": "Europe/Madrid"})
         assert response.status_code == 201, response.text
 
-    def login(self, client: Any, password: str | None = None) -> Any:
-        return client.post("/api/auth/login", json={"password": password or self.PASSWORD})
+    def login(self, client: Any, password: str | None = None, email: str | None = None) -> Any:
+        return client.post("/api/auth/login", json={"email": email or self.EMAIL, "password": password or self.PASSWORD})
 
 
 @pytest.fixture
@@ -245,7 +250,7 @@ class StandIns:
         def __init__(self, container: Any, script: dict[str, dict[str, Any]]) -> None:
             self.container, self.script = container, script
 
-        async def run(self, turn: Any, history: Any, on_token: Any) -> Any:
+        async def run(self, turn: Any, history: Any, on_token: Any, on_activity: Any = None) -> Any:
             import json
 
             from app.agents.assistant.assistant_graph import TurnOutcome
@@ -257,10 +262,10 @@ class StandIns:
             return Result.ok(TurnOutcome(reply=str(result.get("status", "")), tool_calls=1 if args else 0))
 
     class Decider:
-        """The `agent` capability answering the decider (DL-100): for each question, the option whose label starts with
-        `prefer`, else the first option. `answers`, when given, is sent as is instead (to try unusable answers)."""
+        """The `agent` capability answering the decider (DL-100): for each question, the option whose label holds
+        `prefer` (a card wording key, DL-171), else the first option. `answers`, when given, is sent as is instead (to try unusable answers)."""
 
-        def __init__(self, prefer: str = "Same purchase", answers: list[dict[str, str]] | None = None) -> None:
+        def __init__(self, prefer: str = "option.same_as", answers: list[dict[str, str]] | None = None) -> None:
             self.prefer, self.answers, self.asked = prefer, answers, []
 
         def available(self) -> bool:
@@ -282,12 +287,12 @@ class StandIns:
                     code, label = line.strip().split(": ", 1)
                     options[question].append((code, label))
             return Result.ok(schema.model_validate({"choices": [
-                {"question": q, "option": next((c for c, label in found if label.startswith(self.prefer)), found[0][0])}
+                {"question": q, "option": next((c for c, label in found if self.prefer in label), found[0][0])}
                 for q, found in options.items() if found]}))
 
     @classmethod
     def install_decider(cls, container: Any, decider: "StandIns.Decider") -> "StandIns.Decider":
-        container.operations._decider._agent_llm = cls.Resolver(decider)
+        container.agent_decider._agent_llm = cls.Resolver(decider)
         return decider
 
     @classmethod

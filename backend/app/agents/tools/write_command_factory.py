@@ -145,7 +145,7 @@ class WriteCommandFactory:
         for arg in args.movements:
             movement = self._movement(arg, turn)
             if not movement.is_success:
-                return movement
+                return movement.propagate()
             built.append(movement.value)
         return Result.ok(RegisterMovementsCommand(movements=built))
 
@@ -154,7 +154,7 @@ class WriteCommandFactory:
         if args.amount is not None:
             minor = self._money.to_minor(args.amount, turn.facts.home_currency)
             if not minor.is_success:
-                return minor
+                return minor.propagate()
             changes["amount_minor"] = minor.value
         if args.date is not None:
             changes["date"] = args.date.isoformat()
@@ -172,7 +172,7 @@ class WriteCommandFactory:
             if value is not None:
                 minor = self._money.to_minor(value, turn.facts.home_currency)
                 if not minor.is_success:
-                    return minor
+                    return minor.propagate()
                 changes[name] = minor.value
         if args.quantity is not None:
             parsed = NumberText().read(args.quantity)
@@ -200,7 +200,7 @@ class WriteCommandFactory:
             return self._invalid("Give the period to delete.")
         ids = await self._movements.ids_matching(args.date_from, args.date_to, args.type)
         if not ids.is_success:
-            return ids
+            return ids.propagate()
         if not ids.value:
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail("nothing_matches", "No movement matches."))
         return Result.ok(SoftDeleteCommand(movement_ids=ids.value))
@@ -235,13 +235,13 @@ class WriteCommandFactory:
         if arg.amount is not None:
             parsed = self._money.to_minor(arg.amount, turn.facts.home_currency)
             if not parsed.is_success:
-                return parsed
+                return parsed.propagate()
             amount_minor = parsed.value
         account_id, account_source = None, AccountSource.DEFAULT
         if arg.account:
             found = self._account(arg.account, turn)
             if not found.is_success:
-                return found
+                return found.propagate()
             account_id, account_source = found.value, AccountSource.USER_STATED
         counter_id: str | None = None
         unclear = arg.type == "unclear"
@@ -249,7 +249,7 @@ class WriteCommandFactory:
         if kind is MovementType.TRANSFER and arg.counter_account:
             found = self._account(arg.counter_account, turn)
             if not found.is_success:
-                return found
+                return found.propagate()
             counter_id = found.value
         return Result.ok(NewMovement(
             type=kind, type_status=ValueStatus.PENDING if unclear else ValueStatus.CONFIRMED,

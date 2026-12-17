@@ -6,8 +6,8 @@ from typing import Any
 from app.application.operations.audited_writer import AuditedWriter
 from app.domain.models.audit import AuditEntry
 from app.domain.models.enums import Actor, ReviewKind, ReviewStatus
-from app.domain.models.review import ReviewItem
 from app.domain.models.filter import Filter
+from app.domain.models.review import ReviewItem
 from app.domain.rules.pending_fields import PendingFields
 from app.ports.persistence import IUnitOfWork
 from app.shared.clock import Clock
@@ -32,7 +32,7 @@ class CardInvalidator:
             return Result.ok([])
         found = await uow.review_items.find(Filter.where(status=ReviewStatus.OPEN))
         if not found.is_success:
-            return found
+            return found.propagate()
         outdated: list[tuple[str, int]] = []
         for item in found.value:
             if item.id in written or not self._touches(item.subject_json, changed, entries):
@@ -42,7 +42,7 @@ class CardInvalidator:
                 bumped = self._without_given(bumped, entries)
             saved = await writer.update("review_items", item, bumped, actor=Actor.SYSTEM)   # DL-10
             if not saved.is_success:
-                return saved
+                return saved.propagate()
             outdated.append((item.id, bumped.card_version))
         return Result.ok(outdated)
 

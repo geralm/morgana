@@ -29,15 +29,36 @@ class Result(Generic[T, E]):
     """Outcome of an operation that can fail in an expected way.
 
     Success: is_success=True, value set, error=ErrorType.NONE.
-    Failure: is_success=False, value None, error and error_details set.
+    Failure: is_success=False, error and error_details set.
+
+    `value` and `error_details` are typed as present: check `is_success` first (conventions §2, rule 4).
+    Reading the side that does not exist is a programmer error and raises.
     """
 
     def __init__(self, is_success: bool, value: Optional[T] = None,
                  error: ErrorType = ErrorType.NONE, error_details: Optional[E] = None):
         self.is_success = is_success
-        self.value = value
+        self._value = value
         self.error = error
-        self.error_details = error_details
+        self._error_details = error_details
+
+    @property
+    def value(self) -> T:
+        if not self.is_success:
+            raise AttributeError("value read from a failed Result; check is_success first")
+        return self._value  # type: ignore[return-value]  # None only when T allows it (Result.ok(None))
+
+    @property
+    def error_details(self) -> E:
+        if self.is_success:
+            raise AttributeError("error_details read from a successful Result; check is_success first")
+        return self._error_details  # type: ignore[return-value]  # always set by Result.fail
+
+    def propagate(self) -> "Result[Any, E]":
+        """This failure, typed for any caller's `Result[...]`: `return found.propagate()` (conventions §2, rule 4)."""
+        if self.is_success:
+            raise AttributeError("propagate() on a successful Result; only failures are passed up")
+        return self
 
     @classmethod
     def ok(cls, value: T) -> "Result[T, E]":

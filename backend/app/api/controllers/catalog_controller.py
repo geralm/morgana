@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.catalog_schemas import CategoryList, HintList
+from app.api.schemas.operation_schemas import OperationAnswer
 from app.application.catalog.catalog_service import CatalogService
 from app.application.classification.hint_service import HintService
 from app.domain.models.enums import CategoryKind
@@ -34,13 +36,13 @@ class CatalogController:
         self._catalog = catalog
         self._hints = hints
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api", tags=["categories"])
-        self.router.add_api_route("/categories", self.list, methods=["GET"])
-        self.router.add_api_route("/categories", self.create, methods=["POST"])
-        self.router.add_api_route("/categories/{category_id}", self.patch, methods=["PATCH"])
-        self.router.add_api_route("/hints", self.list_hints, methods=["GET"])
-        self.router.add_api_route("/hints/{hint_id}", self.patch_hint, methods=["PATCH"])
-        self.router.add_api_route("/hints/{hint_id}", self.delete_hint, methods=["DELETE"])
+        self.router = ContractRouter(prefix="/api", tags=["categories"])
+        self.router.add_api_route("/categories", self.list, methods=["GET"], response_model=CategoryList)
+        self.router.add_api_route("/categories", self.create, methods=["POST"], response_model=OperationAnswer, status_code=201)
+        self.router.add_api_route("/categories/{category_id}", self.patch, methods=["PATCH"], response_model=OperationAnswer)
+        self.router.add_api_route("/hints", self.list_hints, methods=["GET"], response_model=HintList)
+        self.router.add_api_route("/hints/{hint_id}", self.patch_hint, methods=["PATCH"], response_model=OperationAnswer)
+        self.router.add_api_route("/hints/{hint_id}", self.delete_hint, methods=["DELETE"], response_model=OperationAnswer)
 
     async def list(self) -> JSONResponse:
         found = await self._catalog.list()

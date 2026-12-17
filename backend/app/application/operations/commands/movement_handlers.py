@@ -2,25 +2,29 @@
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 from dataclasses import dataclass
 from typing import Any
 
+from app.application.classification.classification_follow_ups import ClassificationFollowUps, Unclassified
+from app.application.classification.hint_recorder import HintRecorder
+from app.application.operations.commands.link_handlers import LinkHandler
 from app.application.operations.commands.movements import (
     AttachEvidenceCommand,
-    LinkCommand,
     EditFieldsCommand,
+    LinkCommand,
+    NewItem,
     NewMovement,
     RegisterMovementsCommand,
+    ReplaceItemsCommand,
     RestoreCommand,
     SetTypeCommand,
     SoftDeleteCommand,
 )
 from app.application.operations.handler_context import HandlerContext
-from app.domain.rules.pending_fields import PendingFields
 from app.domain.models.document import Evidence
 from app.domain.models.enums import (
     AccountSource,
-    Actor,
     AuditAction,
     CurrencyChoice,
     DecidedBy,
@@ -35,14 +39,12 @@ from app.domain.models.enums import (
 )
 from app.domain.models.filter import Filter
 from app.domain.models.movement import Item, ItemTag, Link, Movement, MovementTag, ReceiptDiscount
-from app.application.operations.commands.link_handlers import LinkHandler
 from app.domain.rules.field_merger import FieldMerger
 from app.domain.rules.hint_key import HintKey
-from app.application.classification.classification_follow_ups import ClassificationFollowUps, Unclassified
-from app.application.classification.hint_recorder import HintRecorder
-from app.shared.text_normalizer import TextNormalizer
 from app.domain.rules.movement_validator import FollowUp, MovementDraft
+from app.domain.rules.pending_fields import PendingFields
 from app.shared.result import ErrorDetail, ErrorType, Result
+from app.shared.text_normalizer import TextNormalizer
 
 _OK: Result[None, ErrorDetail] = Result.ok(None)
 
@@ -72,13 +74,13 @@ class _LinkCleanup:
         for side in ("from_movement_id", "to_movement_id"):
             found = await hc.uow.links.find(Filter.where(**{side: movement_id, "lifecycle": Lifecycle.ACTIVE}))
             if not found.is_success:
-                return found
+                return found.propagate()
             for link in found.value:
                 if keep is not None and keep(link, side):
                     continue
                 done = await hc.writer.set_lifecycle("links", link, Lifecycle.DELETED, AuditAction.UNLINK)
                 if not done.is_success:
-                    return done
+                    return done.propagate()
         return _OK
 
 
@@ -91,7 +93,7 @@ class _PendingFromDocument:
     _MONEY = {"total", "line_total", "unit_price"}
 
     def follow_up(self, movement: Movement, items: list[Item], evidence: list[Evidence],
-                  foreign: bool) -> FollowUp | None:
+                  foreign: bool, sent_on: dt.date | None = None) -> FollowUp | None:
         by_id = {i.id: i for i in items}
         fields: list[dict[str, Any]] = []
         for row in evidence:
@@ -103,11 +105,26 @@ class _PendingFromDocument:
             status_field = self._FIELDS.status_field(row.field, item is not None)
             record = item if item else movement
             if status_field and getattr(record, status_field) is ValueStatus.PENDING:
-                fields.append({"field": row.field, "item_id": item.id if item else None,
-                               "position": item.position if item else None, "printed": row.source_text})
+                entry = {"field": row.field, "item_id": item.id if item else None,
+                         "position": item.position if item else None, "printed": row.source_text}
+                if row.field == "date" and row.source_text is None and sent_on is not None:
+                    entry["sent_on"] = sent_on.isoformat()   # DL-161: an undated photo; its day is offered
+                fields.append(entry)
         if not fields:
             return None
         return FollowUp(ReviewKind.PENDING_FIELD, "FR-EXT-4", {"movement_id": movement.id, "fields": fields})
+
+    @staticmethod
+    async def sent_on(evidence: list[Evidence], hc: HandlerContext) -> Result[dt.date | None, ErrorDetail]:
+        """DL-161: the day an undated photo was sent, in the owner's time zone."""
+        row = next((e for e in evidence if e.field == "date" and e.kind is EvidenceKind.PHOTO
+                    and e.source_text is None), None)
+        if row is None:
+            return Result.ok(None)
+        document = await hc.require("documents", row.document_id)
+        if not document.is_success:
+            return document.propagate()
+        return Result.ok(hc.local_date(document.value.received_at))
 
 
 class _LinksOnRegister:
@@ -161,22 +178,26 @@ class RegisterMovementsHandler:
         for new in command.movements:
             done = await self._register(new, hc)
             if not done.is_success:
-                return done
+                return done.propagate()
         return _OK
 
     async def _register(self, new: NewMovement, hc: HandlerContext) -> Result[None, ErrorDetail]:
         built = _MovementParts.build(new, hc)
         if not built.is_success:
-            return built
+            return built.propagate()
         parts = built.value
         valid = await hc.validate_draft(MovementDraft(parts.movement, parts.items, parts.discounts,
                                                       parts.item_tags, parts.movement_tags))
         if not valid.is_success:
-            return valid
+            return valid.propagate()
         evidence = await _MovementParts.evidence(new, parts.movement.id, parts.items, hc)
         if not evidence.is_success:
-            return evidence
-        asked = self._pending.follow_up(parts.movement, parts.items, evidence.value, foreign=bool(new.foreign_currency))
+            return evidence.propagate()
+        sent_on = await self._pending.sent_on(evidence.value, hc)
+        if not sent_on.is_success:
+            return sent_on.propagate()
+        asked = self._pending.follow_up(parts.movement, parts.items, evidence.value, foreign=bool(new.foreign_currency),
+                                        sent_on=sent_on.value)
         if asked is not None:
             hc.follow_ups.append(asked)
         if new.foreign_currency and parts.movement.currency_choice is None:   # FR-EXT-7: the owner chooses
@@ -186,7 +207,7 @@ class RegisterMovementsHandler:
         written = await _MovementParts.write(hc, [parts.movement], parts.items, parts.discounts, parts.item_tags,
                                              parts.movement_tags, evidence.value)
         if not written.is_success:
-            return written
+            return written.propagate()
         cards = await self._classification.open(parts.movement, _Suggestions.of(new, parts.movement, parts.items), hc)
         if not cards.is_success or not new.links_to:
             return cards
@@ -239,27 +260,35 @@ class _MovementParts:
             decided_by=_Edits.decided_by(hc), separate_override=new.separate_override,
             separate_from_json=list(new.separate_from), note=hc.mask(new.note), created_at=now, updated_at=now,
         )
+        items, item_tags = _MovementParts.items(new.items, movement.id, movement.decided_by, hc)
+        discounts = [ReceiptDiscount(id=hc.ids.new_id(), movement_id=movement.id, amount_minor=d.amount_minor,
+                                     original_text=hc.mask(d.original_text)) for d in new.receipt_discounts]
+        movement_tags = [MovementTag(id=hc.ids.new_id(), movement_id=movement.id, category_id=tag_id,
+                                     source=new.category_source or ValueSource.USER_STATED, created_at=now)
+                         for tag_id in new.tag_ids]
+        return Result.ok(_Parts(movement, items, discounts, item_tags, movement_tags))
+
+    @staticmethod
+    def items(new: list[NewItem], movement_id: str, decided_by: DecidedBy | None,
+              hc: HandlerContext) -> tuple[list[Item], list[ItemTag]]:
+        """Product lines and their tags, positions from 1 (masked, INV-10)."""
+        now = hc.clock.now()
         items = [
-            Item(id=hc.ids.new_id(), movement_id=movement.id, position=position,
+            Item(id=hc.ids.new_id(), movement_id=movement_id, position=position,
                  original_text=hc.mask(i.original_text) or "", quantity=i.quantity, quantity_status=i.quantity_status,
                  unit_price_minor=i.unit_price_minor, unit_price_status=i.unit_price_status,
                  line_total_minor=i.line_total_minor, line_total_status=i.line_total_status,
                  discount_minor=i.discount_minor, package_size_value=i.package_size_value,
                  package_size_unit=i.package_size_unit, category_id=i.category_id, category_source=i.category_source,
-                 category_status=i.category_status, decided_by=movement.decided_by if i.category_id else None,
+                 category_status=i.category_status, decided_by=decided_by if i.category_id else None,
                  created_at=now, updated_at=now)
-            for position, i in enumerate(new.items, start=1)
+            for position, i in enumerate(new, start=1)
         ]
-        discounts = [ReceiptDiscount(id=hc.ids.new_id(), movement_id=movement.id, amount_minor=d.amount_minor,
-                                     original_text=hc.mask(d.original_text)) for d in new.receipt_discounts]
         item_tags = [ItemTag(id=hc.ids.new_id(), item_id=item.id, category_id=tag_id,
-                             source=new.items[item.position - 1].category_source or ValueSource.USER_STATED,
+                             source=new[item.position - 1].category_source or ValueSource.USER_STATED,
                              created_at=now)
-                     for item in items for tag_id in new.items[item.position - 1].tag_ids]
-        movement_tags = [MovementTag(id=hc.ids.new_id(), movement_id=movement.id, category_id=tag_id,
-                                     source=new.category_source or ValueSource.USER_STATED, created_at=now)
-                         for tag_id in new.tag_ids]
-        return Result.ok(_Parts(movement, items, discounts, item_tags, movement_tags))
+                     for item in items for tag_id in new[item.position - 1].tag_ids]
+        return items, item_tags
 
     @staticmethod
     async def evidence(new: NewMovement, movement_id: str, items: list[Item],
@@ -270,7 +299,7 @@ class _MovementParts:
         for e in new.evidence:
             document = await hc.require("documents", e.document_id)
             if not document.is_success:
-                return document
+                return document.propagate()
             if e.item_position is not None and not 1 <= e.item_position <= len(new.items):
                 return Result.fail(ErrorType.VALIDATION_ERROR,
                                    ErrorDetail("invalid_input", "Evidence refers to an unknown item."))
@@ -287,13 +316,14 @@ class _MovementParts:
             for record in records:
                 added = await hc.writer.add(repository, record)
                 if not added.is_success:
-                    return added
+                    return added.propagate()
         return _OK
 
 
 class AttachEvidenceHandler:
     """FR-DUP-3, INV-4: an exact match adds evidence to the existing movement instead of a second one.
-    Newly known values fill only what it lacks (DL-69); differences are reported, never applied."""
+    Newly known values fill only what it lacks (DL-69). A value or product list that differs is never applied:
+    it opens a card that keeps it until the owner chooses (DL-159, rule 15)."""
 
     _pending = _PendingFromDocument()
 
@@ -304,18 +334,18 @@ class AttachEvidenceHandler:
     async def handle(self, command: AttachEvidenceCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         current = await hc.require("movements", command.movement_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         before = current.value
         if before.lifecycle is not Lifecycle.ACTIVE:
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("not_active", "The movement is not active.",
                                                                {"id": before.id}))
         stored_items = await hc.uow.items.find(Filter.where(movement_id=before.id))
         if not stored_items.is_success:
-            return stored_items
+            return stored_items.propagate()
         active_items = [i for i in stored_items.value if i.lifecycle is Lifecycle.ACTIVE]
         built = _MovementParts.build(command.incoming, hc, movement_id=before.id)
         if not built.is_success:
-            return built
+            return built.propagate()
         incoming = built.value
         plan = self._merger.merge(before, len(active_items), incoming.movement, len(incoming.items))
         after = before
@@ -330,36 +360,102 @@ class AttachEvidenceHandler:
             row.update(changes)
             converted = hc.codec.from_dict(type(before), row)
             if not converted.is_success:
-                return converted
+                return converted.propagate()
             after = converted.value
             updated = await hc.writer.update("movements", before, after)
             if not updated.is_success:
-                return updated
+                return updated.propagate()
         new_items = incoming.items if plan.add_items else []
         new_tags = incoming.item_tags if plan.add_items else []
         discounts = incoming.discounts if plan.add_items else []
         evidence = await _MovementParts.evidence(command.incoming, before.id, new_items, hc)
         if not evidence.is_success:
-            return evidence
+            return evidence.propagate()
         written = await _MovementParts.write(hc, [], new_items, discounts, new_tags, [], evidence.value)
         if not written.is_success:
-            return written
+            return written.propagate()
         if new_items:   # the products that arrived need their categories (FR-CLS-3, DL-76)
             cards = await self._classification.open(after, _Suggestions.of(command.incoming, after, new_items), hc)
             if not cards.is_success:
-                return cards
+                return cards.propagate()
         valid = await hc.validate(after)          # VAL-4 when items arrived, VAL-3 for a filled date
         if not valid.is_success:
-            return valid
+            return valid.propagate()
+        sent_on = await self._pending.sent_on(evidence.value, hc)
+        if not sent_on.is_success:
+            return sent_on.propagate()
         asked = self._pending.follow_up(after, active_items + new_items, evidence.value,
-                                        foreign=bool(command.incoming.foreign_currency))
+                                        foreign=bool(command.incoming.foreign_currency), sent_on=sent_on.value)
         if asked is not None:
             hc.follow_ups.append(asked)
+        hc.follow_ups.extend(self._differences(after, plan.differences, incoming.movement, active_items,
+                                               command.incoming.items, hc))
         hc.report.setdefault("attached", []).append({
             "movement_id": before.id, "filled": [k for k in plan.changes if not k.endswith(("_status", "_source"))],
             "items_added": len(new_items), "differences": plan.differences,
             **({"category_cleared": True} if cleared else {})})
         return _OK
+
+    def _differences(self, stored: Movement, fields: list[str], read: Movement, stored_items: list[Item],
+                     read_items: list[NewItem], hc: HandlerContext) -> list[FollowUp]:
+        """DL-159: one card for the values that differ, one for products that differ; each keeps what was read."""
+        cards: list[FollowUp] = []
+        if fields:
+            cards.append(FollowUp(ReviewKind.VALUE_DIFFERENCE, "DL-159", {"movement_id": stored.id, "fields": [
+                {"field": name, "stored": self._plain(getattr(stored, name)), "new": self._plain(getattr(read, name))}
+                for name in fields]}))
+        if stored_items and read_items and self._lines(stored_items) != self._lines(read_items):
+            replacement = ReplaceItemsCommand(movement_id=stored.id, items=read_items)
+            cards.append(FollowUp(ReviewKind.PRODUCT_DIFFERENCE, "DL-159", {
+                "movement_id": stored.id,
+                "stored": [i.original_text for i in sorted(stored_items, key=lambda i: i.position)],
+                "new": [hc.mask(i.original_text) or "" for i in read_items],
+                "replacement": {"command": replacement.name, **hc.codec.to_dict(replacement)}}))
+        return cards
+
+    @staticmethod
+    def _plain(value: Any) -> Any:
+        """A value as JSON: dates as ISO text."""
+        return value.isoformat() if hasattr(value, "isoformat") else value
+
+    @staticmethod
+    def _lines(items: list[Item] | list[NewItem]) -> list[tuple[str, int | None]]:
+        ordered = sorted(items, key=lambda i: i.position) if items and isinstance(items[0], Item) else items
+        return [(" ".join(i.original_text.casefold().split()), i.line_total_minor) for i in ordered]
+
+
+class ReplaceItemsHandler:
+    """`replace_items` (DL-159): the owner chose another document's products. The stored ones are soft-deleted,
+    so undo brings them back (FR-EDT-3); the new ones get their classification cards (FR-CLS-3)."""
+
+    def __init__(self, classification: ClassificationFollowUps) -> None:
+        self._classification = classification
+
+    async def handle(self, command: ReplaceItemsCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
+        current = await hc.require("movements", command.movement_id)
+        if not current.is_success:
+            return current.propagate()
+        movement = current.value
+        if movement.lifecycle is not Lifecycle.ACTIVE:
+            return Result.fail(ErrorType.CONFLICT, ErrorDetail("not_active", "The movement is not active.",
+                                                               {"id": movement.id}))
+        stored = await hc.uow.items.find(Filter.where(movement_id=movement.id, lifecycle=Lifecycle.ACTIVE))
+        if not stored.is_success:
+            return stored.propagate()
+        for item in stored.value:
+            removed = await hc.writer.set_lifecycle("items", item, Lifecycle.DELETED, AuditAction.SOFT_DELETE)
+            if not removed.is_success:
+                return removed.propagate()
+        items, item_tags = _MovementParts.items(command.items, movement.id, _Edits.decided_by(hc), hc)
+        written = await _MovementParts.write(hc, [], items, [], item_tags)
+        if not written.is_success:
+            return written.propagate()
+        cards = await self._classification.open(movement, [
+            Unclassified(item, command.items[item.position - 1].suggested_category_id) for item in items], hc)
+        if not cards.is_success:
+            return cards.propagate()
+        valid = await hc.validate(movement)   # VAL-4: the new lines against the total
+        return valid.propagate() if not valid.is_success else _OK
 
 
 class EditFieldsHandler:
@@ -386,7 +482,7 @@ class EditFieldsHandler:
         repository = "movements" if command.record_type == "movement" else "items"
         current = await hc.require(repository, command.record_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         before = current.value
         row = hc.codec.to_dict(before)
         for name, value in command.changes.items():
@@ -404,10 +500,10 @@ class EditFieldsHandler:
                 row["account_source"] = AccountSource.USER_STATED.value
         after = hc.codec.from_dict(type(before), row)
         if not after.is_success:
-            return after
+            return after.propagate()
         updated = await hc.writer.update(repository, before, after.value)
         if not updated.is_success:
-            return updated
+            return updated.propagate()
         category_id = command.changes.get("category_id")
         if category_id is not None:   # a category the owner gave is a classification: the hint learns it (§5)
             key = (HintKey.of_item(before.original_text, self._normalizer) if command.record_type == "item"
@@ -415,7 +511,7 @@ class EditFieldsHandler:
             if key is not None:
                 recorded = await self._hints.record(hc, key, str(category_id), before.id)
                 if not recorded.is_success:
-                    return recorded
+                    return recorded.propagate()
         movement_id = before.id if command.record_type == "movement" else before.movement_id
         movement = await hc.require("movements", movement_id)
         return movement if not movement.is_success else await hc.validate(movement.value)
@@ -427,14 +523,14 @@ class SetTypeHandler:
     async def handle(self, command: SetTypeCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         current = await hc.require("movements", command.movement_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         before: Movement = current.value
         counter = command.counter_account_id if command.type is MovementType.TRANSFER else None
         after = dataclasses.replace(before, type=command.type, type_status=ValueStatus.USER_PROVIDED,
                                     counter_account_id=counter)
         updated = await hc.writer.update("movements", before, after)
         if not updated.is_success:
-            return updated
+            return updated.propagate()
         cleaned = await _LinkCleanup.unlink_all(hc, before.id, keep=lambda link, side: self._still_valid(link, side, command.type))
         return cleaned if not cleaned.is_success else await hc.validate(updated.value)
 
@@ -453,15 +549,15 @@ class SoftDeleteHandler:
         for movement_id in command.movement_ids:
             current = await hc.require("movements", movement_id)
             if not current.is_success:
-                return current
+                return current.propagate()
             if current.value.lifecycle is Lifecycle.DELETED:
                 continue
             deleted = await hc.writer.set_lifecycle("movements", current.value, Lifecycle.DELETED, AuditAction.SOFT_DELETE)
             if not deleted.is_success:
-                return deleted
+                return deleted.propagate()
             cleaned = await _LinkCleanup.unlink_all(hc, movement_id)
             if not cleaned.is_success:
-                return cleaned
+                return cleaned.propagate()
         return _OK
 
 
@@ -472,13 +568,13 @@ class RestoreHandler:
         for movement_id in command.movement_ids:
             current = await hc.require("movements", movement_id)
             if not current.is_success:
-                return current
+                return current.propagate()
             if current.value.lifecycle is Lifecycle.ACTIVE:
                 continue
             restored = await hc.writer.set_lifecycle("movements", current.value, Lifecycle.ACTIVE, AuditAction.RESTORE)
             if not restored.is_success:
-                return restored
+                return restored.propagate()
             valid = await hc.validate(restored.value)   # VAL-5: its account must still be active
             if not valid.is_success:
-                return valid
+                return valid.propagate()
         return _OK

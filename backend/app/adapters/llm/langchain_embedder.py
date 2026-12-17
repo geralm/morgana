@@ -27,7 +27,7 @@ class LangChainEmbedder:
     async def embed(self, texts: list[str]) -> Result[Embeddings, ErrorDetail]:
         resolved = await self._models.provider(Capability.EMBEDDINGS)
         if not resolved.is_success:
-            return resolved
+            return resolved.propagate()
         if resolved.value is None or resolved.value[0] is ProviderKind.ANTHROPIC:   # Anthropic has no embeddings
             return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
                 "capability_unavailable", self.MESSAGE, {"capability": Capability.EMBEDDINGS.value}))

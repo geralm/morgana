@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import dataclasses
 import re
-from typing import Any
 from datetime import timedelta
+from typing import Any
 
 from app.application.operations.commands.catalog import (
     CreateAccountCommand,
@@ -21,8 +21,8 @@ from app.domain.models.account import Account
 from app.domain.models.category import Category
 from app.domain.models.enums import (
     AccountCreatedBy,
-    AuditAction,
     AccountKind,
+    AuditAction,
     CategoryKind,
     CategoryOrigin,
     Lifecycle,
@@ -31,9 +31,9 @@ from app.domain.models.enums import (
 from app.domain.models.settings import Settings
 from app.domain.rules.standard_catalog import StandardCatalog
 from app.shared.currency_catalog import CurrencyCatalog
+from app.shared.language_catalog import LanguageCatalog
 from app.shared.result import ErrorDetail, ErrorType, Result
 from app.shared.text_normalizer import TextNormalizer
-from app.shared.language_catalog import LanguageCatalog
 from app.shared.timezone_catalog import TimezoneCatalog
 
 
@@ -59,7 +59,7 @@ class CreateAccountHandler:
             return _Names.invalid("An account needs a name.")
         accounts = await hc.accounts()
         if not accounts.is_success:
-            return accounts
+            return accounts.propagate()
         wanted = self._normalizer.normalize(name)
         if any(self._normalizer.normalize(a.name) == wanted and a.lifecycle is Lifecycle.ACTIVE
                for a in accounts.value.values()):
@@ -88,7 +88,7 @@ class UpdateAccountHandler:
     async def handle(self, command: UpdateAccountCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         current = await hc.require("accounts", command.account_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         before = current.value
         changes: dict[str, Any] = {}
         if command.account_name is not None:
@@ -97,7 +97,7 @@ class UpdateAccountHandler:
                 return _Names.invalid("An account needs a name of up to 80 characters.")
             accounts = await hc.accounts()
             if not accounts.is_success:
-                return accounts
+                return accounts.propagate()
             wanted = self._normalizer.normalize(name)
             if any(a.id != before.id and a.lifecycle is Lifecycle.ACTIVE and self._normalizer.normalize(a.name) == wanted
                    for a in accounts.value.values()):
@@ -132,7 +132,7 @@ class CreateCategoryHandler:
             return _Names.invalid("A category needs a name.")
         categories = await hc.categories()
         if not categories.is_success:
-            return categories
+            return categories.propagate()
         if command.parent_id is not None:
             parent = categories.value.get(command.parent_id)
             if parent is None or parent.lifecycle is not Lifecycle.ACTIVE or parent.kind is not CategoryKind.CATEGORY:
@@ -161,13 +161,13 @@ class RenameCategoryHandler:
             return _Names.invalid("A category needs a name.")
         current = await hc.require("categories", command.category_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         category = current.value
         if category.name == name:
             return Result.ok(None)
         categories = await hc.categories()
         if not categories.is_success:
-            return categories
+            return categories.propagate()
         wanted = self._normalizer.normalize(name)
         if any(c.id != category.id and self._normalizer.normalize(c.name) == wanted and c.parent_id == category.parent_id
                and c.kind is category.kind and c.lifecycle is Lifecycle.ACTIVE for c in categories.value.values()):
@@ -183,10 +183,10 @@ class SetCategoryActiveHandler:
     async def handle(self, command: SetCategoryActiveCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         current = await hc.require("categories", command.category_id)
         if not current.is_success:
-            return current
+            return current.propagate()
         categories = await hc.categories()
         if not categories.is_success:
-            return categories
+            return categories.propagate()
         category = current.value
         if command.active:
             parent = categories.value.get(category.parent_id) if category.parent_id else None
@@ -203,7 +203,7 @@ class SetCategoryActiveHandler:
                 continue
             saved = await hc.writer.set_lifecycle("categories", target, lifecycle, action)
             if not saved.is_success:
-                return saved
+                return saved.propagate()
         return Result.ok(None)
 
 
@@ -228,7 +228,7 @@ class UpdateSettingsHandler:
         if command.default_account_id is not None:
             account = await hc.require("accounts", command.default_account_id)
             if not account.is_success:
-                return account
+                return account.propagate()
             if account.value.lifecycle is not Lifecycle.ACTIVE:
                 return Result.fail(ErrorType.VALIDATION_ERROR,
                                    ErrorDetail("validation_failed", "The account is not active.", {"rule": "VAL-5"}))
@@ -271,8 +271,8 @@ class InitializeInstanceHandler:
                        created_by=AccountCreatedBy.USER, created_at=now, updated_at=now)
         added = await hc.writer.add("accounts", main)
         if not added.is_success:
-            return added
-        settings = Settings(default_account_id=main.id, mode=Mode.PILOT, persistence=command.persistence)
+            return added.propagate()
+        settings = Settings(default_account_id=main.id, mode=Mode.PILOT)
         saved = await hc.writer.save_settings(None, settings)
         return saved if not saved.is_success else Result.ok(None)
 
@@ -288,7 +288,7 @@ class SeedCatalogHandler:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "The instance is not initialized."))
         existing = await hc.categories()
         if not existing.is_success:
-            return existing
+            return existing.propagate()
         if any(c.origin is CategoryOrigin.STANDARD for c in existing.value.values()):
             return Result.ok(None)   # seeded before: never again, so renames and deactivations stay
         now = hc.clock.now()
@@ -300,5 +300,5 @@ class SeedCatalogHandler:
             for row in rows:
                 added = await hc.writer.add("categories", row)
                 if not added.is_success:
-                    return added
+                    return added.propagate()
         return Result.ok(None)

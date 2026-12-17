@@ -13,10 +13,13 @@ services:
       # Bootstrap config (architecture.md §4). Not secret.
       APP_DATA_DIR: /app/data
       APP_FILES_DIR: /app/files
+      APP_KEYS_DIR: /app/keys     # the instance key, apart from the data (DL-162)
       APP_LOG_LEVEL: INFO
+      APP_FEEDBACK_URL: ${APP_FEEDBACK_URL:-}   # the team's feedback relay (DL-175); empty = feedback off
     volumes:
       - data:/app/data
       - files:/app/files
+      - keys:/app/keys
     # The sandbox needs SETUID/SETGID added here in Epic 12 (AD-14).
     cap_drop:
       - ALL
@@ -45,3 +48,4 @@ services:
 volumes:
   data:
   files:
+  keys:

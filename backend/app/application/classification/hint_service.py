@@ -38,7 +38,7 @@ class HintService:
         async with self._units.read() as uow:
             found = await uow.hints.find(Filter.where(lifecycle=Lifecycle.ACTIVE))
         if not found.is_success:
-            return found
+            return found.propagate()
         rows = sorted(found.value, key=lambda h: (h.key_type.value, h.key_norm))
         return Result.ok([HintEntry(id=h.id, key_type=h.key_type.value, text=h.key_norm, category_id=h.category_id,
                                     confirmations=h.confirmations, updated_at=h.updated_at) for h in rows])

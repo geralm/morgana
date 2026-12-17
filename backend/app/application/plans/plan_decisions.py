@@ -6,7 +6,7 @@ from typing import Any
 from app.application.review.review_queries import ReviewQueries
 from app.domain.models.enums import PlanStatus
 from app.domain.models.plan import Plan
-from app.ports.persistence import IUnitOfWorkFactory
+from app.ports.read_views import IPlanReads, IReadViews
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 
@@ -21,7 +21,7 @@ class PlanDecisions:
     current version of a draft plan (OPS-4). Automatic and Pilot run it (the executor arrives with step 4); refining
     changes nothing here: the owner's words go to the assistant as an answer to the plan (DL-110)."""
 
-    def __init__(self, units: IUnitOfWorkFactory, cards: ReviewQueries) -> None:
+    def __init__(self, units: IReadViews[IPlanReads], cards: ReviewQueries) -> None:
         self._units = units
         self._cards = cards
 
@@ -29,7 +29,7 @@ class PlanDecisions:
         async with self._units.read() as uow:
             found = await uow.plans.get(plan_id)
         if not found.is_success:
-            return found
+            return found.propagate()
         if found.value is None:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Plan not found.", {"id": plan_id}))
         if found.value.version != card_version or found.value.status is not PlanStatus.DRAFT:

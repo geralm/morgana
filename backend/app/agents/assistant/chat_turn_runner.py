@@ -4,19 +4,21 @@ import asyncio
 import logging
 import time
 
+from app.agents.assistant.activity_steps import ActivitySteps
 from app.agents.assistant.assistant_graph import AssistantGraph
 from app.agents.assistant.conversation_memory import ConversationMemory
 from app.agents.assistant.file_plan import FilePlan
 from app.agents.ingestion.ingestion_graph import IngestionGraph, IngestionOutcome
 from app.agents.tools.turn_context import TurnContext
+from app.application.conversation.conversation_store import ConversationStore
+from app.application.conversation.conversation_titler import ConversationTitler
+from app.application.conversation.message_service import AcceptedMessage, MessageService
 from app.application.ingestion.incoming_file import UploadPolicy
 from app.application.ingestion.voice_intake import VoiceIntake, VoiceOutcome
 from app.application.reports.completion_report import CompletionReport
+from app.application.review.review_queries import ReviewQueries
 from app.application.unprocessed.unanswered_messages import UnansweredMessages
 from app.application.unprocessed.unprocessed_queries import UnprocessedQueries
-from app.application.conversation.conversation_store import ConversationStore
-from app.application.conversation.message_service import AcceptedMessage, MessageService
-from app.application.review.review_queries import ReviewQueries
 from app.domain.models.enums import EvidenceKind, MessageRole
 from app.domain.models.events import DomainEvent, EventType
 from app.domain.rules.retry_schedule import RetrySchedule
@@ -33,11 +35,16 @@ class ChatTurnRunner:
     lost silently (FR-ERR-3). Turns run one at a time. Logs carry ids and timings only (AD-21).
     """
 
+    # DL-176: provider failures that trying again can fix; for the others the reply does not say "try again".
+    WAIT_HELPS = frozenset({"rate_limited", "no_connection", "timeout", "provider_down", "unknown"})
+
     def __init__(self, graph: AssistantGraph, messages: MessageService, store: ConversationStore,
                  memory: ConversationMemory, events: IEventBus, cards: ReviewQueries,
                  ingestion: IngestionGraph, voice: VoiceIntake, unprocessed: UnprocessedQueries,
-                 report: CompletionReport, file_plan: FilePlan, unanswered: UnansweredMessages) -> None:
+                 report: CompletionReport, file_plan: FilePlan, unanswered: UnansweredMessages,
+                 titler: ConversationTitler) -> None:
         self._graph = graph
+        self._titler = titler
         self._unanswered = unanswered
         self._file_plan = file_plan
         self._report = report
@@ -115,8 +122,12 @@ class ChatTurnRunner:
             async def on_token(delta: str) -> None:
                 await self._events.publish(DomainEvent(EventType.TOKEN, {"message_id": reply_id, "delta": delta}))
 
+            async def on_activity(step: str) -> None:   # DL-175: a key the chat words while it waits
+                await self._events.publish(DomainEvent(EventType.ACTIVITY, {"message_id": reply_id, "step": step}))
+
             outcome_code, tool_calls, plan_id = "ok", 0, None
             attachments: list[dict] = []
+            await on_activity(ActivitySteps.READING_FILES if accepted.files else ActivitySteps.THINKING)
             # Files first, one at a time; then the assistant answers with their results (agents.md §1).
             # A voice note is transcribed and its transcript handled like typed text (FR-CAP-2).
             notes = [await self._voice.run(f, accepted.message_id) for f in accepted.files if UploadPolicy.is_audio(f.mime_type)]
@@ -136,8 +147,10 @@ class ChatTurnRunner:
                                    evidence_kind=evidence_kind, answers_plan=accepted.answers_plan)
                 turn.outputs.planned_steps = self._file_plan.steps(outcomes, facts.value.home_currency)   # DL-115
                 writes_before = await self._unanswered.writes(accepted.message_id)
+                if accepted.files:
+                    await on_activity(ActivitySteps.THINKING)
                 result = await self._graph.run(turn, self._memory.messages(history.value, accepted.message_id),
-                                               on_token)
+                                               on_token, on_activity=on_activity)
                 attachments = turn.outputs.attachments   # charts and export links of this reply (DL-83)
                 await self._file_plan.ensure(turn)   # AC-8: a file in Planning always gets a plan
                 plan_id = turn.outputs.plan_id
@@ -145,6 +158,11 @@ class ChatTurnRunner:
                     reply, tool_calls = result.value.reply, result.value.tool_calls
                 else:
                     reply, outcome_code = result.error_details.message, result.error_details.code
+                    if outcome_code == "provider_failure":   # DL-176: why, so the chat can say what to do
+                        reason = str(result.error_details.details.get("reason") or "unknown")
+                        attachments = [*attachments, {"type": "provider_problem", "reason": reason}]
+                        if reason not in self.WAIT_HELPS:
+                            reply = "The AI provider did not answer."
                     # DL-140: the provider did not answer and nothing was saved: keep the message to answer later
                     if (RetrySchedule.retryable(result.error_details) and text and document_id
                             and await self._unanswered.writes(accepted.message_id) == writes_before
@@ -181,6 +199,8 @@ class ChatTurnRunner:
             cards = await self._cards.cards(card_ids)
             await self._events.publish(DomainEvent(EventType.MESSAGE_DONE, {
                 "message_id": reply_id, "cards": cards.value if cards.is_success else [], "attachments": attachments}))
+            if text and not quiet:   # DL-175: a new conversation is named from its first message, after the reply
+                await self._titler.title_if_new(text)
             _logger.info("turn_finished", extra={"fields": {
                 "message_id": accepted.message_id, "reply_id": reply_id, "outcome": outcome_code,
                 "tool_calls": tool_calls, "cards": len(card_ids), "files": len(outcomes), "duration_ms": int((time.monotonic() - started) * 1000),

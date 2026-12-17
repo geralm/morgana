@@ -49,7 +49,7 @@ class AgentDecider:
             return Result.ok({})
         agent = await self._agent_llm.resolve()
         if not agent.is_success:
-            return agent
+            return agent.propagate()
         codes: dict[str, tuple[DecisionQuestion, dict[str, str]]] = {}
         lines: list[str] = []
         for n, question in enumerate(questions, start=1):

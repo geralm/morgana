@@ -32,6 +32,8 @@ class ResultHttpMapper:
         "capability_unavailable": 424,
         "provider_failure": 502,
         "too_many_attempts": 429,     # DL-40
+        "feedback_unavailable": 424,  # DL-175
+        "feedback_not_sent": 502,
         "method_not_allowed": 405,
     }
 

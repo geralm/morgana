@@ -9,7 +9,7 @@ from app.shared.result import ErrorDetail, ErrorType, Result
 
 
 class SingleProcessGuard:
-    """Ensures one process uses the data store, CSV or SQLite (AD-13, DL-25, DL-34).
+    """Ensures one process uses the data store (AD-13, DL-25, DL-34).
 
     Holds an exclusive `flock` on `<data dir>/.lock` for the life of the process.
     A second worker (or a second process) cannot take it and must not start; under

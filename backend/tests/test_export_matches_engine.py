@@ -10,7 +10,6 @@ from openpyxl import load_workbook
 from app.application.operations.commands.movements import NewItem
 from app.application.query.analysis_filters import AnalysisFilters
 from app.domain.models.enums import MovementType, ValueStatus
-from conftest import TODAY
 
 C = ValueStatus.CONFIRMED
 

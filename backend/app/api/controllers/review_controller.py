@@ -2,11 +2,15 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.card_schemas import CardList
+from app.api.schemas.message_schemas import ReminderAnswer
+from app.api.schemas.review_schemas import ReviewDecision
 from app.application.operations.commands.review import BatchChoice
 from app.application.review.review_decisions import ReviewDecisions
 from app.application.review.review_queries import ReviewQueries
@@ -44,13 +48,13 @@ class ReviewController:
         self._reminder = reminder
         self._decisions = decisions
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api/review-items", tags=["review"])
-        self.router.add_api_route("", self.list, methods=["GET"])
-        self.router.add_api_route("/resolve-batch", self.resolve_batch, methods=["POST"])
-        self.router.add_api_route("/remind", self.remind, methods=["POST"])
-        self.router.add_api_route("/{review_item_id}/resolve", self.resolve, methods=["POST"])
-        self.router.add_api_route("/{review_item_id}/dismiss", self.dismiss, methods=["POST"])
-        self.router.add_api_route("/{review_item_id}/revise", self.revise, methods=["POST"])
+        self.router = ContractRouter(prefix="/api/review-items", tags=["review"])
+        self.router.add_api_route("", self.list, methods=["GET"], response_model=CardList)
+        self.router.add_api_route("/resolve-batch", self.resolve_batch, methods=["POST"], response_model=ReviewDecision)
+        self.router.add_api_route("/remind", self.remind, methods=["POST"], response_model=ReminderAnswer)
+        self.router.add_api_route("/{review_item_id}/resolve", self.resolve, methods=["POST"], response_model=ReviewDecision)
+        self.router.add_api_route("/{review_item_id}/dismiss", self.dismiss, methods=["POST"], response_model=ReviewDecision)
+        self.router.add_api_route("/{review_item_id}/revise", self.revise, methods=["POST"], response_model=ReviewDecision)
 
     async def list(self, status: Literal["open", "resolved", "dismissed", "all"] = Query(default="open")) -> JSONResponse:
         found = await self._queries.list(None if status == "all" else ReviewStatus(status))

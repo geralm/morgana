@@ -1,3 +1,4 @@
+import { AuthFrame } from "./AuthFrame";
 import { useState } from "react";
 import { useI18n } from "../shared/i18n/I18n";
 import type { ApiError } from "../types/api";
@@ -29,7 +30,7 @@ export function ProviderSetupScreen({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <main className="screen narrow">
+    <AuthFrame>
       {step === "agent" ? (
         <>
           <h1>{i18n.t("provider.title")}</h1>
@@ -55,6 +56,6 @@ export function ProviderSetupScreen({ onDone }: { onDone: () => void }) {
           <ProviderForm key="vision" capability="vision" current={null} onSaved={onDone} onSkip={onDone} />
         </>
       )}
-    </main>
+    </AuthFrame>
   );
 }

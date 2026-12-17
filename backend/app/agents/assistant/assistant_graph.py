@@ -6,9 +6,10 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
-from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.graph import START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
+from app.agents.assistant.activity_steps import ActivitySteps
 from app.agents.assistant.conversation_memory import ConversationMemory
 from app.agents.assistant.prompt_builder import PromptBuilder
 from app.agents.binding import ToolBinder
@@ -39,13 +40,14 @@ class AssistantGraph:
         self._prompts = prompts
 
     async def run(self, turn: TurnContext, history: list[BaseMessage],
-                  on_token: Callable[[str], Awaitable[None]]) -> Result[TurnOutcome, ErrorDetail]:
+                  on_token: Callable[[str], Awaitable[None]],
+                  on_activity: Callable[[str], Awaitable[None]] | None = None) -> Result[TurnOutcome, ErrorDetail]:
         resolved = await self._llm.resolve()
         if not resolved.is_success:
-            return resolved
+            return resolved.propagate()
         model = resolved.value.chat_model()
         if not model.is_success:
-            return model   # capability_unavailable (A22)
+            return model.propagate()   # capability_unavailable (A22)
         tools = self._binder.tools_for(turn.facts.mode, turn)
         bound = model.value.bind_tools(tools)
 
@@ -64,9 +66,12 @@ class AssistantGraph:
         streamed: list[str] = []
         final: list[BaseMessage] = []
         try:
-            async for mode, payload in graph.astream({"messages": messages}, stream_mode=["messages", "values"],
+            async for mode, payload in graph.astream({"messages": messages},
+                                                     stream_mode=["messages", "values", "updates"],
                                                      config={"recursion_limit": self.MAX_STEPS}):
-                if mode == "messages":
+                if mode == "updates":
+                    await self._report_steps(payload, on_activity)
+                elif mode == "messages":
                     chunk, metadata = payload
                     if metadata.get("langgraph_node") == "agent" and isinstance(chunk, AIMessageChunk):
                         delta = self._text(chunk.content)
@@ -78,14 +83,14 @@ class AssistantGraph:
         except ProviderCallFailed as failed:   # DL-139: say whether trying later can succeed
             return Result.fail(ErrorType.INTERNAL_ERROR, ErrorDetail(
                 "provider_failure", "The AI provider did not answer. Try again in a moment.",
-                {"retryable": failed.retryable}))
+                {"retryable": failed.retryable, "reason": failed.reason}))
         except GraphRecursionError:
             return Result.fail(ErrorType.INTERNAL_ERROR, ErrorDetail(
                 "turn_too_long", "That took too many steps. Please split the request."))
         except Exception as error:  # noqa: BLE001 — provider/library errors must not escape the turn
             return Result.fail(ErrorType.INTERNAL_ERROR, ErrorDetail(
                 "provider_failure", "The AI provider did not answer. Try again in a moment.",
-                {"error_type": type(error).__name__}))
+                {"error_type": type(error).__name__, "reason": "unknown"}))
         reply = "".join(streamed)
         if not reply and final and isinstance(final[-1], AIMessage):
             reply = self._text(final[-1].content)
@@ -93,6 +98,16 @@ class AssistantGraph:
                 await on_token(reply)
         tool_calls = sum(1 for m in final if isinstance(m, ToolMessage))
         return Result.ok(TurnOutcome(reply=reply, tool_calls=tool_calls))
+
+    @staticmethod
+    async def _report_steps(update: Any, on_activity: Callable[[str], Awaitable[None]] | None) -> None:
+        """DL-175: when the model asks for tools, say what it is about to do, one step per kind of tool."""
+        if on_activity is None or not isinstance(update, dict):
+            return
+        for message in (update.get("agent") or {}).get("messages", []):
+            steps = dict.fromkeys(ActivitySteps.for_tool(call["name"]) for call in getattr(message, "tool_calls", None) or [])
+            for step in steps:
+                await on_activity(step)
 
     @staticmethod
     def _text(content: Any) -> str:

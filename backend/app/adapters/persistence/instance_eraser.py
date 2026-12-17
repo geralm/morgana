@@ -3,21 +3,21 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from app.adapters.persistence.table_unit_of_work import TableUnitOfWorkFactory
+from app.adapters.persistence.sqlite.sqlite_unit_of_work import SqliteUnitOfWorkFactory
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 
 class InstanceEraser:
     """`IInstanceEraser` (DL-152, operations.md §7 scope `account`): closes the store, then deletes every file of
-    the instance: the CSV folder or SQLite file, `instance.json`, `secrets.enc`, debug traces and every stored file
-    (documents, audio, exports). Kept: `secret.key` (it protects nothing once the files are gone, and the running
-    process holds it) and the single-process `.lock`."""
+    the instance: the SQLite file, `secrets.enc`, debug traces and every stored file
+    (documents, audio, exports). Kept: the single-process `.lock`, and the key, which lives on its own volume
+    (DL-162; it protects nothing once the files are gone, and the running process holds it)."""
 
-    KEEP = frozenset({"secret.key", ".lock", ".restore"})   # .restore: uploaded backups waiting (DL-157)
-    KEEP_FOR_RESTORE = KEEP | {"instance.json", "secrets.enc"}
+    KEEP = frozenset({".lock", ".restore"})   # .restore: uploaded backups waiting (DL-157)
+    KEEP_FOR_RESTORE = KEEP | {"secrets.enc"}
     _ASIDE = ".previous"
 
-    def __init__(self, data_dir: Path, files_dir: Path, units: TableUnitOfWorkFactory) -> None:
+    def __init__(self, data_dir: Path, files_dir: Path, units: SqliteUnitOfWorkFactory) -> None:
         self._data_dir = data_dir
         self._files_dir = files_dir
         self._units = units

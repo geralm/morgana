@@ -52,13 +52,13 @@ class PrintedDateReader:
                     day, month = first, second
                 self._add(found, year, month, day)
             for match in self._DAY_NAME_YEAR.finditer(text):
-                month = self._MONTHS.get(match.group(2).lower())
-                if month:
-                    self._add(found, self._year(match.group(3)), month, int(match.group(1)))
+                named_month = self._MONTHS.get(match.group(2).lower())
+                if named_month:
+                    self._add(found, self._year(match.group(3)), named_month, int(match.group(1)))
             for match in self._NAME_DAY_YEAR.finditer(text):
-                month = self._MONTHS.get(match.group(1).lower())
-                if month:
-                    self._add(found, int(match.group(3)), month, int(match.group(2)))
+                named_month = self._MONTHS.get(match.group(1).lower())
+                if named_month:
+                    self._add(found, int(match.group(3)), named_month, int(match.group(2)))
         if len(found) != 1 or dt.date.min in found:
             return None
         return found.pop()

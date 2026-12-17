@@ -17,7 +17,7 @@ class VisionLLMResolver:
     async def resolve(self) -> Result[IVisionLLM, ErrorDetail]:
         built = await self._models.build(Capability.VISION)
         if not built.is_success:
-            return built
+            return built.propagate()
         if built.value is None:
             return Result.ok(DisabledCapability(Capability.VISION))
         return Result.ok(LangChainVisionLLM(built.value.model, built.value.who, self._models.gate))

@@ -1,7 +1,6 @@
 /** API types (api.md), kept in sync with the backend models. */
 
 export type Mode = "planning" | "pilot" | "automatic";
-export type Persistence = "csv" | "sqlite";
 export type ProviderKind = "openai" | "anthropic" | "local";
 export type Capability = "agent" | "vision" | "transcription" | "embeddings";
 
@@ -16,12 +15,22 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; 
 export interface SetupStatus {
   owner_exists: boolean;
   capabilities_configured: Capability[];
-  persistence: Persistence | null;
+}
+
+/** `/api/me` (DL-173): the logged-in user. Never a password. */
+export interface CurrentUser {
+  id: string;
+  email: string | null;   // null only for an owner moved from before user accounts, until one is added
+  display_name: string | null;
+  avatar_url: string | null;
+  email_verified: boolean;
+  created_at: string;
+  last_login_at: string | null;
 }
 
 export interface OwnerSetupBody {
+  email: string;      // the login name (DL-173)
   password: string;
-  persistence: Persistence;
   home_currency: string;
   timezone: string | null;
   language: string;   // browser language tag; the server keeps en or es (DL-48)
@@ -66,7 +75,6 @@ export interface SettingsView {
   timezone: string | null;
   language: CardLanguage;
   ocr_languages: string;
-  persistence: Persistence;
   storage: string;
   debug_tracing_until: string | null;
   records_exist: boolean;
@@ -86,7 +94,12 @@ export interface ChatMessage {
 
 /** A chart of an engine result (values copied, money in minor units) or an Excel download (DL-83). */
 export type MessageAttachment = ChartAttachment | ExportAttachment | UnprocessedNotice | CompletionReport
-  | CustomCalculationAttachment;
+  | CustomCalculationAttachment | ProviderProblemAttachment;
+/** DL-176: why the AI provider failed this reply, as a key the chat explains (ProviderHelp). */
+export interface ProviderProblemAttachment {
+  type: "provider_problem";
+  reason: string;
+}
 /** FR-ANA-3, DL-132: what `run_python` stored with the reply. */
 export interface CustomCalculationAttachment {
   type: "custom_calculation";
@@ -119,8 +132,8 @@ export interface AgentDecision {
   group_id: string;
   kind: string;
   decided_at?: string | null;
-  cards: { review_item_id: string; version?: number; title: string; body: string | null; chosen: string | null;
-           options?: { id: string; label: string }[] }[];
+  cards: { review_item_id: string; version?: number; title: CardValue; body: CardValue | null; chosen: CardValue | null;
+           options?: { id: string; label: CardValue }[] }[];
 }
 /** What an undo would change (FR-EDT-6, DL-20). */
 export interface UndoSummary {
@@ -197,6 +210,20 @@ export interface ProgressEvent {
 }
 
 /** SSE event payloads (api.md §3) used in this epic. */
+/** DL-175: the current conversation; `title` is null until its first message names it. */
+export interface ConversationView {
+  id: string;
+  title: string | null;
+}
+export interface ConversationUpdatedEvent {
+  conversation_id: string;
+  title: string;
+}
+/** DL-175: what the assistant is doing for a reply, as a step key. */
+export interface ActivityEvent {
+  message_id: string;
+  step: string;
+}
 export interface TokenEvent {
   message_id: string;
   delta: string;
@@ -233,17 +260,25 @@ export interface SettingsChange {
 export type CardLanguage = "en" | "es";
 export type CardSource = "chat" | "dashboard";
 
-/** A review card (api.md §4). Text arrives in the owner's card language (DL-48). */
+/** What a card says (DL-171): plain text (data shown as it is), a number, or a message of the card wording that
+ * `MessageText` puts in the owner's card language (DL-48). Money in minor units; dates `YYYY-MM-DD`. */
+export type CardValue = string | number | CardMessage | CardMoney | CardDate | CardJoin;
+export interface CardMessage { key: string; values: Record<string, CardValue> }
+export interface CardMoney { money: number | null; currency: string }
+export interface CardDate { date: string }
+export interface CardJoin { join: CardValue[]; separator: string }
+
+/** A review card (api.md §4). Its text is card values, worded by `MessageText` (DL-171). */
 export interface ReviewCard {
   id: string;
   type: "proposed_change" | "review" | "plan";
   kind: string;
   version: number;
   status: "open" | "resolved" | "dismissed";
-  title: string;
-  body: string;
+  title: CardValue;
+  body: CardValue | null;
   evidence: { document_id: string; page: number | null; source_text: string | null; thumbnail: boolean }[];
-  options: { id: string; label: string; primary: boolean }[];
+  options: { id: string; label: CardValue; primary: boolean }[];
   allows_text_reply: boolean;
   batchable: boolean;
   decided_by: "agent" | null;
@@ -252,7 +287,7 @@ export interface ReviewCard {
   warning: string | null;
   created_at: string;
   message_id: string | null;
-  resolution: { option_id?: string; decision: string; label?: string; decided_by?: "agent" | "user";
+  resolution: { option_id?: string | null; decision: string; label?: CardValue | null; decided_by?: "agent" | "user" | null;
                 group_id?: string } | null;
   /** Plan cards only (FR-MOD-2): the steps and, once it ran, each step's outcome (DL-114). */
   plan?: { steps: PlanStep[]; status: "draft" | "executed" | "partially_executed" | "rejected" };
@@ -261,7 +296,7 @@ export interface ReviewCard {
     record_type: "item" | "movement";
     record_id: string;
     movement_id: string;
-    text: string | null;
+    text: CardValue | null;
     suggested_category_id: string | null;
     suggestion: "hint" | "merchant_hint" | "agent" | null;
   };

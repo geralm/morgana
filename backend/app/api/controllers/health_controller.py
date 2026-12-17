@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.health_schemas import HealthAnswer
 from app.shared.result import ErrorDetail, Result
 
 
@@ -23,8 +24,8 @@ class HealthController:
 
     def __init__(self, mapper: ResultHttpMapper) -> None:
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api", tags=["health"])
-        self.router.add_api_route("/health", self.health, methods=["GET"])
+        self.router = ContractRouter(prefix="/api", tags=["health"])
+        self.router.add_api_route("/health", self.health, methods=["GET"], response_model=HealthAnswer)
 
     async def health(self) -> JSONResponse:
         result: Result[HealthStatus, ErrorDetail] = Result.ok(HealthStatus(status="ok"))

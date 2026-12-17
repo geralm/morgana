@@ -69,7 +69,6 @@ export function GeneralSection({ settings, onChanged }: { settings: SettingsView
             ))}
           </select>
         </Field>
-        <p className="muted">{i18n.t("settings.storage", { persistence: settings.persistence === "csv" ? "CSV" : "SQLite" })}</p>
         {confirm && (
           <div className="warning" role="alert">
             <p>{confirm.message}</p>

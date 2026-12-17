@@ -6,7 +6,8 @@ from __future__ import annotations
 import datetime as dt
 
 from app.application.automatic.agent_decider import DecisionQuestion
-from app.domain.models.enums import Lifecycle, Mode, ReviewStatus, ValueStatus
+from app.application.operations.commands.movements import NewEvidence
+from app.domain.models.enums import EvidenceKind, Lifecycle, Mode, ReviewStatus, ValueStatus
 from tests.conftest import TODAY, Harness, StandIns
 
 YESTERDAY = TODAY - dt.timedelta(days=1)
@@ -15,7 +16,7 @@ YESTERDAY = TODAY - dt.timedelta(days=1)
 def test_decide_maps_codes_back_and_drops_anything_else(harness: Harness) -> None:
     questions = [DecisionQuestion("card-1", "Is this the same purchase?", {"same": "Same purchase", "separate": "Separate"}),
                  DecisionQuestion("card-2", "Which expense?", {"m-1": "Dinner 30", "m-2": "Dinner 55"})]
-    decider = harness.container.operations._decider
+    decider = harness.container.agent_decider
     StandIns.install_decider(harness.container, StandIns.Decider(answers=[
         {"question": "q1", "option": "o9"},             # not offered
         {"question": "q7", "option": "o1"},             # no such question
@@ -33,7 +34,11 @@ def test_unusable_answer_leaves_the_card_open(harness: Harness) -> None:
     harness.set_mode(Mode.AUTOMATIC)
     StandIns.install_decider(harness.container, StandIns.Decider(answers=[{"question": "q1", "option": "o3"}]))
 
-    harness.register(harness.AGENT, 1250, YESTERDAY, merchant="BAR PEPE", merchant_status=ValueStatus.CONFIRMED)
+    harness.register(harness.AGENT, 1250, YESTERDAY, merchant="BAR PEPE", merchant_status=ValueStatus.CONFIRMED,
+
+        evidence=[NewEvidence(document_id=harness.seed_document(), kind=EvidenceKind.PHOTO, field="total",
+
+                              source_text="12,50")])
 
     [lunch] = [m for m in harness.rows("movements") if m.lifecycle is Lifecycle.ACTIVE]
     assert (lunch.amount_minor, lunch.merchant, lunch.decided_by.value) == (1200, None, "user")

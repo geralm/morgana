@@ -1,6 +1,9 @@
 <div align="center">
 
-# Morgana
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/morgana-logo-dark.svg">
+  <img alt="Morgana" src="docs/images/morgana-logo-light.svg" width="360">
+</picture>
 
 **Turns the receipts, invoices and voice notes you already have into clear, trustworthy records you can question.**
 
@@ -17,9 +20,11 @@ You only need **Docker** with Compose v2.
 **1 · Get the code**
 
 ```sh
-git clone git@github.com:geralm/jp-morgana.git morgana
+git clone https://github.com/geralm/jp-morgana.git morgana
 cd morgana
 ```
+
+<sub>The repository is private: sign in to GitHub when asked (with a [token](https://github.com/settings/tokens) as the password), or run `gh auth login` first.</sub>
 
 **2 · Start it**
 
@@ -31,8 +36,7 @@ docker compose up --build -d
 
 Go to **<http://localhost:8080>** and follow the setup screen:
 
-- choose a password;
-- pick where records are kept (CSV or SQLite; it can't be changed later);
+- enter your email and choose a password: you log in with them;
 - set your currency;
 - add an AI provider key, now or later in Settings.
 
@@ -49,13 +53,54 @@ Already have a backup? Choose **Restore from a backup** on that screen instead.
 | Back up | **Settings › Backup and restore › Download a backup** |
 | Move to another machine | Install there, then **Restore from a backup** at setup |
 
+**Forgot your password?** On the server, set your email and a new password; every device is logged out:
+
+```sh
+docker compose stop backend
+docker compose run --rm backend python -m app.devtools set-login
+docker compose start backend
+```
+
 > [!WARNING]
 > Never run `docker compose down -v` or `docker volume rm`: they delete all your data.
 > Backups hold your data unencrypted and leave out API keys. Keep them somewhere safe.
 
 > [!NOTE]
-> Morgana serves plain HTTP. Beyond `localhost`, put it behind an HTTPS reverse proxy (Caddy, Traefik, nginx) or a VPN.
+> Morgana serves plain HTTP. Beyond `localhost`, put it behind HTTPS: [Tailscale](#private-https-with-tailscale) below, or a reverse proxy (Caddy, Traefik, nginx).
 
 ---
 
-<sub>Product spec: [`docs/spec/`](docs/spec/README.md) · Contributors and coding agents: [`AGENTS.md`](AGENTS.md)</sub>
+## Private HTTPS with Tailscale
+
+Reach Morgana from your phone or laptop at a private `https://…ts.net` address, with no ports opened to the internet.
+
+**1 · Once, in the [Tailscale admin console](https://login.tailscale.com/admin/dns):** enable **MagicDNS** and **HTTPS Certificates**.
+
+**2 · On the machine running Morgana:**
+
+```sh
+tailscale serve --bg 8080
+```
+
+If Tailscale runs in a container with `network_mode: host`, prefix the command with `docker exec <tailscale-container>`.
+
+**3 · Open** the address it prints, e.g. `https://<machine>.<tailnet>.ts.net`, from any device on your tailnet.
+
+**Optional · close plain HTTP.** In `docker-compose.yml`, set the frontend's port to `"127.0.0.1:8080:8080"`, then run `docker compose up -d`. Morgana then answers only through Tailscale and on the machine itself.
+
+<sub>Use `serve`, not `funnel`: funnel makes the app public. To turn it off: `tailscale serve --https=443 off`.</sub>
+
+---
+
+## Architecture
+
+Where Morgana is heading: the target of the port now under way. Details and phases: [`docs/engineering/architecture.md`](docs/engineering/architecture.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/target-architecture-dark.svg">
+  <img alt="Target architecture: web app, API, ledger, ingestion worker, agent, query engine, LLM gateway, sandbox runner, over a platform of database, object storage and outbox" src="docs/images/target-architecture.svg" width="760">
+</picture>
+
+---
+
+<sub>Product spec: [`docs/spec/`](docs/spec/README.md) · Engineering docs: [`docs/engineering/`](docs/engineering/README.md) · Contributors and coding agents: [`AGENTS.md`](AGENTS.md)</sub>

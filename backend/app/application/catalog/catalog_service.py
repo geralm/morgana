@@ -44,7 +44,7 @@ class CatalogService:
         async with self._units.read() as uow:
             found = await uow.categories.find(Filter.all())
         if not found.is_success:
-            return found
+            return found.propagate()
         rows = sorted(found.value, key=lambda c: (c.kind.value, c.name.casefold()))
         slots = TagPalette().slots(found.value)
         return Result.ok([CatalogEntry(id=c.id, name=c.name, parent_id=c.parent_id, kind=c.kind.value,

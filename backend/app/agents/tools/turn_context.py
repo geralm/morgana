@@ -3,8 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.application.conversation.message_service import TurnFacts
 from app.agents.tools.turn_outputs import TurnOutputs
+from app.application.conversation.message_service import TurnFacts
 from app.application.operations.context import Context
 from app.domain.models.enums import Actor, EvidenceKind, TriggerType
 

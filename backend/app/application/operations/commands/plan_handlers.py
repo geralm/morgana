@@ -18,13 +18,13 @@ class InvalidatePlanStepHandler:
     async def handle(self, command: InvalidatePlanStepCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         plan = await hc.require("plans", command.plan_id)
         if not plan.is_success:
-            return plan
+            return plan.propagate()
         step = next((s for s in plan.value.steps_json if s.get("step_id") == command.step_id), None)
         if step is None:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "No such plan step."))
         meta = await hc.uow.meta.get()
         if not meta.is_success:
-            return meta
+            return meta.propagate()
         item = self._factory.plan_step_invalidated(step["command"], plan.value.id, step["step_id"],
                                                    step.get("description", ""), list(command.changed_ids),
                                                    meta.value.data_version + 1, plan.value.message_id)
@@ -39,7 +39,7 @@ class RecordPlanOutcomeHandler:
     async def handle(self, command: RecordPlanOutcomeCommand, hc: HandlerContext) -> Result[None, ErrorDetail]:
         plan = await hc.require("plans", command.plan_id)
         if not plan.is_success:
-            return plan
+            return plan.propagate()
         updated = await hc.writer.update("plans", plan.value, dataclasses.replace(
             plan.value, status=command.status, outcome_json=command.outcome))
         return updated if not updated.is_success else Result.ok(None)

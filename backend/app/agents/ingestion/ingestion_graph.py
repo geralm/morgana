@@ -10,7 +10,12 @@ from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from app.application.classification.category_suggester import CategorySuggester
-from app.application.ingestion.extraction_checker import CheckContext, CheckedExtraction, ExtractionChecker, PendingValue
+from app.application.ingestion.extraction_checker import (
+    CheckContext,
+    CheckedExtraction,
+    ExtractionChecker,
+    PendingValue,
+)
 from app.application.ingestion.extraction_result import ExtractionBatch
 from app.application.ingestion.incoming_file import IncomingFile
 from app.application.operations.commands.intake import (
@@ -41,6 +46,7 @@ from app.ports.document_parser import IDocumentParser, ParsedDocument
 from app.ports.events import IEventBus
 from app.ports.llm import ContentPart, IAgentLLMResolver, IVisionLLMResolver
 from app.ports.persistence import IUnitOfWorkFactory
+from app.ports.photo_metadata import IPhotoCaptureDate
 from app.ports.storage import IStorageProvider
 from app.shared.clock import Clock
 from app.shared.currency_catalog import CurrencyCatalog
@@ -125,8 +131,10 @@ class IngestionGraph:
     def __init__(self, units: IUnitOfWorkFactory, operations: OperationsService, storage: IStorageProvider,
                  parser: IDocumentParser, agent_llm: IAgentLLMResolver, vision_llm: IVisionLLMResolver,
                  checker: ExtractionChecker, masker: CardNumberMasker, currencies: CurrencyCatalog,
-                 events: IEventBus, clock: Clock, suggester: CategorySuggester) -> None:
+                 events: IEventBus, clock: Clock, suggester: CategorySuggester,
+                 capture_dates: IPhotoCaptureDate) -> None:
         self._units = units
+        self._capture_dates = capture_dates
         self._operations = operations
         self._storage = storage
         self._parser = parser
@@ -320,8 +328,10 @@ class IngestionGraph:
             accounts = (await uow.accounts.find(Filter.all())).value or []
         exponent = self._currencies.exponent(state["home_currency"])
         evidence_kind = EvidenceKind.PHOTO if state["kind"] is DocumentKind.PHOTO else EvidenceKind.DOCUMENT_TEXT
+        taken = self._capture_dates.read(state["file"].data) if state["kind"] is DocumentKind.PHOTO else None
         ctx = CheckContext(state["document_id"], evidence_kind, state["home_currency"],
-                           exponent.value if exponent.is_success else 2, accounts)
+                           exponent.value if exponent.is_success else 2, accounts,
+                           taken.value if taken is not None and taken.is_success else None)
         batch: ExtractionBatch = state["batch"]
         results = batch.results
         if state["kind"] is DocumentKind.PHOTO:      # a photo has no pages, whatever the model said

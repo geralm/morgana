@@ -16,7 +16,7 @@ class AgentLLMResolver:
     async def resolve(self) -> Result[IAgentLLM, ErrorDetail]:
         built = await self._models.build(Capability.AGENT)
         if not built.is_success:
-            return built
+            return built.propagate()
         if built.value is None:
             return Result.ok(DisabledCapability(Capability.AGENT))
         return Result.ok(LangChainAgentLLM(built.value.model, built.value.who, self._models.gate))

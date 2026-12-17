@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import Query
 from fastapi.responses import JSONResponse
 
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.movement_schemas import HistoryList
+from app.api.schemas.operation_schemas import WriteResult
 from app.api.write_response import WriteResponse
 from app.application.dashboard.dashboard_writes import DashboardWrites
 from app.application.query.history_queries import HistoryQueries
@@ -19,10 +22,10 @@ class HistoryController:
         self._answer = answer
         self._history = history
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api/history", tags=["history"])
-        self.router.add_api_route("", self.list, methods=["GET"])
-        self.undo_router = APIRouter(prefix="/api/undo", tags=["undo"])
-        self.undo_router.add_api_route("/records/{record_id}", self.revert, methods=["POST"])
+        self.router = ContractRouter(prefix="/api/history", tags=["history"])
+        self.router.add_api_route("", self.list, methods=["GET"], response_model=HistoryList)
+        self.undo_router = ContractRouter(prefix="/api/undo", tags=["undo"])
+        self.undo_router.add_api_route("/records/{record_id}", self.revert, methods=["POST"], response_model=WriteResult)
 
     async def revert(self, record_id: str, record_type: str = Query(default="movement", max_length=40),
                      to_version: int = Query(ge=1), preview: bool = Query(default=True)) -> JSONResponse:

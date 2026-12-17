@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from conftest import TODAY
+
 from app.application.operations.commands.catalog import CreateAccountCommand
 from app.application.query.analysis_filters import AnalysisFilters
 from app.application.query.query_engine import QueryEngine
 from app.domain.models.enums import AccountKind, MovementType
-from conftest import TODAY
 
 
 def test_net_gross_and_what_is_never_spending(harness):

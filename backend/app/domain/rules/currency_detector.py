@@ -82,11 +82,13 @@ class CurrencyDetector:
         for text in texts:
             for sign, code in sorted(self._SIGNS.items(), key=lambda kv: -len(kv[0])):
                 if sign in text:
-                    candidates.add(code); shown = shown or sign
+                    candidates.add(code)
+                    shown = shown or sign
                     text = text.replace(sign, " ")
             for match in self._CODE.finditer(text):
                 if match.group(1) in self._known:
-                    candidates.add(match.group(1)); shown = shown or match.group(1)
+                    candidates.add(match.group(1))
+                    shown = shown or match.group(1)
             for sign, codes in self._SHARED.items():
                 if re.search(rf"(?<![A-Za-z]){re.escape(sign)}(?![A-Za-z])", text):
                     if home in codes:

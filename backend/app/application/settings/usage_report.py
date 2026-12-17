@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from app.domain.models.enums import Capability
 from app.domain.models.filter import Filter, FilterOp
-from app.ports.persistence import IUnitOfWorkFactory
+from app.ports.read_views import IReadViews, IUsageReads
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 
@@ -35,7 +35,7 @@ class UsageReport:
     Not a financial figure about the owner's money: it describes the app's own provider calls.
     """
 
-    def __init__(self, units: IUnitOfWorkFactory) -> None:
+    def __init__(self, units: IReadViews[IUsageReads]) -> None:
         self._units = units
 
     async def month(self, month: str) -> Result[UsageSummary, ErrorDetail]:
@@ -48,13 +48,13 @@ class UsageReport:
         async with self._units.read() as uow:
             settings = await uow.settings.get()
             if not settings.is_success:
-                return settings
+                return settings.propagate()
             zone = zoneinfo.ZoneInfo(settings.value.timezone) if settings.value and settings.value.timezone else timezone.utc
             start = first.replace(tzinfo=zone).astimezone(timezone.utc)
             end = next_month.replace(tzinfo=zone).astimezone(timezone.utc)
             rows = await uow.usage.find(Filter.all().and_("at", FilterOp.GE, start).and_("at", FilterOp.LT, end))
         if not rows.is_success:
-            return rows
+            return rows.propagate()
         totals: list[CapabilityUsage] = []
         for capability in Capability:
             mine = [r for r in rows.value if r.capability is capability]

@@ -20,11 +20,14 @@ class ContentPart:
 
 class ProviderCallFailed(Exception):
     """Raised by the chat model given to LangGraph (`IAgentLLM.chat_model`) when the provider call fails, in place
-    of the library's own exception (rule 14). `retryable`: trying later can succeed (DL-139)."""
+    of the library's own exception (rule 14). `retryable`: trying later can succeed (DL-139). `reason`: why, as a
+    key the chat explains to the owner (DL-176): key_refused, no_credit, rate_limited, no_connection, timeout,
+    provider_down, model_not_found, request_refused or unknown."""
 
-    def __init__(self, retryable: bool) -> None:
+    def __init__(self, retryable: bool, reason: str = "unknown") -> None:
         super().__init__("provider call failed")
         self.retryable = retryable
+        self.reason = reason
 
 
 class IAgentLLM(Protocol):

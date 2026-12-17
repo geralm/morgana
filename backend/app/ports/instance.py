@@ -2,26 +2,25 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from app.domain.models.enums import PersistenceKind
 from app.shared.result import ErrorDetail, Result
 
 
 class IInstanceStore(Protocol):
-    """Which store this instance uses, chosen once at setup (DL-37), and opening it.
+    """The instance's SQLite store (DL-37, DL-158): created at setup, opened at every start after that.
 
-    No store is opened before the choice is made, so nothing is written before setup.
+    No store exists before setup, so nothing is written before it.
     """
 
-    def chosen(self) -> Result[PersistenceKind | None, ErrorDetail]:
-        """The recorded choice, or None before setup."""
+    def exists(self) -> Result[bool, ErrorDetail]:
+        """True once setup has created the store (an unfinished setup leaves one without an owner)."""
         ...
 
-    def choose_and_open(self, requested: PersistenceKind) -> Result[PersistenceKind, ErrorDetail]:
-        """Records `requested` unless a choice exists (an existing choice wins), opens that store, returns it."""
+    def create_and_open(self) -> Result[None, ErrorDetail]:
+        """Opens the store, creating it when it does not exist yet: setup and restore only."""
         ...
 
-    def open_chosen(self) -> Result[bool, ErrorDetail]:
-        """Opens the recorded store at server start. False when nothing was chosen yet."""
+    def open_existing(self) -> Result[bool, ErrorDetail]:
+        """Opens the store at server start. False when setup has not created one yet."""
         ...
 
     def is_open(self) -> bool: ...
@@ -29,14 +28,14 @@ class IInstanceStore(Protocol):
 
 class IInstanceEraser(Protocol):
     """Account purge only (operations.md §7 scope `account`, FR-DEL-1): closes the store and deletes everything the
-    instance holds (store, instance choice, saved secrets, files, traces), so the next start is first-launch setup."""
+    instance holds (store, saved secrets, files, traces), so the next start is first-launch setup."""
 
     def erase(self) -> Result[None, ErrorDetail]: ...
 
 
 class IDataSetAside(Protocol):
     """Restore from Settings (DL-157): the current data (store, stored files, traces) is moved aside, not deleted, so a
-    restore that fails while writing can put it back. Kept in place: the instance choice, secrets and the key."""
+    restore that fails while writing can put it back. Kept in place: secrets and the key."""
 
     def put_aside(self) -> Result[None, ErrorDetail]: ...
 

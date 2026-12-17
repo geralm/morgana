@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import datetime as dt
 
-from app.application.operations.commands.movements import EditFieldsCommand
+from app.application.operations.commands.movements import EditFieldsCommand, NewEvidence
 from app.application.operations.commands.review import ReviseDecisionCommand
 from app.application.operations.commands.undo import UndoGroupCommand
-from app.domain.models.enums import Lifecycle, Mode, MovementType, ReviewStatus, ValueStatus
+from app.domain.models.enums import EvidenceKind, Lifecycle, Mode, MovementType, ReviewKind, ReviewStatus, ValueStatus
 from tests.conftest import TODAY, Harness, StandIns
 
 YESTERDAY = TODAY - dt.timedelta(days=1)
@@ -22,8 +22,10 @@ def _active(harness: Harness) -> list[tuple[int | None, str | None, str]]:
 def _decide_same_purchase(harness: Harness) -> str:
     harness.register(harness.OWNER, 1200, YESTERDAY, note="lunch")
     harness.set_mode(Mode.AUTOMATIC)
-    StandIns.install_decider(harness.container, StandIns.Decider("Same purchase"))
-    result = harness.register(harness.AGENT, 1250, YESTERDAY, merchant="BAR PEPE", merchant_status=ValueStatus.CONFIRMED)
+    StandIns.install_decider(harness.container, StandIns.Decider("option.same_as"))
+    result = harness.register(harness.AGENT, 1250, YESTERDAY, merchant="BAR PEPE", merchant_status=ValueStatus.CONFIRMED,
+        evidence=[NewEvidence(document_id=harness.seed_document(), kind=EvidenceKind.PHOTO, field="total",
+                              source_text="12,50")])
     [decision] = result.value.details["decisions"]
     return decision["group_id"]
 
@@ -31,7 +33,7 @@ def _decide_same_purchase(harness: Harness) -> str:
 def test_review_replaces_the_decision_in_one_group(harness: Harness) -> None:
     _decide_same_purchase(harness)
     assert _active(harness) == [(1200, "BAR PEPE", "agent")]
-    [card] = harness.rows("review_items")
+    [card] = [r for r in harness.rows("review_items") if r.kind is ReviewKind.UNCERTAIN_MATCH]
     assert card.status is ReviewStatus.RESOLVED and card.resolution_json["decided_by"] == "agent"
     groups = len(harness.rows("operation_groups"))
 
@@ -58,7 +60,8 @@ def test_undo_restores_exactly(harness: Harness) -> None:
 
     after = {t: harness.snapshot(BOOKKEEPING)[t] for t in ("movements", "items", "links")}
     assert after == before
-    assert [c.status for c in harness.rows("review_items")] == [ReviewStatus.DISMISSED]   # DL-73: not reopened
+    # DL-73: not reopened; the amount difference the attach opened (DL-159) goes with its group
+    assert {c.status for c in harness.rows("review_items")} == {ReviewStatus.DISMISSED}
 
 
 def test_undo_asks_before_losing_a_later_change(harness: Harness) -> None:
@@ -80,4 +83,4 @@ def test_undo_asks_before_losing_a_later_change(harness: Harness) -> None:
     confirmed = harness.execute(UndoGroupCommand(group_id=decision["group_id"], confirm_overwrite=True), harness.OWNER)
     assert confirmed.is_success
     assert harness.get("movements", refund.id).lifecycle is Lifecycle.DELETED
-    assert [l for l in harness.rows("links") if l.lifecycle is Lifecycle.ACTIVE] == []
+    assert [link for link in harness.rows("links") if link.lifecycle is Lifecycle.ACTIVE] == []

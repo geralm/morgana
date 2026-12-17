@@ -5,6 +5,7 @@ import { CategoryLabels } from "../shared/CategoryLabels";
 import { DateFormatter } from "../shared/DateFormatter";
 import { MoneyFormatter } from "../shared/MoneyFormatter";
 import { useI18n } from "../shared/i18n/I18n";
+import { useMessageText } from "../shared/i18n/MessageText";
 import type { MessageKey } from "../shared/i18n/en";
 import type { AgentDecision, ApiError, CardSource, CompletionReport as Report, UndoSummary } from "../types/api";
 
@@ -84,6 +85,7 @@ function Decision({ decision, currency, initial, holding }: {
   decision: AgentDecision; currency: string; initial: DecisionState; holding: Set<string> | null;
 }) {
   const i18n = useI18n();
+  const words = useMessageText();
   const [state, setState] = useState<DecisionState>(initial);
   const [reviewing, setReviewing] = useState(false);
   useEffect(() => setState((s) => (s === "standing" ? initial : s)), [initial]);
@@ -93,8 +95,8 @@ function Decision({ decision, currency, initial, holding }: {
       <ul>
         {decision.cards.map((c) => (
           <li key={c.review_item_id}>
-            <span>{c.title}</span>{c.body && <small className="muted"> {c.body}</small>}
-            <span className="card-state"> → {c.chosen ?? "—"}</span>
+            <span>{words.text(c.title)}</span>{c.body !== null && <small className="muted"> {words.text(c.body)}</small>}
+            <span className="card-state"> → {c.chosen !== null ? words.text(c.chosen) : "—"}</span>
             {state === "standing" && holding !== null && !holding.has(c.review_item_id) && (
               <small className="muted"> · {i18n.t("report.cardChanged")}</small>
             )}
@@ -121,6 +123,7 @@ function Decision({ decision, currency, initial, holding }: {
 /** DL-101: pick another option. A match or reference shows the card's options; a product, a category. */
 function Review({ decision, onDone, onCancel }: { decision: AgentDecision; onDone: () => void; onCancel: () => void }) {
   const i18n = useI18n();
+  const words = useMessageText();
   const services = useServices();
   const [labels, setLabels] = useState<CategoryLabels | null>(null);
   const [picked, setPicked] = useState<Record<string, string>>({});
@@ -155,10 +158,10 @@ function Review({ decision, onDone, onCancel }: { decision: AgentDecision; onDon
         <ul>
           {decision.cards.map((c) => (
             <li key={c.review_item_id} className="batch-row">
-              <span className="batch-text">{c.title}</span>
+              <span className="batch-text">{words.text(c.title)}</span>
               {picked[c.review_item_id]?.startsWith("done:") ? <small className="muted">✓</small> : (
                 <>
-                  <select aria-label={c.title} value={picked[c.review_item_id] ?? ""} disabled={busy}
+                  <select aria-label={words.text(c.title)} value={picked[c.review_item_id] ?? ""} disabled={busy}
                     onChange={(e) => setPicked((p) => ({ ...p, [c.review_item_id]: e.target.value }))}>
                     <option value="">{i18n.t("batch.choose")}</option>
                     {(labels?.assignable() ?? []).map((cat) => <option key={cat.id} value={cat.id}>{cat.label}</option>)}
@@ -175,9 +178,9 @@ function Review({ decision, onDone, onCancel }: { decision: AgentDecision; onDon
       ) : decision.cards.map((c) => (
         <div key={c.review_item_id} className="row wrap">
           {(c.options ?? []).map((o) => (
-            <button key={o.id} type="button" disabled={busy || o.label === c.chosen}
+            <button key={o.id} type="button" disabled={busy || words.text(o.label) === words.text(c.chosen)}
               onClick={() => void revise(c.review_item_id, c.version ?? 1, o.id)}>
-              {o.label}{o.label === c.chosen ? ` (${i18n.t("report.agentChoice")})` : ""}
+              {words.text(o.label)}{words.text(o.label) === words.text(c.chosen) ? ` (${i18n.t("report.agentChoice")})` : ""}
             </button>
           ))}
         </div>

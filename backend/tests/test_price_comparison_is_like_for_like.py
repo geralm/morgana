@@ -7,9 +7,10 @@ from __future__ import annotations
 from datetime import timedelta
 from decimal import Decimal
 
+from conftest import TODAY
+
 from app.application.operations.commands.movements import NewItem
 from app.domain.models.enums import PackageSizeUnit, ValueStatus
-from conftest import TODAY
 
 C = ValueStatus.CONFIRMED
 

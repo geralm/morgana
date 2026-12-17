@@ -20,7 +20,6 @@ from app.domain.rules.retry_schedule import RetrySchedule
 from app.ports.events import IEventBus
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.clock import Clock
-from app.shared.currency_catalog import CurrencyCatalog
 from app.shared.id_generator import IdGenerator
 
 _logger = logging.getLogger("app.retry")
@@ -109,8 +108,7 @@ class ProviderRetryWorker:
         async with self._units.read() as uow:
             document = (await uow.documents.get(item.document_id)).value
             settings = (await uow.settings.get()).value
-        text = CardText(settings.language if settings else "en", settings.home_currency if settings else "EUR",
-                        CurrencyCatalog())
+        text = CardText(settings.language if settings else "en")
         if document is not None and document.storage_key is None and document.text:
             content = text.t("retry.gave_up.message", name=document.text[:60])
         else:

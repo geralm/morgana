@@ -4,31 +4,29 @@ from typing import Any
 
 from app.application.plans.plan_card_builder import PlanCardBuilder
 from app.application.review.card_builder import CardBuilder, CardContext
-from app.application.review.card_text import CardText
+from app.application.review.cards.card_wording import CardWording
 from app.domain.models.enums import ReviewStatus
 from app.domain.models.filter import Filter, FilterOp
 from app.domain.models.review import ReviewItem
 from app.ports.persistence import IUnitOfWork, IUnitOfWorkFactory
-from app.shared.currency_catalog import CurrencyCatalog
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 
 class ReviewQueries:
     """Cards for the queue, the chat and events (FR-REV-1): one place reads review items and renders them."""
 
-    def __init__(self, units: IUnitOfWorkFactory, builder: CardBuilder, currencies: CurrencyCatalog,
+    def __init__(self, units: IUnitOfWorkFactory, builder: CardBuilder,
                  plans: PlanCardBuilder) -> None:
         self._plans = plans
         self._units = units
         self._builder = builder
-        self._currencies = currencies
 
     async def list(self, status: ReviewStatus | None = ReviewStatus.OPEN) -> Result[list[dict[str, Any]], ErrorDetail]:
         where = Filter.all() if status is None else Filter.where(status=status)
         async with self._units.read() as uow:
             found = await uow.review_items.find(where, order_by=["created_at"])
             if not found.is_success:
-                return found
+                return found.propagate()
             return await self._render(uow, found.value)
 
     async def cards(self, ids: list[str]) -> Result[list[dict[str, Any]], ErrorDetail]:
@@ -39,10 +37,10 @@ class ReviewQueries:
         async with self._units.read() as uow:
             found = await uow.review_items.find(Filter.all().and_("id", FilterOp.IN, list(ids)))
             if not found.is_success:
-                return found
+                return found.propagate()
             rendered = await self._render(uow, found.value)
             if not rendered.is_success:
-                return rendered
+                return rendered.propagate()
             cards = {c["id"]: c for c in rendered.value}
             missing = [i for i in ids if i not in cards]
             if missing:
@@ -51,14 +49,14 @@ class ReviewQueries:
                 if not plans.is_success or not settings.is_success:
                     return plans if not plans.is_success else settings
                 s = settings.value
-                text = CardText(s.language if s else "en", s.home_currency if s else None, self._currencies)
-                cards |= {p.id: self._plans.build(p, text) for p in plans.value}
+                cards |= {p.id: self._plans.build(p, CardWording(s.home_currency if s else None))
+                          for p in plans.value}
         return Result.ok([cards[i] for i in dict.fromkeys(ids) if i in cards])
 
     async def card(self, review_item_id: str) -> Result[dict[str, Any], ErrorDetail]:
         found = await self.cards([review_item_id])
         if not found.is_success:
-            return found
+            return found.propagate()
         if not found.value:
             return Result.fail(ErrorType.NOT_FOUND, ErrorDetail("not_found", "Review item not found.",
                                                                 {"id": review_item_id}))
@@ -83,11 +81,11 @@ class ReviewQueries:
         async with self._units.read() as uow:
             found = await uow.review_items.find(where, order_by=["-resolved_at"])
             if not found.is_success:
-                return found
+                return found.propagate()
             mine = [i for i in found.value if (i.resolution_json or {}).get("decided_by") == "agent"]
             cards = await self._render(uow, mine)
         if not cards.is_success:
-            return cards
+            return cards.propagate()
         decisions: dict[str, dict[str, Any]] = {}
         for item, card in zip(mine, cards.value):
             group_id = (item.resolution_json or {}).get("group_id")
@@ -107,7 +105,7 @@ class ReviewQueries:
     async def _render(self, uow: IUnitOfWork, items: list[ReviewItem]) -> Result[list[dict[str, Any]], ErrorDetail]:
         ctx = await self._context(uow, items)
         if not ctx.is_success:
-            return ctx
+            return ctx.propagate()
         return Result.ok([self._builder.build(item, ctx.value) for item in items])
 
     async def _context(self, uow: IUnitOfWork, items: list[ReviewItem]) -> Result[CardContext, ErrorDetail]:
@@ -116,13 +114,13 @@ class ReviewQueries:
         categories = await uow.categories.find(Filter.all())
         for found in (settings, accounts, categories):
             if not found.is_success:
-                return found
+                return found.propagate()
         s = settings.value
-        ctx = CardContext(text=CardText(s.language if s else "en", s.home_currency if s else None, self._currencies),
+        ctx = CardContext(text=CardWording(s.home_currency if s else None),
                           accounts={a.id: a for a in accounts.value}, categories={c.id: c for c in categories.value})
         targets = await self._targets(uow, items)
         if not targets.is_success:
-            return targets
+            return targets.propagate()
         ctx.review_items = targets.value
         everything = items + list(targets.value.values())
         movement_ids = {i for item in everything for i in item.subject_json.get("record_ids", [])}
@@ -133,7 +131,7 @@ class ReviewQueries:
             evidence = await uow.evidence.find(Filter.all().and_("movement_id", FilterOp.IN, sorted(movement_ids)))
             for found in (movements, evidence):
                 if not found.is_success:
-                    return found
+                    return found.propagate()
             ctx.movements = {m.id: m for m in movements.value}
             for e in evidence.value:
                 ctx.evidence.setdefault(e.movement_id, []).append(e)
@@ -144,14 +142,14 @@ class ReviewQueries:
             groups = await uow.equivalences.find(Filter.all().and_("id", FilterOp.IN, record_ids))
             for found in (products, hints, groups):
                 if not found.is_success:
-                    return found
+                    return found.propagate()
             ctx.items = {i.id: i for i in products.value}
             ctx.hints = {h.id: h for h in hints.value}
             ctx.equivalences = {g.id: g for g in groups.value}
         if message_ids:
             documents = await uow.documents.find(Filter.all().and_("message_id", FilterOp.IN, sorted(set(message_ids))))
             if not documents.is_success:
-                return documents
+                return documents.propagate()
             ctx.documents = {d.message_id: d for d in documents.value if d.message_id}
         return Result.ok(ctx)
 

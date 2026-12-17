@@ -13,6 +13,7 @@ import { MovementsApi } from "../api/MovementsApi";
 import { AccountsApi } from "../api/AccountsApi";
 import { HistoryApi } from "../api/HistoryApi";
 import { AnalysisApi } from "../api/AnalysisApi";
+import { FeedbackApi } from "../api/FeedbackApi";
 
 /** The API clients and the event stream, built once for the whole app. */
 export class AppServices {
@@ -29,6 +30,7 @@ export class AppServices {
   readonly accounts = new AccountsApi(this.client);
   readonly history = new HistoryApi(this.client);
   readonly analysis = new AnalysisApi(this.client);
+  readonly feedback = new FeedbackApi(this.client);
   readonly events = new EventStream();
 }
 

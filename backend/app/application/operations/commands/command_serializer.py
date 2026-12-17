@@ -12,22 +12,23 @@ from app.application.operations.commands.catalog import (
     SetCategoryActiveCommand,
     UpdateSettingsCommand,
 )
-from app.application.operations.commands.movements import (
-    AttachEvidenceCommand,
-    EditFieldsCommand,
-    LinkCommand,
-    RegisterMovementsCommand,
-    RestoreCommand,
-    SetTypeCommand,
-    SoftDeleteCommand,
-    UnlinkCommand,
-)
 from app.application.operations.commands.classification import (
     ClassifyCommand,
     CreateEquivalenceGroupCommand,
     DeleteEquivalenceGroupCommand,
     DeleteHintCommand,
     UpdateHintCommand,
+)
+from app.application.operations.commands.movements import (
+    AttachEvidenceCommand,
+    EditFieldsCommand,
+    LinkCommand,
+    RegisterMovementsCommand,
+    ReplaceItemsCommand,
+    RestoreCommand,
+    SetTypeCommand,
+    SoftDeleteCommand,
+    UnlinkCommand,
 )
 from app.shared.dataclass_codec import DataclassCodec
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -38,6 +39,7 @@ COMMAND_TYPES: dict[str, type] = {
         RegisterMovementsCommand,
         AttachEvidenceCommand,
         EditFieldsCommand,
+        ReplaceItemsCommand,
         SetTypeCommand,
         SoftDeleteCommand,
         RestoreCommand,
@@ -82,7 +84,7 @@ class CommandSerializer:
             for item in data.get("commands", []):
                 parsed = self.from_json(item)
                 if not parsed.is_success:
-                    return parsed
+                    return parsed.propagate()
                 commands.append(parsed.value)
             return Result.ok(BulkCommand(label=str(data.get("label", "")), commands=commands))
         command_type = COMMAND_TYPES.get(str(name))

@@ -7,7 +7,7 @@ from app.application.operations.commands.catalog import UpdateSettingsCommand
 from app.application.operations.context import Context
 from app.application.operations.operations_service import OperationsService
 from app.application.settings.capabilities_service import CapabilitiesService, CapabilityInput, CapabilityView
-from app.domain.models.enums import Actor, Capability, Lifecycle, Mode, PersistenceKind, StorageKind, TriggerType
+from app.domain.models.enums import Actor, Capability, Lifecycle, Mode, StorageKind, TriggerType
 from app.domain.models.filter import Filter
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.clock import Clock
@@ -23,7 +23,7 @@ class AccountOption:
 
 @dataclass(frozen=True)
 class SettingsView:
-    """`GET /settings` (api.md). Keys only masked (AD-10); store and storage are read-only (architecture.md §3)."""
+    """`GET /settings` (api.md). Keys only masked (AD-10); storage is read-only (architecture.md §3)."""
 
     mode: Mode
     default_account_id: str | None
@@ -32,7 +32,6 @@ class SettingsView:
     timezone: str | None
     language: str
     ocr_languages: str
-    persistence: PersistenceKind
     storage: StorageKind
     debug_tracing_until: datetime | None
     records_exist: bool                  # drives the FR-SET-3 warning
@@ -75,26 +74,26 @@ class SettingsService:
             movements = await uow.movements.find(Filter.where(lifecycle=Lifecycle.ACTIVE), limit=1)
         for found in (settings, accounts, movements):
             if not found.is_success:
-                return found
+                return found.propagate()
         s = settings.value
         if s is None:
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("setup_required", "Finish setting up the app first."))
         capabilities = await self._capabilities.view()
         if not capabilities.is_success:
-            return capabilities
+            return capabilities.propagate()
         tracing = s.debug_tracing_until if s.debug_tracing_until and s.debug_tracing_until > self._clock.now() else None
         return Result.ok(SettingsView(
             mode=s.mode, default_account_id=s.default_account_id,
             accounts=[AccountOption(a.id, a.name, a.kind.value) for a in accounts.value],
             home_currency=s.home_currency, timezone=s.timezone, language=s.language,
             ocr_languages=s.ocr_languages,
-            persistence=s.persistence, storage=s.storage, debug_tracing_until=tracing,
+            storage=s.storage, debug_tracing_until=tracing,
             records_exist=bool(movements.value), capabilities=capabilities.value))
 
     async def update(self, change: SettingsChange) -> Result[SettingsView, ErrorDetail]:
         current = await self.view()
         if not current.is_success:
-            return current
+            return current.propagate()
         currency = change.home_currency.strip().upper() if change.home_currency else None
         if (currency and currency != current.value.home_currency and current.value.records_exist
                 and not change.confirm_currency_change):
@@ -105,11 +104,11 @@ class SettingsService:
         if change.capabilities:
             configured = await self._capabilities.configure(change.capabilities)
             if not configured.is_success:
-                return configured
+                return configured.propagate()
         command = UpdateSettingsCommand(mode=change.mode, default_account_id=change.default_account_id,
                                         home_currency=currency, timezone=change.timezone, language=change.language,
                                         ocr_languages=change.ocr_languages, debug_tracing=change.debug_tracing)
         saved = await self._operations.execute(command, Context(Actor.USER_DASHBOARD, TriggerType.DASHBOARD))
         if not saved.is_success:
-            return saved
+            return saved.propagate()
         return await self.view()

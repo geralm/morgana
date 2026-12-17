@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from backup_fixture import BackupFixture
+
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 
@@ -16,7 +17,7 @@ class RefusingStorage:
 
 
 def test_failed_restore_keeps_previous_data(api, tmp_path):
-    api.setup_owner("sqlite")
+    api.setup_owner()
     instance = BackupFixture(api)
     instance.fill()
     backup, backed_up = instance.backup(), instance.state()

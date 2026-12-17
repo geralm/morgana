@@ -1,18 +1,15 @@
 """DL-152, FR-DEL-1, FR-DEL-4: deleting the account through the only deleting route removes everything the instance
-holds (the store, the store choice, saved secrets, traces, stored files), the old login stops working, setup is
+holds (the store, saved secrets, traces, stored files), the old login stops working, setup is
 required again, and a fresh setup starts empty. Kept: only `secret.key` and the process lock. Real app over HTTP."""
 from __future__ import annotations
 
 import asyncio
 
-import pytest
-
 from tests.conftest import ApiHarness
 
 
-@pytest.mark.parametrize("store", ["csv", "sqlite"])
-def test_account_purge_erases_everything(api: ApiHarness, store: str) -> None:
-    api.setup_owner(store)
+def test_account_purge_erases_everything(api: ApiHarness) -> None:
+    api.setup_owner()
     assert api.login(api.client).status_code == 200
     assert api.client.post("/api/movements", json={"type": "expense", "amount": "12,50",
                                                    "date": "2026-12-01", "note": "lunch"}).status_code == 201
@@ -31,13 +28,12 @@ def test_account_purge_erases_everything(api: ApiHarness, store: str) -> None:
     done = api.client.post(f"/api/purge/{prepared.json()['id']}/confirm", json={"confirm": "DELETE"})
     assert done.status_code == 200, done.text
 
-    assert sorted(p.name for p in api.data_dir.iterdir()) == [".lock", "secret.key"]
+    assert sorted(p.name for p in api.data_dir.iterdir()) == [".lock"]   # the key is on its own volume
     assert list(files_dir.iterdir()) == []
-    assert api.client.get("/api/setup/status").json() == {"owner_exists": False, "capabilities_configured": [],
-                                                          "persistence": None}
+    assert api.client.get("/api/setup/status").json() == {"owner_exists": False, "capabilities_configured": []}
     assert stale.get("/api/settings").status_code == 409   # setup required
 
-    api.setup_owner("csv" if store == "sqlite" else "sqlite")   # a fresh start, any store
+    api.setup_owner()   # a fresh start
     assert api.login(api.client).status_code == 200
     assert api.client.get("/api/movements").json()["movements"] == []
     assert stale.get("/api/settings").status_code == 401   # the old login does not open the new instance

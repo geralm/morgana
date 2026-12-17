@@ -4,12 +4,15 @@ import argparse
 import asyncio
 import json
 import os
+from pathlib import Path
 from typing import Any
 
 from app.application.operations.audited_writer import REPOSITORIES
 from app.application.operations.context import Context
 from app.config.bootstrap_config import BootstrapConfig
-from app.devtools.parity_scenario import ParityScenario
+from app.devtools.login_setter import LoginSetter
+from app.devtools.openapi_writer import OpenApiWriter
+from app.devtools.restore_drill import RestoreDrill
 from app.devtools.sandbox_check import SandboxCheck
 from app.domain.models.enums import Actor, TriggerType
 from app.domain.models.filter import Filter
@@ -25,8 +28,10 @@ class DevCli:
       python -m app.devtools run [--actor agent|user_chat|user_dashboard] '<command JSON>'
       python -m app.devtools list <table> [--all]
       python -m app.devtools history <record id>
-      python -m app.devtools parity
       python -m app.devtools sandbox-check
+      python -m app.devtools restore-drill <backup.mor>
+      python -m app.devtools openapi <path>
+      python -m app.devtools set-login [--email <address>]   (asks for the new password)
     Command JSON uses the serializer's shape, e.g.
       {"command": "register_movements", "movements": [{"type": "expense", "date": "2026-12-03",
        "date_status": "confirmed", "amount_minor": 1200, "amount_status": "confirmed"}]}
@@ -44,32 +49,50 @@ class DevCli:
         listing.add_argument("--all", action="store_true", help="include soft-deleted rows")
         history = sub.add_parser("history", help="print the audit entries of a record")
         history.add_argument("record_id")
-        sub.add_parser("parity", help="run the CSV/SQLite parity scenario on temporary stores")
         sub.add_parser("sandbox-check", help="check the Python sandbox's limits and refusals (run in the backend image)")
+        drill = sub.add_parser("restore-drill", help="restore a backup into temporary folders and compare (live data untouched)")
+        drill.add_argument("backup", type=Path)
+        schema = sub.add_parser("openapi", help="write the API schema the frontend types come from (no live data opened)")
+        schema.add_argument("path", type=Path)
+        login = sub.add_parser("set-login", help="set the user's email and a new password; ends every session (DL-173)")
+        login.add_argument("--email", default=None)
         args = parser.parse_args(argv)
         return asyncio.run(self._dispatch(args))
 
     async def _dispatch(self, args: argparse.Namespace) -> int:
-        if args.action == "parity":
-            report = await ParityScenario().run()
-            self._print(report)
-            return 0 if report["identical"] else 1
         if args.action == "sandbox-check":
             checked = await SandboxCheck().run()
             self._print(checked)
             return 0 if checked["passed"] else 1
+        if args.action == "openapi":
+            written = OpenApiWriter().write(args.path)
+            self._print({"paths": written.value} if written.is_success else {"error": written.error_details.code})
+            return 0 if written.is_success else 2
+        if args.action == "restore-drill":
+            drilled = await RestoreDrill().run(args.backup)
+            if not drilled.is_success:
+                self._print({"error": drilled.error_details.code, "message": drilled.error_details.message})
+                return 2
+            self._print(drilled.value)
+            return 0 if drilled.value["passed"] else 1
         container = Container(BootstrapConfig.from_env(os.environ).value)
         started = container.start()
         if not started.is_success:
             self._print({"error": started.error_details.code, "message": started.error_details.message})
             return 2
-        if not container.instance_store.is_open():   # the store is chosen at setup (DL-37)
+        if not container.instance_store.is_open():   # setup creates the store (DL-37)
             self._print({"error": "setup_required", "message": "Finish setup in the app first."})
             return 2
         if args.action == "run":
             return await self._run(container, args.command_json, Actor(args.actor))
         if args.action == "list":
             return await self._list(container, args.table, args.all)
+        if args.action == "set-login":
+            done = await LoginSetter().run(container, args.email)
+            self._print(done.value if done.is_success else {"error": done.error_details.code,
+                                                             "message": done.error_details.message,
+                                                             "details": done.error_details.details})
+            return 0 if done.is_success else 1
         return await self._history(container, args.record_id)
 
     async def _run(self, container: Container, command_json: str, actor: Actor) -> int:

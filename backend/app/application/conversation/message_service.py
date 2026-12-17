@@ -10,7 +10,7 @@ from app.application.operations.commands.intake import RecordDocumentCommand
 from app.application.operations.context import Context
 from app.application.operations.operations_service import OperationsService
 from app.domain.models.conversation import ConversationMessage
-from app.domain.models.enums import PlanStatus, Actor, Lifecycle, MessageRole, Mode, ReviewStatus, TriggerType
+from app.domain.models.enums import Actor, Lifecycle, MessageRole, Mode, PlanStatus, ReviewStatus, TriggerType
 from app.domain.models.filter import Filter
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.clock import Clock
@@ -69,19 +69,19 @@ class MessageService:
                 {"fields": ["text"]}))
         counted = self._uploads.check_count(len(files))
         if not counted.is_success:
-            return counted
+            return counted.propagate()
         incoming: list[IncomingFile] = []
         for filename, data in files:
             mime = self._uploads.check_file(filename, data)
             if not mime.is_success:
-                return mime
+                return mime.propagate()
             name = (filename or "file").rsplit("/", 1)[-1][:UploadPolicy.MAX_NAME]
             incoming.append(IncomingFile(self._ids.new_id(), name, mime.value, data))
         answers_plan = False
         if review_item_id is not None:
             answerable = await self._open_card(review_item_id)
             if not answerable.is_success:
-                return answerable
+                return answerable.propagate()
             answers_plan = answerable.value
         message_id, reply_id = self._ids.new_id(), self._ids.new_id()
         document_id: str | None = None
@@ -89,12 +89,12 @@ class MessageService:
             recorded = await self._operations.execute(RecordDocumentCommand(message_id=message_id, text=text),
                                                       Context(Actor.SYSTEM, TriggerType.MESSAGE, message_id))
             if not recorded.is_success:
-                return recorded
+                return recorded.propagate()
             document_id = recorded.value.created_ids[0]
         ids = ([document_id] if document_id else []) + [f.document_id for f in incoming]
         stored = await self._store.add(message_id, MessageRole.USER, text, document_ids=ids)
         if not stored.is_success:
-            return stored
+            return stored.propagate()
         return Result.ok(AcceptedMessage(message_id, reply_id, document_id, stored.value.content, review_item_id,
                                          tuple(incoming), answers_plan))
 
@@ -104,7 +104,7 @@ class MessageService:
             found = await uow.review_items.get(review_item_id)
             plan = await uow.plans.get(review_item_id) if found.is_success and found.value is None else None
         if not found.is_success:
-            return found
+            return found.propagate()
         if plan is not None and plan.is_success and plan.value is not None:
             if plan.value.status is not PlanStatus.DRAFT:
                 return Result.fail(ErrorType.CONFLICT, ErrorDetail("not_open", "This plan already ran.",
@@ -126,9 +126,9 @@ class MessageService:
             settings = await uow.settings.get()
             accounts = await uow.accounts.find(Filter.where(lifecycle=Lifecycle.ACTIVE), order_by=["name"])
         if not settings.is_success:
-            return settings
+            return settings.propagate()
         if not accounts.is_success:
-            return accounts
+            return accounts.propagate()
         s = settings.value
         if s is None or not s.home_currency:
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("setup_required", "Finish setting up the app first."))

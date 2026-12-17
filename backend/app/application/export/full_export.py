@@ -40,12 +40,12 @@ class FullExport:
                 if table.single:
                     found = await repository.get()
                     if not found.is_success:
-                        return found
+                        return found.propagate()
                     rows[table.name] = [found.value] if found.value is not None else []
                 else:
                     found = await repository.find(Filter.all())
                     if not found.is_success:
-                        return found
+                        return found.propagate()
                     rows[table.name] = found.value
         files: list[dict[str, Any]] = []
         with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as archive:

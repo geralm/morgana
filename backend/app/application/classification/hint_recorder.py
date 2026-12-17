@@ -22,7 +22,7 @@ class HintRecorder:
                      origin_record_id: str | None) -> Result[Hint, ErrorDetail]:
         found = await hc.uow.hints.find(Filter.where(key_type=key.key_type, key_norm=key.key_norm))
         if not found.is_success:
-            return found
+            return found.propagate()
         now = hc.clock.now()
         if not found.value:
             hint = Hint(id=hc.ids.new_id(), key_type=key.key_type, key_norm=key.key_norm, category_id=category_id,

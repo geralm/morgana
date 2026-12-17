@@ -5,10 +5,10 @@ from dataclasses import dataclass, field
 from app.application.query.analysis_filters import AnalysisFilters
 from app.domain.models.account import Account
 from app.domain.models.category import Category
-from app.domain.models.classification import EquivalenceGroup, EquivalenceMember
+from app.domain.models.classification import EquivalenceGroup
 from app.domain.models.enums import HintKeyType, Lifecycle, MovementType
 from app.domain.models.filter import Filter
-from app.domain.models.movement import Item, Movement, ReceiptDiscount
+from app.domain.models.movement import Item, Movement
 from app.domain.rules.spending_rule import SpendingRule
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -79,7 +79,7 @@ class AnalysisDataset:
             }
         for found in reads.values():
             if not found.is_success:
-                return found
+                return found.propagate()
         v = {k: r.value for k, r in reads.items()}
         accounts = {a.id: a for a in v["accounts"]}
         account_id: str | None = None

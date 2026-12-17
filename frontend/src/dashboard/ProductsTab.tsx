@@ -45,6 +45,7 @@ export function ProductsTab() {
   const [error, setError] = useState<ApiError | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renamed, setRenamed] = useState<{ name: string; groupId: string } | null>(null);
+  const [search, setSearch] = useState("");
   const rowKey = (p: ProductRow) => p.equivalence_group_id ?? p.key;
 
   const load = useCallback(async () => {
@@ -60,22 +61,35 @@ export function ProductsTab() {
   if (adding) return <ProductFormView onDone={() => { setAdding(false); void load(); }} />;
   if (open && ranked) return <PriceHistory product={open} currency={ranked.answer.currency} onBack={() => setOpen(null)} />;
   const left = ranked ? Number((ranked.answer.excluded_pending as { count?: number }).count ?? 0) : 0;
+  // DL-175: the search only hides rows of the engine's answer; it changes no figure
+  const needle = search.trim().toLowerCase();
+  const shown = !ranked ? [] : !needle ? ranked.rows
+    : ranked.rows.filter((p) => [p.key, ...p.texts].some((t) => t.toLowerCase().includes(needle)));
   return (
     <div className="products">
-      <div className="row between products-head">
-      <div className="segmented" role="radiogroup" aria-label={i18n.t("products.rankBy")}>
-        {(["count", "amount"] as const).map((m) => (
-          <button key={m} type="button" role="radio" aria-checked={metric === m} className={metric === m ? "current" : ""}
-            onClick={() => setMetric(m)}>{i18n.t(`products.metric.${m}`)}</button>
-        ))}
-      </div>
+      <div className="row products-head">
+        <label className="products-search">
+          {i18n.t("products.search")}
+          <input type="search" value={search} placeholder={i18n.t("products.searchHint")}
+            onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        <div className="products-sort">
+          <span id="products-sort-label">{i18n.t("products.rankBy")}</span>
+          <div className="segmented" role="radiogroup" aria-labelledby="products-sort-label">
+            {(["count", "amount"] as const).map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={metric === m} className={metric === m ? "current" : ""}
+                onClick={() => setMetric(m)}>{i18n.t(`products.metric.${m}`)}</button>
+            ))}
+          </div>
+        </div>
         <button type="button" className="primary" onClick={() => setAdding(true)}>+ {i18n.t("products.add")}</button>
       </div>
       <ErrorText error={error} />
       {ranked && ranked.rows.length === 0 && <p className="muted">{i18n.t("products.none")}</p>}
-      {ranked && ranked.rows.length > 0 && (
+      {ranked && ranked.rows.length > 0 && shown.length === 0 && <p className="muted">{i18n.t("products.noMatch")}</p>}
+      {ranked && shown.length > 0 && (
         // owner testing note 3: one row per product, its figures in columns; the product opens its price history
-        <div className="table-scroll">
+        <div className="table-scroll table-card">
           <table className="data-table products-table">
             <thead>
               <tr>
@@ -86,7 +100,7 @@ export function ProductsTab() {
               </tr>
             </thead>
             <tbody>
-              {ranked.rows.map((p) => (
+              {shown.map((p) => (
                 <tr key={rowKey(p)} onClick={() => renaming === null && setOpen(p)}>
                   <th scope="row" className="product-cell">
                     {renaming === rowKey(p) ? (

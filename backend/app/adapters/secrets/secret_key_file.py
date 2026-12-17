@@ -11,10 +11,11 @@ from app.shared.result import ErrorDetail, ErrorType, Result
 
 
 class SecretKeyFile:
-    """The instance key (architecture.md §4): 32 random bytes in `<data>/secret.key`, mode 0600.
+    """The instance key (architecture.md §4): 32 random bytes in `<keys>/secret.key`, mode 0600 (DL-162).
 
     Created at first start, then only read. Shared by the secret store and file encryption (DL-14).
-    Losing this file makes the secrets and stored documents unreadable: it is part of the `data` backup.
+    Losing this file makes the secrets and stored documents unreadable: back up the `keys` volume, kept apart
+    from the `data` and `files` volumes.
     """
 
     def __init__(self, path: Path) -> None:

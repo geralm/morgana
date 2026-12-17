@@ -3,6 +3,7 @@ from __future__ import annotations
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
 from langchain_openai import ChatOpenAI
+
 from app.adapters.llm.provider_gate import ProviderGate
 
 

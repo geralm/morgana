@@ -2,6 +2,7 @@ import { createContext, useContext, useState } from "react";
 import { useServices } from "../shell/AppServices";
 import { ErrorText } from "../shell/ErrorText";
 import { useI18n } from "../shared/i18n/I18n";
+import { useMessageText } from "../shared/i18n/MessageText";
 import type { ApiError, Mode, PlanStep, ReviewCard } from "../types/api";
 
 /** Tells the chat the mode the owner chose on a plan card: it stays (FR-MOD-4). */
@@ -16,6 +17,7 @@ export function PlanCard({ card, outdated, onChanged, onAnswer }: {
   onAnswer?: (card: ReviewCard) => void;
 }) {
   const i18n = useI18n();
+  const words = useMessageText();
   const services = useServices();
   const setMode = useContext(ChatModeContext);
   const [busy, setBusy] = useState(false);
@@ -39,9 +41,9 @@ export function PlanCard({ card, outdated, onChanged, onAnswer }: {
   }
 
   return (
-    <article className={`review-card plan-card ${open ? "" : "closed"}`} aria-label={card.title}>
-      <h3>{card.title}</h3>
-      {card.body && <p className="card-body">{card.body}</p>}
+    <article className={`review-card plan-card ${open ? "" : "closed"}`} aria-label={words.text(card.title)}>
+      <h3>{words.text(card.title)}</h3>
+      {card.body !== null && words.text(card.body) && <p className="card-body">{words.text(card.body)}</p>}
       <ol className="plan-steps">
         {steps.map((step) => (
           <li key={step.step_id}>
@@ -51,18 +53,18 @@ export function PlanCard({ card, outdated, onChanged, onAnswer }: {
         ))}
       </ol>
       {outdated && <p className="muted card-state">{i18n.t("card.updatedBelow")}</p>}
-      {!outdated && card.status === "resolved" && <p className="card-state">✓ {card.resolution?.label}</p>}
+      {!outdated && card.status === "resolved" && <p className="card-state">✓ {words.text(card.resolution?.label)}</p>}
       {open && (
         <div className="row wrap">
           {card.options.filter((o) => o.id !== "refine").map((option) => (
             <button key={option.id} type="button" className={option.primary ? "primary" : ""} disabled={busy}
               onClick={() => void run(option.id as "automatic" | "pilot")}>
-              {option.label}
+              {words.text(option.label)}
             </button>
           ))}
           {onAnswer && card.options.some((o) => o.id === "refine") && (
             <button type="button" disabled={busy} onClick={() => onAnswer(card)}>
-              {card.options.find((o) => o.id === "refine")!.label}
+              {words.text(card.options.find((o) => o.id === "refine")!.label)}
             </button>
           )}
         </div>

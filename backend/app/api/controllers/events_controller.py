@@ -3,12 +3,13 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Request
+from fastapi import Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
 
+from app.api.contract_router import ContractRouter
 from app.api.session_cookie import SessionCookie
-from app.application.auth.auth_service import AuthService
+from app.application.auth.session_issuer import SessionIssuer
 from app.application.events.event_log import EventLog, LoggedEvent
 
 
@@ -22,12 +23,12 @@ class EventsController:
 
     HEARTBEAT_SECONDS = 15.0
 
-    def __init__(self, log: EventLog, auth: AuthService, cookie: SessionCookie) -> None:
+    def __init__(self, log: EventLog, auth: SessionIssuer, cookie: SessionCookie) -> None:
         self._log = log
         self._auth = auth
         self._cookie = cookie
-        self.router = APIRouter(prefix="/api", tags=["events"])
-        self.router.add_api_route("/events", self.events, methods=["GET"])
+        self.router = ContractRouter(prefix="/api", tags=["events"])
+        self.router.add_api_route("/events", self.events, methods=["GET"], response_model=None)
 
     async def events(self, request: Request) -> StreamingResponse:
         last_id = request.headers.get("last-event-id") or request.query_params.get("last_event_id")

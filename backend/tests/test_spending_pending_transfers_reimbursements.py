@@ -3,12 +3,13 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from conftest import TODAY
+
 from app.application.operations.commands.catalog import CreateAccountCommand
 from app.application.operations.commands.classification import Classification, ClassifyCommand
 from app.application.operations.commands.movements import NewItem, NewMovement, RegisterMovementsCommand
 from app.application.query.analysis_filters import AnalysisFilters
 from app.domain.models.enums import AccountKind, MovementType, ValueStatus
-from conftest import TODAY
 
 C, P = ValueStatus.CONFIRMED, ValueStatus.PENDING
 

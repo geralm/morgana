@@ -17,5 +17,5 @@ class CatalogSeeder:
     async def ensure_seeded(self) -> Result[None, ErrorDetail]:
         done = await self._operations.execute(SeedCatalogCommand(), Context(Actor.SYSTEM, TriggerType.SYSTEM))
         if not done.is_success:
-            return done
+            return done.propagate()
         return Result.ok(None)

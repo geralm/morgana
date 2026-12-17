@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Morgana feedback relay (DL-175); no dependencies. Tests: node --test"
+}

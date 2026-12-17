@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.catalog_schemas import AccountList, EquivalenceList
+from app.api.schemas.operation_schemas import WriteResult
 from app.api.write_response import WriteResponse
 from app.application.catalog.catalog_queries import CatalogQueries
 from app.application.dashboard.dashboard_writes import DashboardWrites
@@ -47,14 +49,14 @@ class AccountsController:
         self._writes = writes
         self._answer = answer
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api", tags=["accounts"])
-        self.router.add_api_route("/accounts", self.accounts, methods=["GET"])
-        self.router.add_api_route("/accounts", self.create_account, methods=["POST"])
-        self.router.add_api_route("/accounts/{account_id}", self.patch_account, methods=["PATCH"])
-        self.router.add_api_route("/equivalences", self.equivalences, methods=["GET"])
-        self.router.add_api_route("/equivalences", self.create_group, methods=["POST"])
-        self.router.add_api_route("/equivalences/{group_id}", self.patch_group, methods=["PATCH"])
-        self.router.add_api_route("/equivalences/{group_id}", self.delete_group, methods=["DELETE"])
+        self.router = ContractRouter(prefix="/api", tags=["accounts"])
+        self.router.add_api_route("/accounts", self.accounts, methods=["GET"], response_model=AccountList)
+        self.router.add_api_route("/accounts", self.create_account, methods=["POST"], response_model=WriteResult, status_code=201)
+        self.router.add_api_route("/accounts/{account_id}", self.patch_account, methods=["PATCH"], response_model=WriteResult)
+        self.router.add_api_route("/equivalences", self.equivalences, methods=["GET"], response_model=EquivalenceList)
+        self.router.add_api_route("/equivalences", self.create_group, methods=["POST"], response_model=WriteResult, status_code=201)
+        self.router.add_api_route("/equivalences/{group_id}", self.patch_group, methods=["PATCH"], response_model=WriteResult)
+        self.router.add_api_route("/equivalences/{group_id}", self.delete_group, methods=["DELETE"], response_model=WriteResult)
 
     async def accounts(self) -> JSONResponse:
         found = await self._queries.accounts()

@@ -8,7 +8,7 @@ from app.shared.clock import FixedClock
 
 
 def test_sixth_failed_login_within_a_minute_is_refused(api) -> None:  # type: ignore[no-untyped-def]
-    api.setup_owner("csv")
+    api.setup_owner()
     browser = api.new_client()
     for _ in range(5):
         assert api.login(browser, "wrong password").status_code == 401

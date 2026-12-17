@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import Request, Response
 
-from app.application.auth.auth_service import AuthService, IssuedSession
+from app.application.auth.session_issuer import IssuedSession, SessionIssuer
 
 
 class SessionCookie:
@@ -18,7 +18,7 @@ class SessionCookie:
         return request.cookies.get(self.NAME)
 
     def set(self, response: Response, request: Request, issued: IssuedSession) -> None:
-        response.set_cookie(self.NAME, issued.token, max_age=int(AuthService.LIFETIME.total_seconds()),
+        response.set_cookie(self.NAME, issued.token, max_age=int(SessionIssuer.LIFETIME.total_seconds()),
                             path=self.PATH, httponly=True, samesite="strict", secure=self._is_https(request))
 
     def clear(self, response: Response, request: Request) -> None:

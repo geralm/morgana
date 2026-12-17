@@ -1,4 +1,4 @@
-import type { AcceptedMessage, ApiResult, ChatMessage } from "../types/api";
+import type { AcceptedMessage, ApiResult, ChatMessage, ConversationView } from "../types/api";
 import type { ApiClient } from "./ApiClient";
 
 /** `/api/messages` (api.md): text and/or files (FR-CAP-1), optionally answering an open card in words (FR-REV-4). */
@@ -15,6 +15,11 @@ export class MessagesApi {
       form.append("review_item_id", reviewItemId);
     }
     return this.client.postForm("/messages", form);
+  }
+
+  /** DL-175: the current conversation, for its title. */
+  conversation(): Promise<ApiResult<ConversationView>> {
+    return this.client.get("/conversations/current");
   }
 
   page(limit = 30, before?: string): Promise<ApiResult<{ messages: ChatMessage[] }>> {

@@ -1,0 +1,41 @@
+# Release candidate (DL-168): on main, the whole suite must pass before the images are built.
+# Only a commit with both green is a candidate to deploy. Deploying stays manual (README: Update).
+name: candidate
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Backend, all tests
+        working-directory: backend
+        run: uv sync --frozen && uv run --frozen pytest -q -p no:cacheprovider
+      - name: Frontend, all tests
+        working-directory: frontend
+        run: corepack enable && pnpm install --frozen-lockfile && pnpm test
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
+  images:
+    needs: full-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Backend image
+        run: docker build -t morgana-backend:${{ github.sha }} backend
+      - name: Frontend image
+        run: docker build -t morgana-frontend:${{ github.sha }} frontend

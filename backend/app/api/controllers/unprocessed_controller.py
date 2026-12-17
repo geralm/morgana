@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import Query
 from fastapi.responses import JSONResponse
 
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.message_schemas import AcceptedReply
+from app.api.schemas.unprocessed_schemas import UnprocessedClosed, UnprocessedList
 from app.application.operations.commands.intake import DismissUnprocessedCommand, ResolveUnprocessedCommand
 from app.application.operations.context import Context
 from app.application.operations.operations_service import OperationsService
@@ -25,11 +28,11 @@ class UnprocessedController:
         self._retry = retry
         self._operations = operations
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api/unprocessed", tags=["unprocessed"])
-        self.router.add_api_route("", self.list, methods=["GET"])
-        self.router.add_api_route("/{unprocessed_id}/retry", self.retry, methods=["POST"])
-        self.router.add_api_route("/{unprocessed_id}/dismiss", self.dismiss, methods=["POST"])
-        self.router.add_api_route("/{unprocessed_id}/resolve", self.resolve, methods=["POST"])
+        self.router = ContractRouter(prefix="/api/unprocessed", tags=["unprocessed"])
+        self.router.add_api_route("", self.list, methods=["GET"], response_model=UnprocessedList)
+        self.router.add_api_route("/{unprocessed_id}/retry", self.retry, methods=["POST"], response_model=AcceptedReply, status_code=202)
+        self.router.add_api_route("/{unprocessed_id}/dismiss", self.dismiss, methods=["POST"], response_model=UnprocessedClosed)
+        self.router.add_api_route("/{unprocessed_id}/resolve", self.resolve, methods=["POST"], response_model=UnprocessedClosed)
 
     async def list(self, status: Literal["open", "all"] = Query("open")) -> JSONResponse:
         listed = await self._queries.list(UnprocessedStatus.OPEN if status == "open" else None)

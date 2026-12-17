@@ -45,13 +45,13 @@ class ClassificationFollowUps:
             return Result.ok(None)
         categories = await hc.categories()
         if not categories.is_success:
-            return categories
+            return categories.propagate()
         usable = {c.id: c for c in categories.value.values()
                   if c.lifecycle is Lifecycle.ACTIVE and c.kind is CategoryKind.CATEGORY}
         keys = {e.record.id: self._key(e.record) for e in todo}
         hints = await self._hints([k for k in keys.values() if k is not None], usable, hc)
         if not hints.is_success:
-            return hints
+            return hints.propagate()
         for entry in todo:
             record = entry.record
             key = keys[record.id]
@@ -80,5 +80,5 @@ class ClassificationFollowUps:
         found = await hc.uow.hints.find(Filter.where(lifecycle=Lifecycle.ACTIVE)
                                         .and_("key_norm", FilterOp.IN, sorted({k.key_norm for k in keys})))
         if not found.is_success:
-            return found
+            return found.propagate()
         return Result.ok({HintKey(h.key_type, h.key_norm): h.category_id for h in found.value if h.category_id in usable})

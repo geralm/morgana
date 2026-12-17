@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import datetime as dt
 
-from fastapi import APIRouter, Query
+from fastapi import Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
+from app.api.schemas.movement_schemas import MovementAnswer, MovementPage
+from app.api.schemas.operation_schemas import WriteResult
 from app.api.write_response import WriteResponse
 from app.application.dashboard.dashboard_writes import DashboardWrites, MovementForm, ProductForm
 from app.application.query.history_queries import HistoryQueries
@@ -55,14 +58,14 @@ class MovementsController:
         self._browser = browser
         self._history = history
         self._mapper = mapper
-        self.router = APIRouter(prefix="/api/movements", tags=["movements"])
-        self.router.add_api_route("", self.list, methods=["GET"])
-        self.router.add_api_route("/{movement_id}", self.get, methods=["GET"])
-        self.router.add_api_route("", self.create, methods=["POST"])
-        self.router.add_api_route("/product", self.create_product, methods=["POST"])
-        self.router.add_api_route("/{movement_id}", self.patch, methods=["PATCH"])
-        self.router.add_api_route("/{movement_id}", self.delete, methods=["DELETE"])
-        self.router.add_api_route("/{movement_id}/restore", self.restore, methods=["POST"])
+        self.router = ContractRouter(prefix="/api/movements", tags=["movements"])
+        self.router.add_api_route("", self.list, methods=["GET"], response_model=MovementPage)
+        self.router.add_api_route("/{movement_id}", self.get, methods=["GET"], response_model=MovementAnswer)
+        self.router.add_api_route("", self.create, methods=["POST"], response_model=WriteResult, status_code=201)
+        self.router.add_api_route("/product", self.create_product, methods=["POST"], response_model=WriteResult, status_code=201)
+        self.router.add_api_route("/{movement_id}", self.patch, methods=["PATCH"], response_model=WriteResult)
+        self.router.add_api_route("/{movement_id}", self.delete, methods=["DELETE"], response_model=WriteResult)
+        self.router.add_api_route("/{movement_id}/restore", self.restore, methods=["POST"], response_model=WriteResult)
 
     async def create(self, body: MovementBody) -> JSONResponse:
         return await self._answer.of(await self._writes.register(body.form()), 201)

@@ -4,6 +4,7 @@ from decimal import Decimal
 from enum import Enum
 from fractions import Fraction
 from math import floor
+from typing import Any
 
 from app.domain.models.enums import PackageSizeUnit, ValueStatus
 from app.domain.models.movement import Item
@@ -38,7 +39,7 @@ class PriceBasis:
     def price(self, item: Item, basis: Basis) -> Result[int, ErrorDetail]:
         quantity = self._quantity(item)
         if not quantity.is_success:
-            return quantity
+            return quantity.propagate()
         if basis is Basis.LISTED_UNIT_PRICE:
             if item.unit_price_minor is not None and item.unit_price_status in _COUNTED:
                 return Result.ok(item.unit_price_minor)
@@ -80,5 +81,5 @@ class PriceBasis:
         return floor(value + Fraction(1, 2)) if value >= 0 else -floor(-value + Fraction(1, 2))
 
     @staticmethod
-    def _out(code: str, field: str) -> Result[int, ErrorDetail]:
+    def _out(code: str, field: str) -> Result[Any, ErrorDetail]:   # a failure, for any price or quantity
         return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(code, "Not computable on this basis.", {"field": field}))

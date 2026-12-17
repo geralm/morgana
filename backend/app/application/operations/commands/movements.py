@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, ClassVar
 
+from app.application.operations.command_policy import CommandPolicy
 from app.domain.models.enums import (
     AccountSource,
     CurrencyChoice,
@@ -122,6 +123,15 @@ class EditFieldsCommand:
 
 
 @dataclass(frozen=True, kw_only=True)
+class ReplaceItemsCommand:
+    """DL-159: the products of a movement become those another document read; the old ones are soft-deleted."""
+
+    name: ClassVar[str] = "replace_items"
+    movement_id: str
+    items: list[NewItem]
+
+
+@dataclass(frozen=True, kw_only=True)
 class SetTypeCommand:
     name: ClassVar[str] = "set_type"
     movement_id: str
@@ -144,6 +154,7 @@ class RestoreCommand:
 @dataclass(frozen=True, kw_only=True)
 class LinkCommand:
     name: ClassVar[str] = "link"
+    policy: ClassVar[CommandPolicy] = CommandPolicy(proposes_on=frozenset({"VAL-2"}))
     kind: LinkKind
     from_movement_id: str        # the refund or reimbursement
     to_movement_id: str          # the expense

@@ -25,7 +25,7 @@ class SystemClock:
 class FixedClock:
     """A clock that returns a set instant, advanced only on request.
 
-    Used by the CSV/SQLite parity run (DL-25) so two runs produce identical records.
+    Used by the tests, so records carry known timestamps.
     """
 
     def __init__(self, instant: datetime) -> None:

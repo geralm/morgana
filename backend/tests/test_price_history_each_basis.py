@@ -6,10 +6,10 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
+from conftest import TODAY
 
 from app.application.operations.commands.movements import NewItem
 from app.domain.models.enums import PackageSizeUnit, ValueStatus
-from conftest import TODAY
 
 C, P = ValueStatus.CONFIRMED, ValueStatus.PENDING
 EXPECTED = {   # basis: (prices oldest first, pending, missing data by reason)

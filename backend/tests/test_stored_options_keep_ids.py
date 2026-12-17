@@ -2,8 +2,9 @@
 This id holds 13 digits in a row once dashes are ignored, so the masker would take it for a card number."""
 from __future__ import annotations
 
-from app.domain.models.enums import Mode, MovementType
 from conftest import TODAY
+
+from app.domain.models.enums import Mode, MovementType
 
 CARD_LIKE = "e7269686-0b97-4b5e-a4e9-3073536099"   # + two digits: every id made while the expense is registered
 

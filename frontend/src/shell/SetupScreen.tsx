@@ -1,8 +1,9 @@
+import { AuthFrame } from "./AuthFrame";
 import { useState, type FormEvent } from "react";
 import { BackupErrors } from "../shared/BackupErrors";
 import { LocaleDefaults } from "../shared/LocaleDefaults";
 import { useI18n } from "../shared/i18n/I18n";
-import type { ApiError, Persistence } from "../types/api";
+import type { ApiError } from "../types/api";
 import { Field } from "./Field";
 import { useServices } from "./AppServices";
 import { ErrorText } from "./ErrorText";
@@ -11,14 +12,14 @@ const defaults = new LocaleDefaults();
 const backupErrors = new BackupErrors();
 const MIN_PASSWORD = 8;
 
-/** First launch (FR-SET-1, DL-37, DL-38): password, store, currency and time zone. Logs the owner in.
- * Or restore a backup (DL-157): the backup's data with a new password, in the store chosen here. */
+/** First launch (FR-SET-1, DL-37, DL-38): email and password (DL-173), currency and time zone. Logs the user in.
+ * Or restore a backup (DL-157): the backup's data with a new email and password. */
 export function SetupScreen({ onDone }: { onDone: () => void }) {
   const i18n = useI18n();
   const services = useServices();
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
-  const [persistence, setPersistence] = useState<Persistence>("csv");
   const [currency, setCurrency] = useState(defaults.currency());
   const [timezone, setTimezone] = useState(defaults.timezone());
   const [error, setError] = useState<ApiError | string | null>(null);
@@ -36,15 +37,15 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
     setError(null);
     if (restoring) {
       if (!backup) return;
-      const restored = await services.setup.restore(backup, password, persistence);
+      const restored = await services.setup.restore(backup, email, password);
       setBusy(false);
       if (restored.ok) onDone();
       else setError(backupErrors.explain(restored.error, i18n));
       return;
     }
     const result = await services.setup.createOwner({
+      email,
       password,
-      persistence,
       home_currency: currency.trim().toUpperCase(),
       timezone: timezone.trim() || null,
       language: navigator.language || "en",
@@ -58,7 +59,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <main className="screen narrow">
+    <AuthFrame>
       <h1>{i18n.t("setup.title")}</h1>
       <p className="muted">{i18n.t("setup.intro")}</p>
       <fieldset className="setup-start">
@@ -75,10 +76,13 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
       <form onSubmit={submit} className="form">
         {restoring && (
           <Field label={i18n.t("setup.backupFile")} hint={i18n.t("setup.backupHint")}>
-            <input type="file" required accept=".zip,application/zip"
+            <input type="file" required accept=".mor,.zip,application/zip"
               onChange={(e) => setBackup(e.target.files?.[0] ?? null)} />
           </Field>
         )}
+        <Field label={i18n.t("setup.email")} hint={i18n.t("setup.emailHint")}>
+          <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
         <Field label={i18n.t(restoring ? "setup.newPassword" : "setup.password")} hint={i18n.t("setup.passwordHint")}>
           <input type="password" autoComplete="new-password" required minLength={MIN_PASSWORD} value={password}
             onChange={(e) => setPassword(e.target.value)} />
@@ -87,17 +91,6 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           <input type="password" autoComplete="new-password" required value={repeat}
             onChange={(e) => setRepeat(e.target.value)} />
         </Field>
-        <fieldset>
-          <legend>{i18n.t("setup.storage")}</legend>
-          {(["csv", "sqlite"] as const).map((kind) => (
-            <label key={kind} className="choice">
-              <input type="radio" name="persistence" value={kind} checked={persistence === kind}
-                onChange={() => setPersistence(kind)} />
-              {i18n.t(kind === "csv" ? "setup.storage.csv" : "setup.storage.sqlite")}
-            </label>
-          ))}
-          <small className="muted">{i18n.t(restoring ? "setup.storageRestoreHint" : "setup.storageHint")}</small>
-        </fieldset>
         {!restoring && (
           <>
             <Field label={i18n.t("setup.currency")} hint={i18n.t("setup.currencyHint")}>
@@ -115,6 +108,6 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           {busy && restoring ? i18n.t("setup.restoring") : i18n.t(restoring ? "setup.restore" : "setup.create")}
         </button>
       </form>
-    </main>
+    </AuthFrame>
   );
 }

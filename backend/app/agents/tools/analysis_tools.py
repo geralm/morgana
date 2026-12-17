@@ -96,10 +96,14 @@ class PriceArgs(BaseModel):
 
 
 class ChartArgs(BaseModel):
-    result_ref: str = Field(description="The result_ref of a query_spending (grouped), compare_periods, rank or "
-                                        "price_history result of this turn.")
+    result_ref: str = Field(description="The result_ref of a query_spending (grouped), compare_periods, rank, "
+                                        "price_history or run_python result of this turn.")
     kind: Literal["bar", "line"] = "bar"
     title: str = Field(min_length=1, max_length=120)
+    label_column: str | None = Field(default=None, description="run_python rows only: the key holding each label.")
+    value_column: str | None = Field(default=None, description="run_python rows only: the key holding each value.")
+    unit: Literal["money", "count"] = Field(default="money", description=(
+        "run_python only: money (values in cents of the home currency) or count."))
 
 
 class ExportArgs(BaseModel):
@@ -188,11 +192,13 @@ class AnalysisTools:
                                  if "basis" in r else {})} for r in q.rows],
                 "texts_not_found": q.extra.get("texts_not_found", [])})
 
-        async def make_chart(result_ref: str, title: str, kind: str = "bar") -> str:
+        async def make_chart(result_ref: str, title: str, kind: str = "bar", label_column: str | None = None,
+                             value_column: str | None = None, unit: str = "money") -> str:
             remembered = turn.outputs.results.get(result_ref)
             if remembered is None:
                 return self._results.failure(ErrorDetail("not_found", "No result with that result_ref in this turn."))
-            chart = self._charts.of(remembered[0], remembered[1], kind, title, currency)
+            chart = (self._charts.of_rows(remembered[1], label_column, value_column, unit, kind, title, currency)
+                     if remembered[0] == "custom" else self._charts.of(remembered[0], remembered[1], kind, title, currency))
             if not chart.is_success:
                 return self._results.failure(chart.error_details)
             turn.outputs.attach(chart.value)
@@ -232,7 +238,7 @@ class AnalysisTools:
                  "compares each one's latest purchase with the most recent comparable earlier one, like for like "
                  "(per kg, per litre, per piece or per unit paid)."),
             tool(make_chart, "make_chart", ChartArgs,
-                 "Show a chart of a result from this turn, only when useful or asked."),
+                 "Show a chart of a result from this turn, only when the owner asks for one (FR-ANA-8, DL-171)."),
             tool(export_excel, "export_excel", ExportArgs,
                  "Create an Excel file of the records (e.g. all expenses) and attach a download link."),
         ]
