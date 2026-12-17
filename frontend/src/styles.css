@@ -8,6 +8,13 @@
   font-variant-numeric: tabular-nums;
 }
 * { box-sizing: border-box; }
+/* DL-175: thin rounded scrollbars on a clear track (Firefox reads the first rule, Chromium and Safari the rest). */
+* { scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: var(--radius-pill); border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); background-clip: padding-box; }
+::-webkit-scrollbar-corner { background: transparent; }
 html, body, #root { margin: 0; height: 100%; }
 body { background: var(--backdrop) fixed var(--bg); }
 body { overflow-x: hidden; }
@@ -107,12 +114,17 @@ h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
 .row.between { justify-content: space-between; }
 .settings { max-width: 80rem; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
 /* DL-174: a side list of groups beside the group's cards; on phones the list becomes scrolling tabs. */
-.settings-layout { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.settings-layout { display: grid; grid-template-columns: 13rem minmax(0, 46rem); gap: 1.5rem; align-items: start; }
 .settings-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 .settings-nav button { text-align: left; border: none; background: none; border-radius: var(--radius-control); }
 .settings-nav button:hover { background: var(--surface); }
 .settings-nav button.current { background: var(--glow); color: var(--text); font-weight: 600; }
-.settings-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; align-items: start; }
+.settings-cards { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+/* DL-175: one card anatomy: title, fields, then the actions at their own width on the right. */
+.settings-cards .card { display: flex; flex-direction: column; }
+.settings-cards .card > h2 { margin-bottom: 0.25rem; }
+.settings-cards .card > button:not(.link):not(.danger-link), .settings-cards .form > button { align-self: flex-end; }
+.settings-cards .form > .row:last-child, .settings-cards .card > .row:last-child { justify-content: flex-end; }
 @media (max-width: 899px) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .settings-nav { position: static; flex-direction: row; overflow-x: auto; border-bottom: 1px solid var(--border); }
@@ -274,6 +286,8 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .side-menu-head { min-height: 44px; padding: 0.5rem 0.25rem 1rem; align-items: flex-start; }
 .brand { display: flex; flex-direction: column; gap: 0.35rem; }
 .brand-logo { display: block; flex-shrink: 0; }
+.brand-link { padding: 0; border: none; background: none; min-height: 0; border-radius: var(--radius-code); cursor: pointer; align-self: flex-start; }
+.brand-link:hover .brand-logo { filter: brightness(1.15); }
 .brand-name { font-size: 0.85rem; font-weight: 500; color: var(--muted); letter-spacing: 0.02em; }
 .menu-item { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 44px; border: none;
   background: none; text-align: left; border-radius: var(--radius-control); }
@@ -364,7 +378,13 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 /* DL-147: a saved key shows masked in its empty field, darker than an ordinary placeholder. */
 input.saved-key::placeholder { color: var(--text); opacity: 0.75; font-family: var(--font-mono); }
 /* DL-149: ranking switch and "Add product" on one line; they wrap on a narrow screen. */
-.products-head { flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.products-head { flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-bottom: 0.75rem; }
+.products-search { flex: 1 1 14rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); }
+.products-sort { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); }
+.products-search input { font-size: 1rem; color: var(--text); }
+/* DL-175: the table breathes inside a card. */
+.table-card { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg); padding: 0.25rem 0.75rem; }
+.catalog-screen { padding-inline: clamp(1rem, 3vw, 2rem); }
 /* DL-150: a product's marks: a bulb for a learned hint, and each tag as a colored dot with its name (never color alone). */
 .product-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin-top: 0.15rem; font-size: 0.75rem; color: var(--muted); }
 .hint-mark { display: inline-flex; color: var(--accent); }
@@ -399,7 +419,7 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 .item-warning { margin: 0.5rem 0 0; padding: 0.5rem 0.75rem; border-left: 3px solid var(--badge); background: var(--surface); font-size: 0.9rem; }
 /* DL-155: compact products table: one line per product (name cut with "…", marks inline), rows ≥ 44 px to tap;
  * the quantity column is left out on phones (it is in the product's page). */
-.products-table th, .products-table td { padding: 0.15rem 0.35rem; vertical-align: middle; font-size: 0.9rem; }
+.products-table th, .products-table td { padding: 0.2rem 0.75rem; vertical-align: middle; font-size: 0.9rem; }
 .products-table tbody th.product-cell { min-width: 0; max-width: 0; width: 100%; }
 .product-line { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
 .products-table .product-name { min-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }

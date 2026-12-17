@@ -34,6 +34,8 @@
   --user: var(--brand-3);           /* the owner's messages */
   --chart: var(--brand-4);          /* bars */
   --chart-line: var(--brand-5);
+  --scrollbar-thumb: var(--brand-3);
+  --scrollbar-thumb-hover: var(--brand-4);
 
   /* 3. effects: the gradients */
   --backdrop: radial-gradient(ellipse 120% 70% at 50% 0%, var(--brand-3) 0%, var(--brand-2) 45%, var(--brand-1) 100%);

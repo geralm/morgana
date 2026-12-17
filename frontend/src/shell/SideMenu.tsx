@@ -55,7 +55,9 @@ export function AppLayout({ current, onGo, onLogout, children }: {
       <nav className="side-menu" aria-label={i18n.t("menu.label")}>
         <div className="side-menu-head row between">
           <div className="brand">
-            <BrandLogo height={30} />
+            <button type="button" className="brand-link" aria-label={i18n.t("menu.chat")} onClick={() => go("chat")}>
+              <BrandLogo height={30} />
+            </button>
             <span className="brand-name">{i18n.t("app.title")}</span>
           </div>
           <button type="button" className="icon-button menu-close" aria-label={i18n.t("menu.close")}
