@@ -19,6 +19,8 @@ class ConversationMessage:
     attachments_json: list[dict[str, Any]] = field(default_factory=list)   # charts and export links (DL-83)
     created_at: datetime
     conversation_id: str | None = None   # DL-175; None only before a start adopts it into a conversation
+    rating: int | None = None            # DL-178: 1 = helpful, -1 = not helpful; assistant replies only
+    rating_reason: str | None = None     # DL-178: why not helpful (MessageRating.REASONS), optional
 
 
 @dataclass(frozen=True, kw_only=True)

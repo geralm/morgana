@@ -13,7 +13,7 @@ from app.domain.models.movement import Item, ItemTag, Link, Movement, MovementTa
 from app.domain.models.plan import Plan
 from app.domain.models.review import ReviewItem
 from app.domain.models.settings import Settings
-from app.domain.models.usage import UsageRecord
+from app.domain.models.usage import TurnMetric, UsageRecord
 
 
 @dataclass(frozen=True)
@@ -46,5 +46,6 @@ class BackupTables:
         BackupTable("messages", "conversation_message", ConversationMessage),
         BackupTable("conversations", "conversation", Conversation, optional=True),   # DL-175
         BackupTable("usage", "usage", UsageRecord),
+        BackupTable("turn_metrics", "turn_metric", TurnMetric, optional=True),   # DL-178
         BackupTable("settings", "settings", Settings, single=True), BackupTable("meta", "meta", Meta, single=True),
     )

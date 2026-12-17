@@ -23,6 +23,7 @@ from app.application.query.candidate_finder import CandidateFinder
 from app.application.query.chart_series import ChartSeries
 from app.application.reports.completion_report import CompletionReport
 from app.application.review.review_subjects import ReviewSubjects
+from app.application.support.turn_metrics import TurnMetrics
 from app.application.unprocessed.provider_retry_worker import ProviderRetryWorker
 from app.application.unprocessed.unanswered_messages import UnansweredMessages
 from app.application.unprocessed.unprocessed_queries import UnprocessedQueries
@@ -57,7 +58,7 @@ class AgentModule:
                                          CompletionReport(p.unit_of_work_factory, ledger.review_queries),
                                          FilePlan(ledger.operations, ledger.command_serializer, p.money),
                                          UnansweredMessages(p.unit_of_work_factory, ledger.operations),
-                                         intake.conversation_titler)
+                                         intake.conversation_titler, TurnMetrics(p.unit_of_work_factory, p.clock))
         self.retry_worker = ProviderRetryWorker(   # DL-139: inputs the provider did not answer, retried
             p.unit_of_work_factory, ledger.operations, intake.document_files, intake.conversation, p.event_bus,
             p.clock, p.id_generator, self.chat_turns.retry_quietly, p.instance_store.is_open)

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 from app.shared.result import ErrorDetail, Result
 
@@ -15,6 +15,7 @@ class Feedback:
     text: str
     version: str
     language: str
+    diagnostics: dict[str, Any] | None = None   # DL-178: only when the owner ticked the box; counts only
 
 
 class IFeedbackChannel(Protocol):

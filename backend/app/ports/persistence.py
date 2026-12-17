@@ -17,7 +17,7 @@ from app.domain.models.movement import Item, ItemTag, Link, Movement, MovementTa
 from app.domain.models.plan import Plan
 from app.domain.models.review import ReviewItem
 from app.domain.models.settings import Settings
-from app.domain.models.usage import UsageRecord
+from app.domain.models.usage import TurnMetric, UsageRecord
 from app.shared.result import ErrorDetail, Result
 
 T = TypeVar("T")
@@ -95,6 +95,7 @@ class IReadOnlyUnitOfWork(Protocol):
     identities: IReadRepository[UserIdentity]
     sessions: IReadRepository[Session]
     usage: IReadRepository[UsageRecord]
+    turn_metrics: IReadRepository[TurnMetric]
     settings: ISettingsRepository
     meta: IMetaRepository
 
@@ -133,6 +134,7 @@ class IUnitOfWork(Protocol):
     identities: IRepository[UserIdentity]
     sessions: IRepository[Session]
     usage: IRepository[UsageRecord]
+    turn_metrics: IRepository[TurnMetric]
     settings: ISettingsRepository
     meta: IMetaRepository
 

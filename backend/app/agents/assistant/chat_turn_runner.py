@@ -17,6 +17,7 @@ from app.application.ingestion.incoming_file import UploadPolicy
 from app.application.ingestion.voice_intake import VoiceIntake, VoiceOutcome
 from app.application.reports.completion_report import CompletionReport
 from app.application.review.review_queries import ReviewQueries
+from app.application.support.turn_metrics import TurnMetrics
 from app.application.unprocessed.unanswered_messages import UnansweredMessages
 from app.application.unprocessed.unprocessed_queries import UnprocessedQueries
 from app.domain.models.enums import EvidenceKind, MessageRole
@@ -42,8 +43,9 @@ class ChatTurnRunner:
                  memory: ConversationMemory, events: IEventBus, cards: ReviewQueries,
                  ingestion: IngestionGraph, voice: VoiceIntake, unprocessed: UnprocessedQueries,
                  report: CompletionReport, file_plan: FilePlan, unanswered: UnansweredMessages,
-                 titler: ConversationTitler) -> None:
+                 titler: ConversationTitler, metrics: TurnMetrics) -> None:
         self._graph = graph
+        self._metrics = metrics
         self._titler = titler
         self._unanswered = unanswered
         self._file_plan = file_plan
@@ -117,15 +119,20 @@ class ChatTurnRunner:
     async def _run(self, accepted: AcceptedMessage, quiet: bool = False) -> None:
         async with self._lock:
             started = time.monotonic()
+            since = self._metrics.start()   # DL-178: this turn's provider calls are recorded after it
+            steps: list[str] = []
             reply_id = accepted.reply_id
 
             async def on_token(delta: str) -> None:
                 await self._events.publish(DomainEvent(EventType.TOKEN, {"message_id": reply_id, "delta": delta}))
 
             async def on_activity(step: str) -> None:   # DL-175: a key the chat words while it waits
+                if step not in steps:
+                    steps.append(step)
                 await self._events.publish(DomainEvent(EventType.ACTIVITY, {"message_id": reply_id, "step": step}))
 
             outcome_code, tool_calls, plan_id = "ok", 0, None
+            failure_reason: str | None = None
             attachments: list[dict] = []
             await on_activity(ActivitySteps.READING_FILES if accepted.files else ActivitySteps.THINKING)
             # Files first, one at a time; then the assistant answers with their results (agents.md §1).
@@ -159,7 +166,7 @@ class ChatTurnRunner:
                 else:
                     reply, outcome_code = result.error_details.message, result.error_details.code
                     if outcome_code == "provider_failure":   # DL-176: why, so the chat can say what to do
-                        reason = str(result.error_details.details.get("reason") or "unknown")
+                        reason = failure_reason = str(result.error_details.details.get("reason") or "unknown")
                         attachments = [*attachments, {"type": "provider_problem", "reason": reason}]
                         if reason not in self.WAIT_HELPS:
                             reply = "The AI provider did not answer."
@@ -199,6 +206,8 @@ class ChatTurnRunner:
             cards = await self._cards.cards(card_ids)
             await self._events.publish(DomainEvent(EventType.MESSAGE_DONE, {
                 "message_id": reply_id, "cards": cards.value if cards.is_success else [], "attachments": attachments}))
+            await self._metrics.record(reply_id, since, outcome_code, failure_reason, steps,   # DL-178, before the title
+                                       int((time.monotonic() - started) * 1000), len(card_ids), len(outcomes))
             if text and not quiet:   # DL-175: a new conversation is named from its first message, after the reply
                 await self._titler.title_if_new(text)
             _logger.info("turn_finished", extra={"fields": {

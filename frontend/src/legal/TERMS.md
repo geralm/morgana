@@ -51,6 +51,7 @@ The name, logo and look of Morgana are covered by the trademark policy (file doc
 
 - Settings › Support and feedback lets you send us a rating and a message. Nothing is sent unless you press Send.
 - We receive: the rating, your words (with card numbers masked), the app version and the language. It is anonymous: no email, no password, no account details and no financial records.
+- If you tick **Include anonymous usage details**, we also receive counts about how Morgana works on your server: answers, ratings, failures, timings and the AI models used. Never your messages, documents or records, and no id that links two reports. The full list is in docs/DIAGNOSTICS.md in the repository, and the app describes it beside the box.
 - Feedback passes through our relay at Cloudflare and arrives in our private Discord channel. Your network address is seen by Cloudflare to deliver it and to block abuse; we do not store it.
 - We use feedback to improve Morgana. Do not write personal or financial details in it. To ask us to delete something you sent, write to the contact address with the time you sent it.
 

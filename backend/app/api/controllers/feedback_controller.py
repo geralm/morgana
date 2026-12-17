@@ -15,10 +15,12 @@ class FeedbackBody(BaseModel):
     text: str = Field(default="", max_length=FeedbackSender.MAX_TEXT)
     version: str = Field(default="", max_length=20)
     language: str = Field(default="", max_length=10)
+    include_diagnostics: bool = False   # DL-178: unticked unless the owner ticks it
 
 
 class FeedbackController:
-    """`/api/feedback` (DL-175): Settings › Support and feedback. Sends only what the owner wrote, when they press Send."""
+    """`/api/feedback` (DL-175): Settings › Support and feedback. Sends only what the owner wrote, when they press Send,
+    and the anonymous usage details only when they ticked the box (DL-178)."""
 
     def __init__(self, sender: FeedbackSender, mapper: ResultHttpMapper) -> None:
         self._sender = sender
@@ -31,5 +33,5 @@ class FeedbackController:
         return self._mapper.to_response(Result.ok({"available": self._sender.available()}))
 
     async def send(self, body: FeedbackBody) -> JSONResponse:
-        sent = await self._sender.send(body.rating, body.text, body.version, body.language)
+        sent = await self._sender.send(body.rating, body.text, body.version, body.language, body.include_diagnostics)
         return self._mapper.to_response(sent if not sent.is_success else Result.ok({"sent": True}))

@@ -45,6 +45,7 @@ from app.application.auth.user_directory import UserDirectory
 from app.application.catalog.catalog_queries import CatalogQueries
 from app.application.catalog.catalog_service import CatalogService
 from app.application.classification.hint_service import HintService
+from app.application.conversation.message_rating import MessageRating
 from app.application.dashboard.dashboard_writes import DashboardWrites
 from app.application.export.backup_reader import BackupReader
 from app.application.operations.account_purge import AccountPurge
@@ -56,6 +57,7 @@ from app.application.settings.capabilities_service import CapabilitiesService
 from app.application.settings.settings_service import SettingsService
 from app.application.settings.usage_report import UsageReport
 from app.application.setup.setup_service import SetupService
+from app.application.support.diagnostics_report import DiagnosticsReport
 from app.application.support.feedback_sender import FeedbackSender
 from app.application.unprocessed.unprocessed_retry import UnprocessedRetry
 from app.composition.agent_module import AgentModule
@@ -109,7 +111,8 @@ class ApiModule:
         self.me_controller = MeController(self.account, mapper)
         self.conversations_controller = ConversationsController(intake.conversations, mapper)   # DL-175
         self.feedback_controller = FeedbackController(
-            FeedbackSender(HttpFeedbackRelay(p.config.feedback_url), CardNumberMasker()), mapper)   # DL-175
+            FeedbackSender(HttpFeedbackRelay(p.config.feedback_url), CardNumberMasker(),   # DL-175
+                           DiagnosticsReport(p.unit_of_work_factory, p.clock)), mapper)   # DL-178
         self.events_controller = EventsController(p.event_log, self.auth, self.session_cookie)
         self.catalog_controller = CatalogController(CatalogService(p.unit_of_work_factory, ledger.operations),
                                                     HintService(p.unit_of_work_factory, ledger.operations), mapper)
@@ -119,7 +122,7 @@ class ApiModule:
                                                       mapper)
         self.documents_controller = DocumentsController(intake.document_files, mapper)
         self.messages_controller = MessagesController(intake.messages, agent.chat_turns, ledger.review_queries,
-                                                      intake.document_files, mapper)
+                                                      intake.document_files, MessageRating(intake.conversation), mapper)
         self.undo_controller = UndoController(ledger.operations, mapper)
         self.movements_controller = MovementsController(MovementBrowser(p.unit_of_work_factory),
                                                         insights.history_queries, self.dashboard_writes,

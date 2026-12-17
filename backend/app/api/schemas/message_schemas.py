@@ -28,6 +28,8 @@ class ChatMessage(ApiModel):
     cards: list[ReviewCard]
     attachments: list[dict[str, Any]]
     created_at: str
+    rating: int | None = None          # DL-178
+    rating_reason: str | None = None
 
 
 class MessageList(ApiModel):
@@ -62,3 +64,11 @@ class ReminderAnswer(ApiModel):
     """`POST /api/review-items/remind`: the reminder written now, or none (not due)."""
 
     message: ReminderMessage | None
+
+
+class RatingView(ApiModel):
+    """DL-178: a reply's rating after it changed."""
+
+    id: str
+    rating: int | None
+    rating_reason: str | None

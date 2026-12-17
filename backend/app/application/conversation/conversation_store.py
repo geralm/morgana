@@ -73,6 +73,22 @@ class ConversationStore:
             committed = await uow.commit() if updated.is_success else updated
         return committed if not committed.is_success else Result.ok(None)
 
+    async def get(self, message_id: str) -> Result[ConversationMessage | None, ErrorDetail]:
+        async with self._units.read() as uow:
+            return await uow.messages.get(message_id)
+
+    async def rate(self, message_id: str, rating: int | None, reason: str | None
+                   ) -> Result[ConversationMessage | None, ErrorDetail]:
+        """DL-178: the owner's rating of a reply; None when the message does not exist."""
+        async with self._units.begin() as uow:
+            found = await uow.messages.get(message_id)
+            if not found.is_success or found.value is None:
+                return found
+            rated = dataclasses.replace(found.value, rating=rating, rating_reason=reason)
+            updated = await uow.messages.update(rated)
+            committed = await uow.commit() if updated.is_success else updated
+        return committed.propagate() if not committed.is_success else Result.ok(rated)
+
     async def attach_cards(self, holder_card_id: str, card_ids: list[str]) -> Result[str | None, ErrorDetail]:
         """DL-63: cards born from a tap go under the message that shows the tapped card, so the chat history
         keeps them with it. Returns that message's id, or None when no message shows the card."""

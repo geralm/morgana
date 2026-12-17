@@ -501,3 +501,29 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 
 /* DL-157: start fresh or restore at first setup */
 .setup-start { border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg); margin: 0 0 1rem; padding: 0.5rem 0.75rem; }
+
+/* DL-178: 👍/👎 under a reply; faint until the reply is pointed at, on screens with a pointer. */
+.reply-rating { display: flex; flex-direction: column; gap: 0.3rem; margin-top: -0.35rem; }
+.reply-rating-thumbs { display: flex; align-items: center; gap: 0.1rem; }
+.reply-rating .icon-button { min-width: 36px; min-height: 36px; color: var(--muted); border-radius: 999px; }
+.reply-rating .icon-button:hover { color: var(--text); background: var(--surface); }
+.reply-rating .icon-button[aria-pressed="true"] { color: var(--accent); }
+.reply-rating .icon-button[aria-pressed="true"] .ui-icon { fill: currentColor; fill-opacity: 0.35; }
+.reply-rating-thumbs small { margin-left: 0.4rem; }
+.reply-rating .thumb-down .ui-icon { transform: rotate(180deg); }
+.reply-rating-reasons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.reply-rating-reasons small { width: 100%; }
+.chip { border: 1px solid var(--border); border-radius: 999px; padding: 0.3rem 0.75rem; min-height: 36px;
+  background: var(--bg); color: var(--text); font-size: 0.85rem; }
+.chip:hover, .chip:focus-visible { border-color: var(--accent); }
+@media (hover: hover) {
+  .reply-rating:not(.chosen) .reply-rating-thumbs { opacity: 0.35; transition: opacity 0.15s; }
+  .entry:hover .reply-rating-thumbs, .reply-rating-thumbs:focus-within { opacity: 1; }
+}
+
+/* DL-178: the usage-details option in the feedback dialog, unticked until the owner ticks it. */
+.feedback-diagnostics { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.9rem; cursor: pointer; }
+.feedback-diagnostics input { margin-top: 0.2rem; width: 1.05rem; height: 1.05rem; accent-color: var(--accent); flex: none; }
+.feedback-diagnostics-what { font-size: 0.85rem; color: var(--muted); margin-top: -0.4rem; padding-left: 1.55rem; }
+.feedback-diagnostics-what summary { cursor: pointer; color: var(--link); min-height: 28px; display: flex; align-items: center; }
+.feedback-diagnostics-what ul { margin: 0.2rem 0 0.4rem; padding-left: 1.1rem; }

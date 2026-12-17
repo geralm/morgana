@@ -24,6 +24,7 @@ Decided, and applied by the port phases below. A phase marked done is reflected 
 | DL-176 | Relay tests and smoke test; a failed provider call names its reason with a help list; logo on login and setup | done |
 | DL-175 | Conversation threads: + New, a second sidebar with a toggle, delete on wide screens and phones | later |
 | DL-177 | FSL-1.1-ALv2 license, trademark policy, Terms of Use accepted at setup and recorded on the user, contribution agreement (§1) | done |
+| DL-178 | 👍/👎 on replies, a content-free metric per reply, anonymous usage details with feedback when ticked (§1, docs/DIAGNOSTICS.md) | done |
 | DL-173 | Users log in with email and password; identities per login method; `set-login` as the way back in (§5) | done |
 | DL-172 | One dark brand theme with gradients; every colour, shape and font in `theme/theme.css`; Satoshi served from a local, git-ignored folder | 4b, done |
 
@@ -67,8 +68,9 @@ finance-assistant/
 │       │   └── rules/             # validators and policies (VAL-*, INV-*), CardNumberMasker
 │       ├── application/
 │       │   ├── auth/              # users and identities, password login, sessions, account (DL-173)
-│       │   ├── conversation/      # conversations, their messages, the title from the first message (DL-175)
-│       │   ├── support/           # FeedbackSender: stars and words to the team, masked, 5 an hour (DL-175)
+│       │   ├── conversation/      # conversations, their messages, the title from the first message (DL-175); MessageRating (DL-178)
+│       │   ├── support/           # FeedbackSender: stars and words to the team, masked, 5 an hour (DL-175);
+│       │   │                      #   TurnMetrics per reply, DiagnosticsReport: counts only, sent when ticked (DL-178)
 │       │   ├── operations/        # THE write path: executor, registration workflow, commands with their
 │       │   │                      #   mode policy (command_policy.py), audit, undo, purge
 │       │   ├── query/             # query engine: fixed analysis operations
@@ -110,7 +112,8 @@ finance-assistant/
     └── src/   (see frontend.md); shared/i18n/: UI words, card words (cards.en.ts, cards.es.ts), MessageText;
                theme/theme.css: every colour, gradient, shape and font (DL-172); styles.css: components only;
                theme/logos/: the logo files, drawn only by shell/BrandLogo (DL-174); shared/Icon: every icon
-tools/feedback-relay/          # Cloudflare Worker the team deploys: feedback → Discord; not in any image (DL-175)
+tools/feedback-relay/          # Cloudflare Worker the team deploys: feedback (+ diagnostics.json) → Discord; not in any image (DL-175)
+docs/DIAGNOSTICS.md            # every field of the anonymous usage details; a test keeps it complete (DL-178)
 LICENSE.md  CONTRIBUTING.md     # license and contributions; docs/TRADEMARKS.md and docs/THIRD-PARTY-NOTICES.md: brand and dependencies (DL-177)
 frontend/src/legal/TERMS.md    # the Terms of Use the app shows and records as accepted (DL-177)
 ```

@@ -82,7 +82,8 @@ docker run --rm -v "$PWD/backend":/src ghcr.io/astral-sh/uv:python3.11-bookworm-
   sh -c 'cd /src && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q && /tmp/venv/bin/python -m app.devtools openapi openapi.json'
 
 # Tests (pytest is dev-only, DL-36): a throwaway container on a copy of backend/, nothing installed on the host
-docker run --rm -v "$PWD/backend":/src:ro ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
+# (the diagnostics test reads docs/DIAGNOSTICS.md, mounted beside the copy)
+docker run --rm -v "$PWD/backend":/src:ro -v "$PWD/docs":/docs:ro ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
   sh -c 'cp -r /src /w && cd /w && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q && /tmp/venv/bin/python -m pytest -q -p no:cacheprovider'
 
 # Lint and types, the CI gate (DL-168), in the same kind of throwaway container

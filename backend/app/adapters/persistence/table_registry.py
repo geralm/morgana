@@ -15,7 +15,7 @@ from app.domain.models.movement import Item, ItemTag, Link, Movement, MovementTa
 from app.domain.models.plan import Plan
 from app.domain.models.review import ReviewItem
 from app.domain.models.settings import Settings
-from app.domain.models.usage import UsageRecord
+from app.domain.models.usage import TurnMetric, UsageRecord
 
 
 @dataclass(frozen=True)
@@ -53,6 +53,7 @@ TABLES: dict[str, TableSpec] = {
     "identities": TableSpec("user_identity", UserIdentity, versioned=False),
     "sessions": TableSpec("session", Session, versioned=False),
     "usage": TableSpec("usage", UsageRecord, versioned=False),
+    "turn_metrics": TableSpec("turn_metric", TurnMetric, versioned=False),   # DL-178
     "settings": TableSpec("settings", Settings, single_row=True),
     "meta": TableSpec("meta", Meta, single_row=True),
 }

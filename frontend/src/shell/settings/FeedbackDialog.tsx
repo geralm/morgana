@@ -8,7 +8,8 @@ import { ErrorText } from "../ErrorText";
 const MAX_TEXT = 2000;
 
 /** Stars and a few words for the Morgana team (DL-175). One tap on a star is enough to send; the words are optional.
- * Only what is written here goes out, with the app's version and language. */
+ * Only what is written here goes out, with the app's version and language, plus the anonymous usage details when the
+ * owner ticks the box, which starts unticked (DL-178). */
 export function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const i18n = useI18n();
   const services = useServices();
@@ -19,10 +20,11 @@ export function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
   const [thanked, setThanked] = useState(false);
+  const [diagnostics, setDiagnostics] = useState(false);
 
   useEffect(() => {
     if (open && !dialog.current?.open) {
-      setRating(0); setText(""); setError(null); setThanked(false);
+      setRating(0); setText(""); setError(null); setThanked(false); setDiagnostics(false);
       dialog.current?.showModal();
     } else if (!open && dialog.current?.open) {
       dialog.current.close();
@@ -33,7 +35,8 @@ export function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () =
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const result = await services.feedback.send({ rating, text, version: __APP_VERSION__, language: i18n.language });
+    const result = await services.feedback.send({
+      rating, text, version: __APP_VERSION__, language: i18n.language, include_diagnostics: diagnostics });
     setBusy(false);
     if (!result.ok) {
       setError(result.error);
@@ -62,6 +65,16 @@ export function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () =
           </div>
           <textarea rows={4} maxLength={MAX_TEXT} value={text} placeholder={i18n.t("feedback.placeholder")}
             aria-label={i18n.t("feedback.textLabel")} onChange={(e) => setText(e.target.value)} />
+          <label className="feedback-diagnostics">
+            <input type="checkbox" checked={diagnostics} onChange={(e) => setDiagnostics(e.target.checked)} />
+            {i18n.t("feedback.diagnostics")}
+          </label>
+          <details className="feedback-diagnostics-what">
+            <summary>{i18n.t("feedback.diagnosticsWhat")}</summary>
+            <ul>
+              {(["1", "2", "3", "4"] as const).map((n) => <li key={n}>{i18n.t(`feedback.diagnosticsLine${n}`)}</li>)}
+            </ul>
+          </details>
           <small className="muted">{i18n.t("feedback.privacy")}</small>
           <ErrorText error={error} />
           <div className="row end">
