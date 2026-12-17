@@ -86,6 +86,9 @@ class SandboxBootstrap:
     def _hook(self, event: str, args: tuple[Any, ...]) -> None:
         if event == "ctypes.dlopen" and args == (None,):
             return    # importing ctypes opens the running program itself (numpy and pandas do); nothing else of ctypes
+        if event == "ctypes.dlopen" and args and isinstance(args[0], (str, bytes)) \
+                and os.path.isabs(os.fsdecode(args[0])) and self._readable_path(args[0]):
+            return    # on Windows numpy and pandas load the DLLs they ship; looking up their functions stays refused
         if event in self._BLOCKED or event.startswith(self._BLOCKED_PREFIXES):
             raise PermissionError(f"Not allowed in a custom calculation: {event}")
         if event == "open":

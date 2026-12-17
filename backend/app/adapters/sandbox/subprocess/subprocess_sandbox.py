@@ -97,7 +97,7 @@ class SubprocessSandbox:
         return self._read(process.returncode, out, limits)
 
     def _read(self, returncode: int | None, out: bytes, limits: SandboxLimits) -> SandboxResult:
-        stopped_for_cpu = ((WindowsJob.EXIT_CPU_LIMIT,) if sys.platform == "win32"
+        stopped_for_cpu = (WindowsJob.EXIT_CPU_LIMIT if sys.platform == "win32"
                            else (-signal.SIGXCPU, -signal.SIGKILL))
         if returncode in stopped_for_cpu and not out:
             return SandboxResult(False, None, "", SandboxError.TIMEOUT, f"Stopped after {limits.cpu_seconds} s of CPU.")

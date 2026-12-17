@@ -33,7 +33,9 @@ class WindowsJob:
     The child is put in the job before it is sent its code: it waits on stdin until then, so no generated code
     runs outside the limits."""
 
-    EXIT_CPU_LIMIT = 1816    # ERROR_NOT_ENOUGH_QUOTA: the exit code of a child the job stopped for CPU time
+    # The exit codes of a child the job stopped for CPU time: STATUS_QUOTA_EXCEEDED (seen on Windows Server 2025)
+    # and ERROR_NOT_ENOUGH_QUOTA (the documented one).
+    EXIT_CPU_LIMIT = (0xC0000044, 1816)
 
     _EXTENDED_LIMIT_INFORMATION = 9
     _LIMIT_PROCESS_TIME = 0x00000002
