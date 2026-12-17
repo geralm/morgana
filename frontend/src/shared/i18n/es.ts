@@ -216,7 +216,6 @@ export const es: Messages = {
   "feedback.diagnosticsLine2": "Tiempos de respuesta, pasos, tokens y causas de fallo",
   "feedback.diagnosticsLine3": "Los proveedores y modelos de IA que usas",
   "feedback.diagnosticsLine4": "Nunca tus mensajes, documentos, importes ni ningún id",
-  "feedback.diagnosticsShow": "Ver exactamente lo que se enviará",
   "feedback.cancel": "Cancelar",
   "feedback.send": "Enviar",
   "feedback.thanks": "¡Gracias! Tu opinión se ha enviado.",

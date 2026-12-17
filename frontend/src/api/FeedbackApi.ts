@@ -14,10 +14,4 @@ export class FeedbackApi {
   ): Promise<ApiResult<{ sent: boolean }>> {
     return this.client.post("/feedback", body);
   }
-
-  /** DL-178: the anonymous usage details a send would add now, shown before sending. */
-  diagnostics(version: string, language: string): Promise<ApiResult<{ diagnostics: Record<string, unknown> }>> {
-    const query = new URLSearchParams({ version, language });
-    return this.client.get(`/feedback/diagnostics?${query.toString()}`);
-  }
 }

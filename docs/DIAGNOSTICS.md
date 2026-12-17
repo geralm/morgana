@@ -4,8 +4,6 @@ What a Morgana server sends to the Morgana team when, in **Settings › Support 
 
 **Never included:** message text, document content, amounts, names of shops, accounts or categories, dates of records, email addresses, keys, server addresses or any id. No id means two reports from one server cannot be linked.
 
-Before sending, **Show exactly what will be sent** displays the JSON below, filled in with real values.
-
 ## Fields (schema 1)
 
 The figures cover the last `days` days. `*` stands for a name from a fixed list, such as a document kind or a reason code. It is never free text.

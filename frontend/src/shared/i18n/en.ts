@@ -213,7 +213,6 @@ export const en = {
   "feedback.diagnosticsLine2": "Reply times, steps, tokens and failure causes",
   "feedback.diagnosticsLine3": "The AI providers and models you use",
   "feedback.diagnosticsLine4": "Never your messages, documents, amounts or any id",
-  "feedback.diagnosticsShow": "Show exactly what will be sent",
   "feedback.cancel": "Cancel",
   "feedback.send": "Send",
   "feedback.thanks": "Thank you! Your feedback was sent.",

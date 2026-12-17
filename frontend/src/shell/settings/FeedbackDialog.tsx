@@ -21,11 +21,10 @@ export function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () =
   const [error, setError] = useState<ApiError | string | null>(null);
   const [thanked, setThanked] = useState(false);
   const [diagnostics, setDiagnostics] = useState(false);
-  const [preview, setPreview] = useState<string | null>(null);
 
   useEffect(() => {
     if (open && !dialog.current?.open) {
-      setRating(0); setText(""); setError(null); setThanked(false); setDiagnostics(false); setPreview(null);
+      setRating(0); setText(""); setError(null); setThanked(false); setDiagnostics(false);
       dialog.current?.showModal();
     } else if (!open && dialog.current?.open) {
       dialog.current.close();
@@ -45,15 +44,6 @@ export function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () =
     }
     setThanked(true);
     window.setTimeout(onClose, 1600);
-  }
-
-  async function showPreview() {
-    const result = await services.feedback.diagnostics(__APP_VERSION__, i18n.language);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    setPreview(JSON.stringify(result.data.diagnostics, null, 2));
   }
 
   const shown = hover || rating;
@@ -84,9 +74,6 @@ export function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () =
             <ul>
               {(["1", "2", "3", "4"] as const).map((n) => <li key={n}>{i18n.t(`feedback.diagnosticsLine${n}`)}</li>)}
             </ul>
-            {preview === null
-              ? <button type="button" className="link" onClick={() => void showPreview()}>{i18n.t("feedback.diagnosticsShow")}</button>
-              : <pre className="feedback-diagnostics-json" tabIndex={0}>{preview}</pre>}
           </details>
           <small className="muted">{i18n.t("feedback.privacy")}</small>
           <ErrorText error={error} />

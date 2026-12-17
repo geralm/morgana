@@ -67,7 +67,6 @@ def test_diagnostics_only_when_ticked(api: ApiHarness) -> None:
 
     assert api.client.post("/api/feedback", json={**body, "include_diagnostics": True}).status_code == 200
     sent = channel.received[-1].diagnostics
-    assert sent == api.client.get("/api/feedback/diagnostics?version=0.1.0&language=en").json()["diagnostics"]
     assert sent["schema"] == 1 and sent["app"] == {"version": "0.1.0", "language": "en", "mode": "pilot"}
     assert sent["turns"]["total"] == 2
     assert sent["turns"]["by_outcome"] == {"ok": 1, "provider_unavailable": 1}

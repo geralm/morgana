@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from typing import Any
 
 from app.application.support.diagnostics_report import DiagnosticsReport
 from app.domain.rules.card_number_masker import CardNumberMasker
@@ -26,10 +25,6 @@ class FeedbackSender:
 
     def available(self) -> bool:
         return self._channel.configured()
-
-    async def preview(self, version: str, language: str) -> Result[dict[str, Any], ErrorDetail]:
-        """Exactly the usage details a send would add now, for the owner to read first (DL-178)."""
-        return await self._diagnostics.build(version, language)
 
     async def send(self, rating: int, text: str, version: str, language: str,
                    include_diagnostics: bool = False) -> Result[None, ErrorDetail]:
