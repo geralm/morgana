@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, 
 import { useI18n } from "../shared/i18n/I18n";
 import { useMessageText } from "../shared/i18n/MessageText";
 import { Icon } from "../shared/Icon";
-import type { ReviewCard } from "../types/api";
+import type { Mode, ReviewCard } from "../types/api";
+import { ModeMenu } from "./ModeMenu";
 import { EnterKeyPolicy } from "./EnterKeyPolicy";
 import { VoiceButton, VoiceHint } from "./VoiceButton";
 
@@ -15,11 +16,14 @@ const MAX_LINES = 4;   // DL-174: the box grows with its text up to 4 lines, the
 
 /** Text, photos and PDFs (FR-CAP-1). Enter sends with a keyboard and breaks the line on a touch screen
  * (EnterKeyPolicy, DL-174). "Attach" picks photos or PDFs; "Camera" opens the phone camera. When answering a card in words (FR-REV-4) the card is named above the box. */
-export function Composer({ onSend, answering, onCancelAnswer, voiceAvailable }: {
+export function Composer({ onSend, answering, onCancelAnswer, voiceAvailable, mode, modeBusy, onModeChange }: {
   onSend: (text: string, files: File[]) => Promise<boolean>;
   answering: ReviewCard | null;
   onCancelAnswer: () => void;
   voiceAvailable: boolean;
+  mode: Mode;
+  modeBusy: boolean;
+  onModeChange: (mode: Mode) => void;
 }) {
   const i18n = useI18n();
   const words = useMessageText();
@@ -136,6 +140,7 @@ export function Composer({ onSend, answering, onCancelAnswer, voiceAvailable }: 
           <button type="button" className="icon" aria-label={i18n.t("chat.files.camera")} title={i18n.t("chat.files.camera")}
             onClick={() => camera.current?.click()}><Icon name="camera" /></button>
           <VoiceButton available={voiceAvailable} busy={busy} onAudio={(file) => void sendVoice(file)} />
+          <ModeMenu mode={mode} disabled={modeBusy} onChange={onModeChange} />
           <button type="submit" className="send" aria-label={i18n.t("chat.send")} title={i18n.t("chat.send")}
             disabled={busy || (!text.trim() && files.length === 0)}>
             <Icon name="arrow-up" size={20} />

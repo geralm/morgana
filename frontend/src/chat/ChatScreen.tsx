@@ -9,7 +9,6 @@ import type {
 } from "../types/api";
 import { Composer } from "./Composer";
 import { MessageList, type PendingReply } from "./MessageList";
-import { ModeSwitcher } from "./ModeSwitcher";
 import { UnprocessedContext } from "../unprocessed/UnprocessedNotice";
 import { ChatModeContext } from "../cards/PlanCard";
 
@@ -129,7 +128,6 @@ export function ChatScreen({ initialMode, onUnprocessed }: {
   return (
     <div className="chat">
       <header className="chat-header">
-                <ModeSwitcher mode={mode} disabled={modeBusy} onChange={(next) => void changeMode(next)} />
         {openUnprocessed.size > 0 && (
           <button type="button" className="badge warn" onClick={onUnprocessed}>
             {i18n.t("unprocessed.link", { count: openUnprocessed.size })}
@@ -147,7 +145,7 @@ export function ChatScreen({ initialMode, onUnprocessed }: {
       <footer className="chat-footer">
         <ErrorText error={error} />
         <Composer onSend={send} answering={answering} onCancelAnswer={() => setAnswering(null)}
-          voiceAvailable={voiceAvailable} />
+          voiceAvailable={voiceAvailable} mode={mode} modeBusy={modeBusy} onModeChange={(next) => void changeMode(next)} />
       </footer>
     </div>
   );

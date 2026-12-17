@@ -55,9 +55,22 @@ label.choice input { width: auto; min-height: 0; }
 .chat-footer { padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
 .empty { text-align: center; margin-top: 2rem; }
 
-.mode-switcher { display: flex; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); overflow: hidden; background: var(--bg); }
-.mode-switcher button { border: none; border-radius: 0; padding: 0 0.6rem; background: transparent; }
-.mode-switcher button.selected { background: var(--accent-fill); color: var(--accent-text); font-weight: 600; }
+/* DL-175: the mode picker in the message box's toolbar: a plain button, a menu that opens upward. */
+.mode-menu { position: relative; margin-left: auto; }
+.mode-button { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 40px; padding: 0 0.6rem; border: none;
+  background: none; color: var(--muted); border-radius: var(--radius-control); font-size: 0.9rem; font-weight: 500; }
+.mode-button:hover:not(:disabled), .mode-button[aria-expanded="true"] { background: var(--surface); color: var(--text); }
+.mode-button .chevron { font-size: 0.75rem; transition: transform 0.15s ease; }
+.mode-button .chevron.up { transform: rotate(180deg); }
+.mode-list { position: absolute; bottom: calc(100% + 0.4rem); right: 0; z-index: 30; width: min(19rem, 80vw); display: flex;
+  flex-direction: column; padding: 0.35rem; border: 1px solid var(--border-strong); border-radius: var(--radius-card);
+  background: var(--bg); box-shadow: 0 12px 32px var(--scrim); animation: chart-fade 0.12s ease-out; }
+.mode-list button { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name check" "hint check"; gap: 0.1rem 0.5rem;
+  text-align: left; border: none; background: none; border-radius: var(--radius-control); padding: 0.5rem 0.65rem; }
+.mode-list button:hover, .mode-list button:focus-visible { background: var(--surface); }
+.mode-list .mode-name { grid-area: name; font-weight: 600; }
+.mode-list small { grid-area: hint; color: var(--muted); font-size: 0.8rem; }
+.mode-list .mode-check { grid-area: check; align-self: center; color: var(--accent); }
 .badge { background: var(--badge); color: var(--on-badge); border-radius: var(--radius-pill); padding: 0.15rem 0.6rem; font-size: 0.85rem; }
 
 .messages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
@@ -105,7 +118,7 @@ label.choice input { width: auto; min-height: 0; }
 .composer textarea { resize: none; min-height: 0; border: none; background: none; padding: 0.25rem 0.4rem;
   line-height: 1.5; outline: none; box-shadow: none; overflow-y: hidden; }
 .composer-tools { display: flex; align-items: center; gap: 0.25rem; }
-.composer-tools .send { margin-left: auto; width: 40px; height: 40px; min-width: 40px; min-height: 40px; padding: 0;
+.composer-tools .send { width: 40px; height: 40px; min-width: 40px; min-height: 40px; padding: 0;
   border: none; border-radius: var(--radius-pill); background: var(--accent-fill); color: var(--accent-text);
   display: inline-flex; align-items: center; justify-content: center; }
 

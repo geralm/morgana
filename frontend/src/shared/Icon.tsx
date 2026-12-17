@@ -2,7 +2,7 @@
  * Drawn inline so no icon library is needed; every icon in the app comes from here. */
 export type IconName =
   | "chat" | "dashboard" | "catalog" | "review" | "unprocessed" | "settings" | "logout" | "menu" | "close"
-  | "paperclip" | "camera" | "mic" | "upload" | "stop" | "arrow-up" | "file" | "image";
+  | "paperclip" | "camera" | "mic" | "upload" | "stop" | "arrow-up" | "file" | "image" | "check" | "star";
 
 const PATHS: Record<IconName, string> = {
   chat: "M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3 20.5l1.4-5A8.5 8.5 0 1 1 21 11.5z",
@@ -21,6 +21,8 @@ const PATHS: Record<IconName, string> = {
   stop: "M8 7h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z",
   "arrow-up": "M12 19V5M5 12l7-7 7 7",
   file: "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  star: "M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.8l-5.25 2.8 1-5.8L3.5 9.7l5.9-.9z",
   image: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21",
 };
 /** Shapes drawn solid rather than outlined. */
