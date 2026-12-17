@@ -55,6 +55,9 @@ finance-assistant/
 ├── AGENTS.md
 ├── docker-compose.yml
 ├── docs/spec/
+├── desktop/                       # the desktop app (DL-181): Tauri shell (src-tauri/), loading screen, branding
+│   └── sidecar/                   #   images, the backend's PyInstaller recipe and smoke.py
+├── infra/                         # test machines (Vagrantfile), Ansible playbooks, upgrade_check.py (DL-181)
 ├── backend/
 │   ├── Dockerfile
 │   ├── pyproject.toml

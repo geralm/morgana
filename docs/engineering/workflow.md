@@ -56,8 +56,23 @@ Wait for "continue", unless the owner approved running the whole plan; then keep
 
 Run what you changed and report real output. Before reporting, the CI checks must pass locally (commands in `AGENTS.md`):
 
-- every push runs `.github/workflows/ci.yml`: ruff, mypy on the gated packages, the critical tests, the frontend build;
-- main runs `.github/workflows/candidate.yml`: the whole suite, then both images. Only a commit with both green is a candidate to deploy.
+The pipeline has four stages (DL-168, DL-181):
+
+```
+ push / PR      main             tag v1.2.0-rc.1                 tag v1.2.0
+ 1 build    →   2 staging    →   3 deploy                    →   4 release
+ ci.yml         staging.yml      deploy.yml                      release.yml
+ lint, types,   every test,      the owner's runner: previous    installers, SHA256SUMS,
+ critical       images,          release + REAL backup →         a DRAFT release after the
+ tests, web,    installers on    candidate on a Vagrant box;     `release` environment's
+ sidecar        clean machines,  the data must be the same       approval; the owner publishes
+ freezes        smoke check
+```
+
+- every push runs `ci.yml`: ruff, mypy on the gated packages, the critical tests, the frontend build, the relay tests, and the desktop backend frozen and smoke-checked (`desktop/sidecar/smoke.py`);
+- main runs `staging.yml`: the whole suite and both images; the `.dmg` and `.exe` (`desktop-build.yml`, with the sandbox check on each OS); each is installed on a clean machine and smoke-checked there. Only a commit with all green is a candidate;
+- a `v*-rc.N` tag runs `deploy.yml` on the owner's self-hosted runner: `infra/ansible/upgrade.yml` installs the previous release on the Vagrant Windows box, restores the owner's backup, installs the candidate and compares every stored row and file (`infra/upgrade_check.py`); the backup never leaves that machine;
+- a `v*` tag runs `release.yml`: after approval, a draft GitHub Release with the installers and their checksums.
 
 A phase that makes a package type-clean removes it from the mypy ignore list in `backend/pyproject.toml`. A new critical test (one that holds a rule of `AGENTS.md`) joins the list in `ci.yml`.
 

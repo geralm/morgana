@@ -14,7 +14,27 @@ Self-hosted · single owner · your data stays on your machine
 
 </div>
 
-## Install
+## Install the desktop app
+
+No Docker needed. Download the latest installer from **[Releases](https://github.com/geralm/morgana/releases)**:
+
+| Your computer | File |
+| --- | --- |
+| Mac with Apple silicon (M1 or later), macOS 14+ | `Morgana_<version>_aarch64.dmg` |
+| Windows 10/11, 64-bit | `Morgana_<version>_x64-setup.exe` |
+
+Check the file against `SHA256SUMS` from the same release if you like (`shasum -a 256 <file>` on a Mac, `certutil -hashfile <file> SHA256` on Windows).
+
+The betas are **not signed yet**, so your computer asks once before opening them:
+
+- **Mac:** open the .dmg and drag Morgana to Applications. Open Morgana; macOS says it can't check it. Go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
+- **Windows:** run the installer. If "Windows protected your PC" appears, click **More info › Run anyway**. It installs for your user only, so no administrator is needed.
+
+Morgana runs on your computer only (desktop only for now, no phone access). Your data stays in your user folder and survives updates and reinstalls. To use Morgana from your phone, install it on a server with Docker instead.
+
+---
+
+## Install on a server (Docker)
 
 You only need **Docker** with Compose v2.
 

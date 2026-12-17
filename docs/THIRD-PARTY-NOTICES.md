@@ -7,6 +7,7 @@ Not in this repository, and under their own licenses:
 
 - **Satoshi font** (Indian Type Foundry, ITF Free Font License): each instance adds its own copy (DL-172).
 - **Document-reading models** (OCR and layout models): downloaded into the models folder by whoever runs the instance.
+  The desktop installers bundle them (DL-181); their licenses are to be confirmed before the first public release.
 - **docingest**: by geralm, with its own notice in `backend/libs/docingest/LICENSE.md`.
 
 ## Backend (Python, including the document reader)
@@ -167,5 +168,17 @@ Not in this repository, and under their own licenses:
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
 | scheduler | 0.28.0 | MIT |
+
+## Desktop app (DL-181, inside the .dmg and .exe)
+
+Besides the backend and frontend packages above:
+
+- **Python 3.11** (Python Software Foundation License): the interpreter, frozen with the backend.
+- **PyInstaller bootloader** (GPL-2.0 with the bootloader exception): the exception allows shipping the frozen app
+  under any license. PyInstaller itself is a build tool and is not shipped.
+- **Tauri and 377 Rust crates** of the shell (`desktop/src-tauri/Cargo.lock`): MIT, Apache-2.0, BSD-3-Clause,
+  Zlib, ISC, Unicode-3.0, Unlicense or CC0, mostly dual MIT OR Apache-2.0. Five are MPL-2.0 and used unchanged:
+  cssparser, cssparser-macros, dtoa-short, option-ext, selectors. r-efi is taken under MIT.
+  List them: `cargo metadata --format-version 1 --locked` in `desktop/src-tauri` (each package's `license`).
 
 Regenerate after changing dependencies: see AGENTS.md › Commands, "Third-party notices".

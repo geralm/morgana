@@ -68,6 +68,13 @@ docker compose run --rm backend python -m app.devtools sandbox-check   # Python 
 docker compose stop backend && docker compose run --rm backend python -m app.devtools set-login && docker compose start backend   # forgot the password: set the email and a new one (DL-173)
 docker compose run --rm -v "$PWD/backup.mor":/tmp/backup.mor:ro backend python -m app.devtools restore-drill /tmp/backup.mor   # a real backup (.mor or .zip) restores (temporary folders; exit 0 = same)
 
+# Desktop app (DL-181): the backend frozen and smoke-checked in a throwaway container (Linux; the .dmg and .exe are
+# built by CI on macOS and Windows, desktop-build.yml). Build the web app first (frontend: pnpm build → frontend/dist).
+docker run --rm -v "$PWD":/repo:ro -v "$PWD/frontend/dist":/web:ro ghcr.io/astral-sh/uv:python3.11-bookworm-slim sh -c 'apt-get update -qq && apt-get install -y -qq binutils >/dev/null && cp -r /repo /w && cd /w/backend && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q --group desktop && MORGANA_WEB_DIR=/web UV_PROJECT_ENVIRONMENT=/tmp/venv uv run --frozen pyinstaller ../desktop/sidecar/morgana-backend.spec --noconfirm --log-level WARN --distpath /dist --workpath /build && python3 ../desktop/sidecar/smoke.py /dist/morgana-backend/morgana-backend'
+docker run --rm -v "$PWD/.github":/repo/.github:ro -w /repo rhysd/actionlint:latest   # the workflows
+# Test machines (infra/, DL-181): your Mac with Vagrant + VMware Fusion and ansible-core
+cd infra && vagrant up windows && cd ansible && ansible-galaxy collection install -r requirements.yml && ansible-playbook install_and_smoke.yml -l windows -e installer=<path to setup.exe>
+
 # Feedback relay (DL-175): deploy once, then set APP_FEEDBACK_URL in .env (git-ignored) and `docker compose up -d`
 cd tools/feedback-relay && npx wrangler deploy && npx wrangler secret put DISCORD_WEBHOOK_URL
 tools/feedback-relay/smoke-test.sh                 # live chain: posts ONE message to Discord; exit 0 = sent and guarded (DL-176)
