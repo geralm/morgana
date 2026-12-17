@@ -4,14 +4,15 @@
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/morgana-logo-dark.svg">
   <img alt="Morgana" src="docs/images/morgana-logo-light.svg" width="360">
 </picture>
+<br></br>
 
-**Turns the receipts, invoices and voice notes you already have into clear, trustworthy records you can question.**
+**The problem**: Your receipts are all on paper. You'd like them digital, but spreadsheets like Excel take too much work, and you still can't easily see where your money goes.
+
+**The solution**: Morgana turns the receipts, invoices and voice notes you already have into clear, trustworthy records you can question through a simple chat.
 
 Self-hosted · single owner · your data stays on your machine
 
 </div>
-
----
 
 ## Install
 
@@ -63,7 +64,6 @@ docker compose start backend
 
 > [!WARNING]
 > Never run `docker compose down -v` or `docker volume rm`: they delete all your data.
-> Backups hold your data unencrypted and leave out API keys. Keep them somewhere safe.
 
 > [!NOTE]
 > Morgana serves plain HTTP. Beyond `localhost`, put it behind HTTPS: [Tailscale](#private-https-with-tailscale) below, or a reverse proxy (Caddy, Traefik, nginx).
