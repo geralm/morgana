@@ -1,3 +1,4 @@
+import { ProviderHelp } from "./ProviderHelp";
 import { MarkdownText } from "../shared/markdown/MarkdownText";
 import { ActivityWord } from "../shared/ActivityWord";
 import { ThinkingDots } from "../shared/ThinkingDots";
@@ -7,7 +8,7 @@ import { ClassificationBatch } from "../cards/ClassificationBatch";
 import { MessageAttachments } from "./MessageAttachments";
 import type { CardTracker } from "../cards/CardTracker";
 import { useI18n } from "../shared/i18n/I18n";
-import type { AttachedFile, ChatMessage, ProgressStage, ReviewCard } from "../types/api";
+import type { AttachedFile, ChatMessage, ProgressStage, ProviderProblemAttachment, ReviewCard } from "../types/api";
 
 export interface PendingReply {
   id: string;
@@ -54,7 +55,7 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
               </ul>
             )}
             {message.content && (message.role === "assistant"
-              ? <MarkdownText className="bubble assistant" text={message.content} />
+              ? <AssistantBubble text={message.content} problem={providerProblem(message)} />
               : <div className={`bubble ${message.role}`}>{message.content}</div>)}
             {(message.attachments?.length ?? 0) > 0 && <MessageAttachments attachments={message.attachments ?? []} />}
             {others(message.cards).map((card) => card.type === "plan" ? (
@@ -134,5 +135,21 @@ function Attachment({ file, stage }: { file: AttachedFile; stage: ProgressStage 
       </a>
       {stage && stage !== "done" && <span className="muted stage">{i18n.t(`chat.stage.${stage}`)} <ThinkingDots /></span>}
     </li>
+  );
+}
+
+/** DL-176: why the AI provider failed this reply, when it did. */
+function providerProblem(message: ChatMessage): ProviderProblemAttachment | undefined {
+  return message.attachments?.find((a): a is ProviderProblemAttachment => a.type === "provider_problem");
+}
+
+/** An assistant reply; a reply the AI provider failed holds its "Help ›" in the same bubble (DL-176). */
+function AssistantBubble({ text, problem }: { text: string; problem?: ProviderProblemAttachment }) {
+  if (!problem) return <MarkdownText className="bubble assistant" text={text} />;
+  return (
+    <div className="bubble assistant">
+      <MarkdownText text={text} />
+      <ProviderHelp problem={problem} />
+    </div>
   );
 }

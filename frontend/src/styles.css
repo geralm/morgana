@@ -291,9 +291,14 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .rec-time { font-size: 0.8rem; margin-left: 0.25rem; font-variant-numeric: tabular-nums; }
 .voice-hint { margin: 0.25rem 0 0; font-size: 0.85rem; }
 .attachment.voice audio { width: min(100%, 280px); height: 40px; }
-/* DL-176: help under a reply the AI provider failed */
-.provider-help { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg); padding: 0.6rem 0.85rem; }
-.provider-help summary { cursor: pointer; color: var(--link); font-weight: 500; min-height: 32px; display: flex; align-items: center; }
+/* DL-176: "Help ›" inside a reply the AI provider failed */
+.provider-help { margin-top: 0.4rem; border-top: 1px solid var(--border); padding-top: 0.3rem; }
+.provider-help summary { cursor: pointer; color: var(--link); font-weight: 500; min-height: 32px; display: flex; align-items: center;
+  gap: 0.35rem; list-style: none; }
+.provider-help summary::-webkit-details-marker { display: none; }
+.provider-help-chevron { display: inline-block; transition: transform 0.15s ease; }
+.provider-help[open] .provider-help-chevron { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .provider-help-chevron { transition: none; } }
 .provider-help[open] summary { margin-bottom: 0.4rem; }
 .provider-help-cause { margin: 0 0 0.3rem; font-weight: 600; }
 .provider-help ul { margin: 0 0 0.75rem; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.2rem; }

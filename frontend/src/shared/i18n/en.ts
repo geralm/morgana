@@ -156,7 +156,7 @@ export const en = {
   "settings.group.general": "General",
   "settings.group.ai": "AI providers",
   "settings.group.data": "Data",
-  "providerHelp.title": "What can I do?",
+  "providerHelp.title": "Help",
   "providerHelp.open": "Open AI providers settings",
   "providerHelp.log": "The server log names the exact error:",
   "providerHelp.key_refused.cause": "The provider refused the API key.",

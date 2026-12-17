@@ -159,7 +159,7 @@ export const es: Messages = {
   "settings.group.general": "General",
   "settings.group.ai": "Proveedores de IA",
   "settings.group.data": "Datos",
-  "providerHelp.title": "¿Qué puedo hacer?",
+  "providerHelp.title": "Ayuda",
   "providerHelp.open": "Abrir los proveedores de IA",
   "providerHelp.log": "El registro del servidor indica el error exacto:",
   "providerHelp.key_refused.cause": "El proveedor rechazó la clave de API.",
