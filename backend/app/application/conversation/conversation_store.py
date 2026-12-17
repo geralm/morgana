@@ -4,6 +4,7 @@ import dataclasses
 from datetime import datetime, timedelta
 from typing import Any
 
+from app.application.conversation.conversation_directory import ConversationDirectory
 from app.domain.models.conversation import ConversationMessage
 from app.domain.models.enums import MessageRole
 from app.domain.models.filter import Filter, FilterOp
@@ -14,7 +15,8 @@ from app.shared.result import ErrorDetail, Result
 
 
 class ConversationStore:
-    """Chat history (data-schema.md `conversation_message`, AD-16). Content is masked (INV-10).
+    """Chat history (data-schema.md `conversation_message`, AD-16) of the current conversation (DL-175). Content is
+    masked (INV-10).
 
     Written through the unit of work without audit entries (DL-41). Timestamps have one-second
     resolution, so each new message gets a time strictly after the previous one: the order of a
@@ -23,8 +25,10 @@ class ConversationStore:
 
     MAX_PAGE = 100
 
-    def __init__(self, units: IUnitOfWorkFactory, masker: CardNumberMasker, clock: Clock) -> None:
+    def __init__(self, units: IUnitOfWorkFactory, masker: CardNumberMasker, clock: Clock,
+                 conversations: ConversationDirectory) -> None:
         self._units = units
+        self._conversations = conversations
         self._masker = masker
         self._clock = clock
         self._last: datetime | None = None
@@ -32,6 +36,9 @@ class ConversationStore:
     async def add(self, message_id: str, role: MessageRole, text: str, document_ids: list[str] | None = None,
                   cards: list[str] | None = None,
                   attachments: list[dict[str, Any]] | None = None) -> Result[ConversationMessage, ErrorDetail]:
+        conversation = await self._conversations.current()
+        if not conversation.is_success:
+            return conversation.propagate()
         async with self._units.begin() as uow:
             if self._last is None:
                 latest = await uow.messages.find(Filter.all(), order_by=["-created_at"], limit=1)
@@ -43,7 +50,8 @@ class ConversationStore:
                 at = self._last + timedelta(seconds=1)
             message = ConversationMessage(id=message_id, role=role, content=self._masker.mask(text),
                                           document_ids_json=document_ids or [], cards_json=cards or [],
-                                          attachments_json=attachments or [], created_at=at)
+                                          attachments_json=attachments or [], created_at=at,
+                                          conversation_id=conversation.value.id)
             added = await uow.messages.add(message)
             if not added.is_success:
                 return added.propagate()
@@ -88,7 +96,12 @@ class ConversationStore:
 
     async def page(self, before: datetime | None = None, limit: int = 30) -> Result[list[ConversationMessage], ErrorDetail]:
         """Newest first, older than `before` (for scrolling back)."""
-        where = Filter.all() if before is None else Filter.all().and_("created_at", FilterOp.LT, before)
+        conversation = await self._conversations.current()
+        if not conversation.is_success:
+            return conversation.propagate()
+        where = Filter.where(conversation_id=conversation.value.id)
+        if before is not None:
+            where = where.and_("created_at", FilterOp.LT, before)
         async with self._units.read() as uow:
             return await uow.messages.find(where, order_by=["-created_at"], limit=max(1, min(limit, self.MAX_PAGE)))
 

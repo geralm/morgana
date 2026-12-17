@@ -8,7 +8,9 @@ from app.adapters.photo.photo_capture_date import PhotoCaptureDate
 from app.agents.ingestion.ingestion_graph import IngestionGraph
 from app.application.classification.category_suggester import CategorySuggester
 from app.application.classification.similar_items import SimilarItems
+from app.application.conversation.conversation_directory import ConversationDirectory
 from app.application.conversation.conversation_store import ConversationStore
+from app.application.conversation.conversation_titler import ConversationTitler
 from app.application.conversation.message_service import MessageService
 from app.application.ingestion.document_files import DocumentFiles
 from app.application.ingestion.extraction_checker import ExtractionChecker
@@ -46,7 +48,10 @@ class IntakeModule:
             p.vision_llm, ExtractionChecker(CardNumberMasker(), NumberText(), PrintedDateReader(),
                                             CurrencyDetector(currencies.codes())),
             CardNumberMasker(), currencies, p.event_bus, p.clock, self.category_suggester, PhotoCaptureDate())
-        self.conversation = ConversationStore(p.unit_of_work_factory, CardNumberMasker(), p.clock)
+        self.conversations = ConversationDirectory(p.unit_of_work_factory, p.clock, p.id_generator)   # DL-175
+        self.conversation = ConversationStore(p.unit_of_work_factory, CardNumberMasker(), p.clock, self.conversations)
+        self.conversation_titler = ConversationTitler(self.conversations, p.agent_llm, p.event_bus, CardNumberMasker(),
+                                                      (PROMPTS / "conversation_title.md").read_text(encoding="utf-8"))
         self.messages = MessageService(p.unit_of_work_factory, ledger.operations, self.conversation, p.clock,
                                        p.id_generator)
         self.voice_intake = VoiceIntake(p.unit_of_work_factory, ledger.operations, p.storage, p.transcriber,

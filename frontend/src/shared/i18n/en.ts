@@ -83,6 +83,7 @@ export const en = {
   "chat.empty": "Tell me what you spent or received, for example “Lunch 12 euros”.",
   "chat.thinking": "…",
   "chat.thinkingLabel": "Thinking…",
+  "chat.newConversation": "New conversation",
   "chat.activity.thinking": "Thinking…",
   "chat.activity.reading_files": "Reading your files…",
   "chat.activity.looking_up": "Looking it up…",

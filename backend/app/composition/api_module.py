@@ -11,6 +11,7 @@ from app.api.controllers.analysis_controller import AnalysisController
 from app.api.controllers.auth_controller import AuthController
 from app.api.controllers.backup_controller import BackupController
 from app.api.controllers.catalog_controller import CatalogController
+from app.api.controllers.conversations_controller import ConversationsController
 from app.api.controllers.documents_controller import DocumentsController
 from app.api.controllers.events_controller import EventsController
 from app.api.controllers.health_controller import HealthController
@@ -101,6 +102,7 @@ class ApiModule:
         self.setup_controller = SetupController(self.setup, self.auth, self.capabilities, self.session_cookie, mapper)
         self.auth_controller = AuthController(self.password_login, self.auth, self.session_cookie, mapper)
         self.me_controller = MeController(self.account, mapper)
+        self.conversations_controller = ConversationsController(intake.conversations, mapper)   # DL-175
         self.events_controller = EventsController(p.event_log, self.auth, self.session_cookie)
         self.catalog_controller = CatalogController(CatalogService(p.unit_of_work_factory, ledger.operations),
                                                     HintService(p.unit_of_work_factory, ledger.operations), mapper)
@@ -147,7 +149,7 @@ class ApiModule:
                 self.me_controller.router,
                 self.settings_controller.router, self.purge_controller.router, self.backup_controller.router,
                 self.catalog_controller.router, self.analysis_controller.router, self.events_controller.router,
-                self.messages_controller.router, self.undo_controller.router, self.plan_controller.router,
+                self.messages_controller.router, self.conversations_controller.router, self.undo_controller.router, self.plan_controller.router,
                 self.movements_controller.router, self.history_controller.router,
                 self.history_controller.undo_router, self.records_controller.router,
                 self.accounts_controller.router, self.agent_decisions_controller.router,

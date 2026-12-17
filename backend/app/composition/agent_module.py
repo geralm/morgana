@@ -56,7 +56,8 @@ class AgentModule:
                                          UnprocessedQueries(p.unit_of_work_factory),
                                          CompletionReport(p.unit_of_work_factory, ledger.review_queries),
                                          FilePlan(ledger.operations, ledger.command_serializer, p.money),
-                                         UnansweredMessages(p.unit_of_work_factory, ledger.operations))
+                                         UnansweredMessages(p.unit_of_work_factory, ledger.operations),
+                                         intake.conversation_titler)
         self.retry_worker = ProviderRetryWorker(   # DL-139: inputs the provider did not answer, retried
             p.unit_of_work_factory, ledger.operations, intake.document_files, intake.conversation, p.event_bus,
             p.clock, p.id_generator, self.chat_turns.retry_quietly, p.instance_store.is_open)

@@ -1699,6 +1699,33 @@
         "title": "ConfirmBody",
         "type": "object"
       },
+      "ConversationView": {
+        "additionalProperties": false,
+        "description": "The current conversation (DL-175). `title` is None until its first message named it.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "ConversationView",
+        "type": "object"
+      },
       "CurrentCounts": {
         "additionalProperties": false,
         "properties": {
@@ -7165,6 +7192,47 @@
         "summary": "Patch",
         "tags": [
           "categories"
+        ]
+      }
+    },
+    "/api/conversations/current": {
+      "get": {
+        "operationId": "current_api_conversations_current_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Current",
+        "tags": [
+          "conversations"
         ]
       }
     },

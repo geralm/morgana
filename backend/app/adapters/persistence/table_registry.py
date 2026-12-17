@@ -8,7 +8,7 @@ from app.domain.models.account import Account
 from app.domain.models.audit import AuditEntry, OperationGroup
 from app.domain.models.category import Category
 from app.domain.models.classification import EquivalenceGroup, EquivalenceMember, Hint
-from app.domain.models.conversation import ConversationMessage
+from app.domain.models.conversation import Conversation, ConversationMessage
 from app.domain.models.document import Document, Evidence, UnprocessedItem
 from app.domain.models.meta import Meta
 from app.domain.models.movement import Item, ItemTag, Link, Movement, MovementTag, ReceiptDiscount
@@ -47,6 +47,7 @@ TABLES: dict[str, TableSpec] = {
     "audit": TableSpec("audit_entry", AuditEntry),
     "operation_groups": TableSpec("operation_group", OperationGroup),
     "messages": TableSpec("conversation_message", ConversationMessage, versioned=False),
+    "conversations": TableSpec("conversation", Conversation, versioned=False),
     "owner": TableSpec("owner", Owner, versioned=False),   # before DL-173; read only by OwnerToUserMove
     "users": TableSpec("user", User, versioned=False),
     "identities": TableSpec("user_identity", UserIdentity, versioned=False),

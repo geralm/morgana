@@ -205,6 +205,15 @@ export interface ProgressEvent {
 }
 
 /** SSE event payloads (api.md §3) used in this epic. */
+/** DL-175: the current conversation; `title` is null until its first message names it. */
+export interface ConversationView {
+  id: string;
+  title: string | null;
+}
+export interface ConversationUpdatedEvent {
+  conversation_id: string;
+  title: string;
+}
 /** DL-175: what the assistant is doing for a reply, as a step key. */
 export interface ActivityEvent {
   message_id: string;

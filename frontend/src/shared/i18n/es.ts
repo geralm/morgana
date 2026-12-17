@@ -85,6 +85,7 @@ export const es: Messages = {
   "chat.empty": "Cuéntame qué gastaste o recibiste, por ejemplo «Comida 12 euros».",
   "chat.thinking": "…",
   "chat.thinkingLabel": "Pensando…",
+  "chat.newConversation": "Nueva conversación",
   "chat.activity.thinking": "Pensando…",
   "chat.activity.reading_files": "Leyendo tus archivos…",
   "chat.activity.looking_up": "Buscando…",

@@ -4,7 +4,7 @@ import { ErrorText } from "../shell/ErrorText";
 import { useI18n } from "../shared/i18n/I18n";
 import { CardTracker } from "../cards/CardTracker";
 import type {
-  ActivityEvent, ApiError, CardEvent, ChatMessage, MessageDoneEvent, Mode, ProgressEvent, ProgressStage, ReviewCard,
+  ActivityEvent, ApiError, CardEvent, ConversationUpdatedEvent, ChatMessage, MessageDoneEvent, Mode, ProgressEvent, ProgressStage, ReviewCard,
   TokenEvent,
 } from "../types/api";
 import { Composer } from "./Composer";
@@ -30,6 +30,7 @@ export function ChatScreen({ initialMode, onUnprocessed }: {
   const [streams, setStreams] = useState<Record<string, string>>({});
   const [waiting, setWaiting] = useState<string[]>([]);
   const [activity, setActivity] = useState<Record<string, string>>({});
+  const [title, setTitle] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>(initialMode);
   const [modeBusy, setModeBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -65,6 +66,9 @@ export function ChatScreen({ initialMode, onUnprocessed }: {
       const { message_id, delta } = data as TokenEvent;
       setStreams((current) => ({ ...current, [message_id]: (current[message_id] ?? "") + delta }));
     });
+    void services.messages.conversation().then((r) => r.ok && setTitle(r.data.title));
+    const offTitle = services.events.on("conversation_updated",
+      (data) => setTitle((data as ConversationUpdatedEvent).title));
     const offActivity = services.events.on("activity", (data) => {
       const { message_id, step } = data as ActivityEvent;
       setActivity((current) => ({ ...current, [message_id]: step }));
@@ -89,6 +93,7 @@ export function ChatScreen({ initialMode, onUnprocessed }: {
     return () => {
       offProgress();
       offActivity();
+      offTitle();
       offCreated();
       offToken();
       offDone();
@@ -135,6 +140,9 @@ export function ChatScreen({ initialMode, onUnprocessed }: {
   return (
     <div className="chat">
       <header className="chat-header">
+        <h1 className={`chat-title ${title ? "" : "muted"}`} title={title ?? undefined}>
+          {title ?? i18n.t("chat.newConversation")}
+        </h1>
         {openUnprocessed.size > 0 && (
           <button type="button" className="badge warn" onClick={onUnprocessed}>
             {i18n.t("unprocessed.link", { count: openUnprocessed.size })}

@@ -11,6 +11,7 @@ from app.agents.assistant.file_plan import FilePlan
 from app.agents.ingestion.ingestion_graph import IngestionGraph, IngestionOutcome
 from app.agents.tools.turn_context import TurnContext
 from app.application.conversation.conversation_store import ConversationStore
+from app.application.conversation.conversation_titler import ConversationTitler
 from app.application.conversation.message_service import AcceptedMessage, MessageService
 from app.application.ingestion.incoming_file import UploadPolicy
 from app.application.ingestion.voice_intake import VoiceIntake, VoiceOutcome
@@ -37,8 +38,10 @@ class ChatTurnRunner:
     def __init__(self, graph: AssistantGraph, messages: MessageService, store: ConversationStore,
                  memory: ConversationMemory, events: IEventBus, cards: ReviewQueries,
                  ingestion: IngestionGraph, voice: VoiceIntake, unprocessed: UnprocessedQueries,
-                 report: CompletionReport, file_plan: FilePlan, unanswered: UnansweredMessages) -> None:
+                 report: CompletionReport, file_plan: FilePlan, unanswered: UnansweredMessages,
+                 titler: ConversationTitler) -> None:
         self._graph = graph
+        self._titler = titler
         self._unanswered = unanswered
         self._file_plan = file_plan
         self._report = report
@@ -188,6 +191,8 @@ class ChatTurnRunner:
             cards = await self._cards.cards(card_ids)
             await self._events.publish(DomainEvent(EventType.MESSAGE_DONE, {
                 "message_id": reply_id, "cards": cards.value if cards.is_success else [], "attachments": attachments}))
+            if text and not quiet:   # DL-175: a new conversation is named from its first message, after the reply
+                await self._titler.title_if_new(text)
             _logger.info("turn_finished", extra={"fields": {
                 "message_id": accepted.message_id, "reply_id": reply_id, "outcome": outcome_code,
                 "tool_calls": tool_calls, "cards": len(card_ids), "files": len(outcomes), "duration_ms": int((time.monotonic() - started) * 1000),

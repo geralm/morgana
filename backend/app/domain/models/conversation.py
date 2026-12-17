@@ -18,3 +18,14 @@ class ConversationMessage:
     cards_json: list[str] = field(default_factory=list)
     attachments_json: list[dict[str, Any]] = field(default_factory=list)   # charts and export links (DL-83)
     created_at: datetime
+    conversation_id: str | None = None   # DL-175; None only before a start adopts it into a conversation
+
+
+@dataclass(frozen=True, kw_only=True)
+class Conversation:
+    """A chat thread (DL-175). Its title is set once from its first message; the messages point to it."""
+
+    id: str
+    title: str | None = None
+    created_at: datetime
+    updated_at: datetime

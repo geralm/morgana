@@ -9,7 +9,7 @@ from app.domain.models.account import Account
 from app.domain.models.audit import AuditEntry, OperationGroup
 from app.domain.models.category import Category
 from app.domain.models.classification import EquivalenceGroup, EquivalenceMember, Hint
-from app.domain.models.conversation import ConversationMessage
+from app.domain.models.conversation import Conversation, ConversationMessage
 from app.domain.models.document import Document, Evidence, UnprocessedItem
 from app.domain.models.filter import Filter
 from app.domain.models.meta import Meta
@@ -89,6 +89,7 @@ class IReadOnlyUnitOfWork(Protocol):
     audit: IAppendOnlyRepository[AuditEntry]
     operation_groups: IReadRepository[OperationGroup]
     messages: IReadRepository[ConversationMessage]
+    conversations: IReadRepository[Conversation]
     owner: IReadRepository[Owner]          # before DL-173
     users: IReadRepository[User]           # DL-41, DL-173: written without audit
     identities: IReadRepository[UserIdentity]
@@ -126,6 +127,7 @@ class IUnitOfWork(Protocol):
     audit: IAppendOnlyRepository[AuditEntry]
     operation_groups: IRepository[OperationGroup]
     messages: IRepository[ConversationMessage]
+    conversations: IRepository[Conversation]
     owner: IRepository[Owner]          # before DL-173; read only by OwnerToUserMove
     users: IRepository[User]           # DL-41, DL-173: written without audit
     identities: IRepository[UserIdentity]

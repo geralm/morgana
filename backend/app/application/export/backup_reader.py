@@ -81,6 +81,9 @@ class BackupReader:
             return self._refuse("backup_newer", "This backup was made by a newer version of the app. Update the app first.")
         contents = BackupContents(created_at=manifest.get("created_at") if isinstance(manifest.get("created_at"), str) else None)
         for table in BackupTables.ALL:
+            if table.optional and f"data/{table.name}.jsonl" not in members:
+                contents.rows[table.attribute] = []
+                continue
             read = self._table(archive, members, table.name, table.entity, table.single)
             if not read.is_success:
                 return read.propagate()
