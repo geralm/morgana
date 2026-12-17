@@ -74,7 +74,8 @@ class SandboxBootstrap:
         import resource
         cpu, memory, size = limits["cpu_seconds"], limits["memory_bytes"], limits["file_size_bytes"]
         resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
-        resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+        if sys.platform != "darwin":   # macOS refuses it; the parent watches the memory there (DL-181)
+            resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
         resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))   # no new processes or threads

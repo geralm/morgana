@@ -47,7 +47,7 @@ class SecretKeyFile:
         key = Fernet.generate_key()
         self._path.parent.mkdir(parents=True, exist_ok=True)
         # O_EXCL: never overwrite a key that appeared meanwhile; 0600 from the first byte.
-        descriptor = os.open(self._path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        descriptor = os.open(self._path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
         with os.fdopen(descriptor, "wb") as handle:
             handle.write(key)
             handle.flush()

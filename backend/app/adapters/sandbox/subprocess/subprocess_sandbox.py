@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from app.adapters.sandbox.subprocess.mac_memory_watch import MacMemoryWatch
 from app.adapters.sandbox.subprocess.windows_job import WindowsJob
 from app.domain.rules.import_allowlist import ImportAllowlist
 from app.ports.sandbox import SandboxError, SandboxLimits, SandboxResult
@@ -21,7 +22,8 @@ class SubprocessSandbox:
     private temp directory (its cwd, deleted afterwards), with only the thread-count variables in its environment
     (DL-129), code and tables on stdin and one JSON envelope on stdout. The child sets its own CPU, memory, process and
     file-size limits and adds the audit hook (DL-130); this side enforces the wall-clock limit and runs one at a time.
-    On Windows, which has no `setrlimit`, this side puts the child in a Job Object instead (WindowsJob, DL-181).
+    On Windows, which has no `setrlimit`, this side puts the child in a Job Object instead (WindowsJob, DL-181);
+    on macOS, which cannot limit address space, this side watches the child's memory (MacMemoryWatch, DL-181).
     Nothing about the code, the tables or the result is logged (AD-21)."""
 
     _ENV = {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
@@ -69,6 +71,8 @@ class SubprocessSandbox:
                 self._kill(process)
                 await process.wait()
                 return SandboxResult(False, None, "", SandboxError.UNAVAILABLE, "The sandbox could not be limited.")
+            memory = MacMemoryWatch(process.pid, limits.memory_bytes)
+            watching = asyncio.create_task(memory.run())
             try:
                 out, _ = await asyncio.wait_for(process.communicate(request), timeout=limits.wall_seconds)
             except asyncio.TimeoutError:
@@ -76,6 +80,11 @@ class SubprocessSandbox:
                 await process.wait()
                 return SandboxResult(False, None, "", SandboxError.TIMEOUT,
                                      f"Stopped after {limits.wall_seconds:g} s.")
+            finally:
+                watching.cancel()
+            if memory.exceeded:
+                return SandboxResult(False, None, "", SandboxError.MEMORY,
+                                     f"Stopped above {limits.memory_bytes // 1024 ** 2} MB of memory.")
         finally:
             job.close()
         return self._read(process.returncode, out, limits)
