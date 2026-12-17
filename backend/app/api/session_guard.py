@@ -11,7 +11,8 @@ from app.application.auth.session_issuer import SessionIssuer
 
 class SessionGuard:
     """Every route and the SSE stream need a session (AD-17), except login, the setup steps that
-    run before an owner exists, and health. The session is put on `request.state.session`."""
+    run before an owner exists, and health. The session is put on `request.state.session`.
+    Paths outside `/api/` are the web app's own files (served by the desktop build, DL-181), which hold no data."""
 
     OPEN_PATHS = frozenset({"/api/health", "/api/setup/status", "/api/setup/owner", "/api/setup/restore",
                             "/api/setup/currencies", "/api/auth/login"})
@@ -22,7 +23,8 @@ class SessionGuard:
         self._mapper = mapper
 
     async def __call__(self, request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
-        if request.url.path in self.OPEN_PATHS:
+        path = request.url.path
+        if not path.startswith("/api/") or path in self.OPEN_PATHS:
             return await call_next(request)
         session = await self._auth.authenticate(self._cookie.read(request))
         if not session.is_success:

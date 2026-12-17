@@ -20,6 +20,8 @@ class BootstrapConfig:
     log_level: str = "INFO"
     models_dir: Path | None = None   # docingest models (APP_MODELS_DIR); unset = document reading off (DL-54)
     feedback_url: str | None = None  # the team's feedback relay (APP_FEEDBACK_URL, DL-175); unset = feedback off
+    web_dir: Path | None = None      # the built web app (APP_WEB_DIR), served by the backend itself in the desktop
+                                     # build (DL-181); unset = a separate web server serves it (nginx in Compose)
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> Result["BootstrapConfig", ErrorDetail]:
@@ -33,5 +35,6 @@ class BootstrapConfig:
                 log_level=environ.get("APP_LOG_LEVEL", "INFO").upper(),
                 models_dir=Path(environ["APP_MODELS_DIR"]) if environ.get("APP_MODELS_DIR") else None,
                 feedback_url=environ.get("APP_FEEDBACK_URL") or None,
+                web_dir=Path(environ["APP_WEB_DIR"]) if environ.get("APP_WEB_DIR") else None,
             )
         )
