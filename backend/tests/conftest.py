@@ -250,7 +250,7 @@ class StandIns:
         def __init__(self, container: Any, script: dict[str, dict[str, Any]]) -> None:
             self.container, self.script = container, script
 
-        async def run(self, turn: Any, history: Any, on_token: Any) -> Any:
+        async def run(self, turn: Any, history: Any, on_token: Any, on_activity: Any = None) -> Any:
             import json
 
             from app.agents.assistant.assistant_graph import TurnOutcome

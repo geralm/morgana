@@ -9,6 +9,7 @@ from langgraph.errors import GraphRecursionError
 from langgraph.graph import START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
+from app.agents.assistant.activity_steps import ActivitySteps
 from app.agents.assistant.conversation_memory import ConversationMemory
 from app.agents.assistant.prompt_builder import PromptBuilder
 from app.agents.binding import ToolBinder
@@ -39,7 +40,8 @@ class AssistantGraph:
         self._prompts = prompts
 
     async def run(self, turn: TurnContext, history: list[BaseMessage],
-                  on_token: Callable[[str], Awaitable[None]]) -> Result[TurnOutcome, ErrorDetail]:
+                  on_token: Callable[[str], Awaitable[None]],
+                  on_activity: Callable[[str], Awaitable[None]] | None = None) -> Result[TurnOutcome, ErrorDetail]:
         resolved = await self._llm.resolve()
         if not resolved.is_success:
             return resolved.propagate()
@@ -64,9 +66,12 @@ class AssistantGraph:
         streamed: list[str] = []
         final: list[BaseMessage] = []
         try:
-            async for mode, payload in graph.astream({"messages": messages}, stream_mode=["messages", "values"],
+            async for mode, payload in graph.astream({"messages": messages},
+                                                     stream_mode=["messages", "values", "updates"],
                                                      config={"recursion_limit": self.MAX_STEPS}):
-                if mode == "messages":
+                if mode == "updates":
+                    await self._report_steps(payload, on_activity)
+                elif mode == "messages":
                     chunk, metadata = payload
                     if metadata.get("langgraph_node") == "agent" and isinstance(chunk, AIMessageChunk):
                         delta = self._text(chunk.content)
@@ -93,6 +98,16 @@ class AssistantGraph:
                 await on_token(reply)
         tool_calls = sum(1 for m in final if isinstance(m, ToolMessage))
         return Result.ok(TurnOutcome(reply=reply, tool_calls=tool_calls))
+
+    @staticmethod
+    async def _report_steps(update: Any, on_activity: Callable[[str], Awaitable[None]] | None) -> None:
+        """DL-175: when the model asks for tools, say what it is about to do, one step per kind of tool."""
+        if on_activity is None or not isinstance(update, dict):
+            return
+        for message in (update.get("agent") or {}).get("messages", []):
+            steps = dict.fromkeys(ActivitySteps.for_tool(call["name"]) for call in getattr(message, "tool_calls", None) or [])
+            for step in steps:
+                await on_activity(step)
 
     @staticmethod
     def _text(content: Any) -> str:

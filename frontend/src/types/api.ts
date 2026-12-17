@@ -205,6 +205,11 @@ export interface ProgressEvent {
 }
 
 /** SSE event payloads (api.md §3) used in this epic. */
+/** DL-175: what the assistant is doing for a reply, as a step key. */
+export interface ActivityEvent {
+  message_id: string;
+  step: string;
+}
 export interface TokenEvent {
   message_id: string;
   delta: string;

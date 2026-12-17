@@ -10,6 +10,7 @@ class EventType(Enum):
     TOKEN = "token"
     MESSAGE_DONE = "message_done"
     PROGRESS = "progress"
+    ACTIVITY = "activity"   # DL-175: a step key while a reply is prepared
     CARD_CREATED = "card_created"
     CARD_UPDATED = "card_updated"
     CARD_OUTDATED = "card_outdated"

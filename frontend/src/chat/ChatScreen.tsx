@@ -4,7 +4,7 @@ import { ErrorText } from "../shell/ErrorText";
 import { useI18n } from "../shared/i18n/I18n";
 import { CardTracker } from "../cards/CardTracker";
 import type {
-  ApiError, CardEvent, ChatMessage, MessageDoneEvent, Mode, ProgressEvent, ProgressStage, ReviewCard,
+  ActivityEvent, ApiError, CardEvent, ChatMessage, MessageDoneEvent, Mode, ProgressEvent, ProgressStage, ReviewCard,
   TokenEvent,
 } from "../types/api";
 import { Composer } from "./Composer";
@@ -29,6 +29,7 @@ export function ChatScreen({ initialMode, onUnprocessed }: {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [streams, setStreams] = useState<Record<string, string>>({});
   const [waiting, setWaiting] = useState<string[]>([]);
+  const [activity, setActivity] = useState<Record<string, string>>({});
   const [mode, setMode] = useState<Mode>(initialMode);
   const [modeBusy, setModeBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -64,12 +65,17 @@ export function ChatScreen({ initialMode, onUnprocessed }: {
       const { message_id, delta } = data as TokenEvent;
       setStreams((current) => ({ ...current, [message_id]: (current[message_id] ?? "") + delta }));
     });
+    const offActivity = services.events.on("activity", (data) => {
+      const { message_id, step } = data as ActivityEvent;
+      setActivity((current) => ({ ...current, [message_id]: step }));
+    });
     const offDone = services.events.on("message_done", (data) => {
       const { message_id } = data as MessageDoneEvent;
       refreshUnprocessed();
       void reload().then(() => {
         setWaiting((current) => current.filter((id) => id !== message_id));
         setStreams(({ [message_id]: _done, ...rest }) => rest);
+        setActivity(({ [message_id]: _over, ...rest }) => rest);
       });
     });
     const offCard = services.events.on("card_updated", (data) => onCard((data as CardEvent).card));
@@ -82,6 +88,7 @@ export function ChatScreen({ initialMode, onUnprocessed }: {
     });
     return () => {
       offProgress();
+      offActivity();
       offCreated();
       offToken();
       offDone();
@@ -123,7 +130,7 @@ export function ChatScreen({ initialMode, onUnprocessed }: {
   }
 
 
-  const pending: PendingReply[] = waiting.map((id) => ({ id, text: streams[id] ?? "" }));
+  const pending: PendingReply[] = waiting.map((id) => ({ id, text: streams[id] ?? "", activity: activity[id] }));
 
   return (
     <div className="chat">

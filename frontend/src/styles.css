@@ -110,6 +110,12 @@ label.choice input { width: auto; min-height: 0; }
 .thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
 @keyframes thinking-pulse { 0%, 80%, 100% { opacity: 0.3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-0.2rem); } }
 @media (prefers-reduced-motion: reduce) { .thinking-dots span { animation: none; opacity: 0.6; } }
+/* DL-175: the step word breathes while the reply is prepared, and fades in anew when the step changes. */
+.activity-word { display: inline-block; color: var(--muted); font-weight: 500;
+  animation: activity-in 0.35s ease-out, activity-breathe 1.6s ease-in-out 0.35s infinite; }
+@keyframes activity-in { from { opacity: 0; transform: translateY(0.2rem); } }
+@keyframes activity-breathe { 0%, 100% { opacity: 1; letter-spacing: 0.01em; } 50% { opacity: 0.45; letter-spacing: 0.03em; } }
+@media (prefers-reduced-motion: reduce) { .activity-word { animation: none; } }
 
 /* DL-174: one rounded box, the text on top and the tools below, as chat apps draw it. The text grows to 4 lines. */
 .composer { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.5rem 0.5rem 0.4rem;

@@ -22,7 +22,7 @@ from tests.conftest import TODAY, Harness
 
 
 def _answer(harness: Harness, monkeypatch: pytest.MonkeyPatch, retryable: bool, saves: bool) -> tuple[Any, str]:
-    async def failing_assistant(turn: TurnContext, history: Any, on_token: Any) -> Result[Any, ErrorDetail]:
+    async def failing_assistant(turn: TurnContext, history: Any, on_token: Any, on_activity: Any = None) -> Result[Any, ErrorDetail]:
         if saves:   # the agent registered something before the provider stopped answering
             done = await harness.container.operations.execute(*_movement(turn.message_id))
             assert done.is_success

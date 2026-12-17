@@ -1,4 +1,5 @@
 import { MarkdownText } from "../shared/markdown/MarkdownText";
+import { ActivityWord } from "../shared/ActivityWord";
 import { ThinkingDots } from "../shared/ThinkingDots";
 import { Fragment, useEffect, useRef } from "react";
 import { Card } from "../cards/Card";
@@ -11,6 +12,7 @@ import type { AttachedFile, ChatMessage, ProgressStage, ReviewCard } from "../ty
 export interface PendingReply {
   id: string;
   text: string; // streamed so far
+  activity?: string | undefined; // DL-175: the latest step key, until the first word arrives
 }
 
 /** Chat history, oldest first, each reply with its cards; a newer version of a card shown above comes
@@ -89,7 +91,7 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
         <li key={reply.id} className="entry assistant">
           {reply.text
             ? <MarkdownText className="bubble assistant streaming" text={reply.text} />
-            : <div className="bubble assistant streaming"><ThinkingDots /></div>}
+            : <div className="bubble assistant streaming"><ActivityWord step={reply.activity} /></div>}
         </li>
       ))}
       <div ref={end} />

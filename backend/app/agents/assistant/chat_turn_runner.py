@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 
+from app.agents.assistant.activity_steps import ActivitySteps
 from app.agents.assistant.assistant_graph import AssistantGraph
 from app.agents.assistant.conversation_memory import ConversationMemory
 from app.agents.assistant.file_plan import FilePlan
@@ -115,8 +116,12 @@ class ChatTurnRunner:
             async def on_token(delta: str) -> None:
                 await self._events.publish(DomainEvent(EventType.TOKEN, {"message_id": reply_id, "delta": delta}))
 
+            async def on_activity(step: str) -> None:   # DL-175: a key the chat words while it waits
+                await self._events.publish(DomainEvent(EventType.ACTIVITY, {"message_id": reply_id, "step": step}))
+
             outcome_code, tool_calls, plan_id = "ok", 0, None
             attachments: list[dict] = []
+            await on_activity(ActivitySteps.READING_FILES if accepted.files else ActivitySteps.THINKING)
             # Files first, one at a time; then the assistant answers with their results (agents.md §1).
             # A voice note is transcribed and its transcript handled like typed text (FR-CAP-2).
             notes = [await self._voice.run(f, accepted.message_id) for f in accepted.files if UploadPolicy.is_audio(f.mime_type)]
@@ -136,8 +141,10 @@ class ChatTurnRunner:
                                    evidence_kind=evidence_kind, answers_plan=accepted.answers_plan)
                 turn.outputs.planned_steps = self._file_plan.steps(outcomes, facts.value.home_currency)   # DL-115
                 writes_before = await self._unanswered.writes(accepted.message_id)
+                if accepted.files:
+                    await on_activity(ActivitySteps.THINKING)
                 result = await self._graph.run(turn, self._memory.messages(history.value, accepted.message_id),
-                                               on_token)
+                                               on_token, on_activity=on_activity)
                 attachments = turn.outputs.attachments   # charts and export links of this reply (DL-83)
                 await self._file_plan.ensure(turn)   # AC-8: a file in Planning always gets a plan
                 plan_id = turn.outputs.plan_id
