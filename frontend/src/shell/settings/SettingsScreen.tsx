@@ -7,16 +7,18 @@ import { BackupSection } from "./BackupSection";
 import { DangerZone } from "./DangerZone";
 import { DebugSection } from "./DebugSection";
 import { GeneralSection } from "./GeneralSection";
+import { LegalSection } from "./LegalSection";
 import { ProfileSection } from "./ProfileSection";
 import { ProviderSection } from "./ProviderSection";
 import { SessionsSection } from "./SessionsSection";
+import { SupportSection } from "./SupportSection";
 import { UsageSection } from "./UsageSection";
 
-type SettingsGroup = "profile" | "general" | "ai" | "data";
-const GROUPS: SettingsGroup[] = ["profile", "general", "ai", "data"];
+type SettingsGroup = "profile" | "general" | "ai" | "data" | "support" | "legal";
+const GROUPS: SettingsGroup[] = ["profile", "general", "ai", "data", "support", "legal"];
 
 /** Settings (frontend.md §3, FR-SET-2). DL-174: the sections in four groups, picked from a side list on wide screens
- * and from tabs on phones, each group's cards in a grid that uses the width. Categories (FR-CLS-1) and learned categories (FR-CLS-6); accounts, export and deletion arrive with their epics. */
+ * and from tabs on phones (DL-175: one column, plus Support and feedback, and Licensing and terms). Categories (FR-CLS-1) and learned categories (FR-CLS-6); accounts, export and deletion arrive with their epics. */
 export function SettingsScreen({ onBack, onLoggedOut }: { onBack: () => void; onLoggedOut: () => void }) {
   const i18n = useI18n();
   const services = useServices();
@@ -73,6 +75,8 @@ export function SettingsScreen({ onBack, onLoggedOut }: { onBack: () => void; on
                 <DebugSection settings={settings} onChanged={setSettings} />
                 <DangerZone />
               </>,
+              support: <SupportSection />,
+              legal: <LegalSection />,
             } satisfies Record<SettingsGroup, ReactNode>)[group]}
           </div>
         </div>

@@ -15,6 +15,7 @@ services:
       APP_FILES_DIR: /app/files
       APP_KEYS_DIR: /app/keys     # the instance key, apart from the data (DL-162)
       APP_LOG_LEVEL: INFO
+      APP_FEEDBACK_URL: ${APP_FEEDBACK_URL:-}   # the team's feedback relay (DL-175); empty = feedback off
     volumes:
       - data:/app/data
       - files:/app/files

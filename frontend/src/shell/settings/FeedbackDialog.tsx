@@ -1,0 +1,77 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Icon } from "../../shared/Icon";
+import { useI18n } from "../../shared/i18n/I18n";
+import type { ApiError } from "../../types/api";
+import { useServices } from "../AppServices";
+import { ErrorText } from "../ErrorText";
+
+const MAX_TEXT = 2000;
+
+/** Stars and a few words for the Morgana team (DL-175). One tap on a star is enough to send; the words are optional.
+ * Only what is written here goes out, with the app's version and language. */
+export function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const i18n = useI18n();
+  const services = useServices();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [rating, setRating] = useState(0);
+  const [hover, setHover] = useState(0);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | string | null>(null);
+  const [thanked, setThanked] = useState(false);
+
+  useEffect(() => {
+    if (open && !dialog.current?.open) {
+      setRating(0); setText(""); setError(null); setThanked(false);
+      dialog.current?.showModal();
+    } else if (!open && dialog.current?.open) {
+      dialog.current.close();
+    }
+  }, [open]);
+
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    const result = await services.feedback.send({ rating, text, version: __APP_VERSION__, language: i18n.language });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setThanked(true);
+    window.setTimeout(onClose, 1600);
+  }
+
+  const shown = hover || rating;
+  return (
+    <dialog ref={dialog} className="feedback-dialog" aria-labelledby="feedback-title" onClose={onClose}>
+      {thanked ? (
+        <p className="feedback-thanks" role="status">{i18n.t("feedback.thanks")}</p>
+      ) : (
+        <form className="form" onSubmit={(e) => void send(e)}>
+          <h2 id="feedback-title">{i18n.t("feedback.title")}</h2>
+          <div className="stars" role="radiogroup" aria-label={i18n.t("feedback.rating")} onMouseLeave={() => setHover(0)}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button key={n} type="button" role="radio" aria-checked={rating === n}
+                aria-label={i18n.t("feedback.stars", { count: n })} className={n <= shown ? "on" : ""}
+                onMouseEnter={() => setHover(n)} onClick={() => setRating(rating === n ? 0 : n)}>
+                <Icon name="star" size={34} />
+              </button>
+            ))}
+          </div>
+          <textarea rows={4} maxLength={MAX_TEXT} value={text} placeholder={i18n.t("feedback.placeholder")}
+            aria-label={i18n.t("feedback.textLabel")} onChange={(e) => setText(e.target.value)} />
+          <small className="muted">{i18n.t("feedback.privacy")}</small>
+          <ErrorText error={error} />
+          <div className="row end">
+            <button type="button" className="link" onClick={onClose}>{i18n.t("feedback.cancel")}</button>
+            <button type="submit" className="primary" disabled={busy || (rating === 0 && !text.trim())}>
+              {i18n.t("feedback.send")}
+            </button>
+          </div>
+        </form>
+      )}
+    </dialog>
+  );
+}

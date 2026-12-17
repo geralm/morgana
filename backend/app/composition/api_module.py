@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.adapters.llm.provider_model_catalog import ProviderModelCatalog
 from app.adapters.persistence.instance_eraser import InstanceEraser
+from app.adapters.support.http_feedback_relay import HttpFeedbackRelay
 from app.api.backup_uploads import BackupUploads
 from app.api.controllers.accounts_controller import AccountsController
 from app.api.controllers.agent_decisions_controller import AgentDecisionsController
@@ -14,6 +15,7 @@ from app.api.controllers.catalog_controller import CatalogController
 from app.api.controllers.conversations_controller import ConversationsController
 from app.api.controllers.documents_controller import DocumentsController
 from app.api.controllers.events_controller import EventsController
+from app.api.controllers.feedback_controller import FeedbackController
 from app.api.controllers.health_controller import HealthController
 from app.api.controllers.history_controller import HistoryController
 from app.api.controllers.me_controller import MeController
@@ -54,12 +56,14 @@ from app.application.settings.capabilities_service import CapabilitiesService
 from app.application.settings.settings_service import SettingsService
 from app.application.settings.usage_report import UsageReport
 from app.application.setup.setup_service import SetupService
+from app.application.support.feedback_sender import FeedbackSender
 from app.application.unprocessed.unprocessed_retry import UnprocessedRetry
 from app.composition.agent_module import AgentModule
 from app.composition.insights_module import InsightsModule
 from app.composition.intake_module import IntakeModule
 from app.composition.ledger_module import LedgerModule
 from app.composition.platform_module import PlatformModule
+from app.domain.rules.card_number_masker import CardNumberMasker
 from app.shared.currency_catalog import CurrencyCatalog
 from app.shared.timezone_catalog import TimezoneCatalog
 
@@ -103,6 +107,8 @@ class ApiModule:
         self.auth_controller = AuthController(self.password_login, self.auth, self.session_cookie, mapper)
         self.me_controller = MeController(self.account, mapper)
         self.conversations_controller = ConversationsController(intake.conversations, mapper)   # DL-175
+        self.feedback_controller = FeedbackController(
+            FeedbackSender(HttpFeedbackRelay(p.config.feedback_url), CardNumberMasker()), mapper)   # DL-175
         self.events_controller = EventsController(p.event_log, self.auth, self.session_cookie)
         self.catalog_controller = CatalogController(CatalogService(p.unit_of_work_factory, ledger.operations),
                                                     HintService(p.unit_of_work_factory, ledger.operations), mapper)
@@ -149,7 +155,7 @@ class ApiModule:
                 self.me_controller.router,
                 self.settings_controller.router, self.purge_controller.router, self.backup_controller.router,
                 self.catalog_controller.router, self.analysis_controller.router, self.events_controller.router,
-                self.messages_controller.router, self.conversations_controller.router, self.undo_controller.router, self.plan_controller.router,
+                self.messages_controller.router, self.conversations_controller.router, self.feedback_controller.router, self.undo_controller.router, self.plan_controller.router,
                 self.movements_controller.router, self.history_controller.router,
                 self.history_controller.undo_router, self.records_controller.router,
                 self.accounts_controller.router, self.agent_decisions_controller.router,

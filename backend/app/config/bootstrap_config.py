@@ -19,6 +19,7 @@ class BootstrapConfig:
     keys_dir: Path = Path("/app/keys")       # the instance key, on its own volume (DL-162)
     log_level: str = "INFO"
     models_dir: Path | None = None   # docingest models (APP_MODELS_DIR); unset = document reading off (DL-54)
+    feedback_url: str | None = None  # the team's feedback relay (APP_FEEDBACK_URL, DL-175); unset = feedback off
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> Result["BootstrapConfig", ErrorDetail]:
@@ -31,5 +32,6 @@ class BootstrapConfig:
                 keys_dir=Path(environ.get("APP_KEYS_DIR") or data_dir.parent / "keys"),
                 log_level=environ.get("APP_LOG_LEVEL", "INFO").upper(),
                 models_dir=Path(environ["APP_MODELS_DIR"]) if environ.get("APP_MODELS_DIR") else None,
+                feedback_url=environ.get("APP_FEEDBACK_URL") or None,
             )
         )

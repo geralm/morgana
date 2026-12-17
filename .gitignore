@@ -22,3 +22,6 @@ minio.env
 # Satoshi (ITF FFL 2.0) may not be redistributed through a repository: the font files stay local
 frontend/src/theme/fonts/
 frontend/public/fonts/
+
+# The instance's own settings for docker compose (e.g. APP_FEEDBACK_URL, DL-175); never committed
+.env

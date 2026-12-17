@@ -429,6 +429,19 @@ input.saved-key::placeholder { color: var(--text); opacity: 0.75; font-family: v
 .danger-zone h2 { color: var(--error); }
 button.danger { background: var(--danger-bg); color: var(--on-danger); border-color: var(--danger-bg); }
 button.danger:disabled { opacity: 0.5; }
+/* DL-175: the feedback dialog: big tappable stars, a text box, the privacy line. */
+.feedback-dialog { width: min(28rem, calc(100vw - 2rem)); border: 1px solid var(--border-strong); border-radius: var(--radius-card);
+  padding: 1.25rem; background: var(--bg); color: var(--text); }
+.feedback-dialog::backdrop { background: var(--scrim-strong); }
+.feedback-dialog .form { margin-top: 0; }
+.stars { display: flex; gap: 0.25rem; justify-content: center; }
+.stars button { min-width: 48px; min-height: 48px; padding: 0; border: none; background: none; color: var(--border-strong);
+  display: inline-flex; align-items: center; justify-content: center; transition: transform 0.12s ease, color 0.12s ease; }
+.stars button.on { color: var(--accent); }
+.stars button.on .ui-icon { fill: currentColor; }
+.stars button:hover { transform: scale(1.12); }
+.feedback-thanks { margin: 1rem 0; text-align: center; font-size: 1.1rem; animation: activity-in 0.35s ease-out; }
+@media (prefers-reduced-motion: reduce) { .stars button { transition: none; } .stars button:hover { transform: none; } }
 .danger-dialog { max-width: min(30rem, calc(100vw - 2rem)); border: 1px solid var(--error); border-radius: var(--radius-card); padding: 1rem; background: var(--bg); color: var(--text); }
 .danger-dialog::backdrop { background: var(--scrim-strong); }
 .danger-dialog h2 { margin-top: 0; }
