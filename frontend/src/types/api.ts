@@ -92,7 +92,14 @@ export interface ChatMessage {
   cards: ReviewCard[];
   attachments?: MessageAttachment[];
   created_at: string;
+  rating?: Rating | null; // DL-178
+  rating_reason?: RatingReason | null;
 }
+
+/** DL-178: 1 helpful, -1 not helpful; a 👎 may say why. */
+export type Rating = 1 | -1;
+export const RATING_REASONS = ["wrong_figure", "misread_document", "did_not_understand", "too_slow", "other"] as const;
+export type RatingReason = (typeof RATING_REASONS)[number];
 
 /** A chart of an engine result (values copied, money in minor units) or an Excel download (DL-83). */
 export type MessageAttachment = ChartAttachment | ExportAttachment | UnprocessedNotice | CompletionReport

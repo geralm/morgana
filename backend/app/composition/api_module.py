@@ -45,6 +45,7 @@ from app.application.auth.user_directory import UserDirectory
 from app.application.catalog.catalog_queries import CatalogQueries
 from app.application.catalog.catalog_service import CatalogService
 from app.application.classification.hint_service import HintService
+from app.application.conversation.message_rating import MessageRating
 from app.application.dashboard.dashboard_writes import DashboardWrites
 from app.application.export.backup_reader import BackupReader
 from app.application.operations.account_purge import AccountPurge
@@ -119,7 +120,7 @@ class ApiModule:
                                                       mapper)
         self.documents_controller = DocumentsController(intake.document_files, mapper)
         self.messages_controller = MessagesController(intake.messages, agent.chat_turns, ledger.review_queries,
-                                                      intake.document_files, mapper)
+                                                      intake.document_files, MessageRating(intake.conversation), mapper)
         self.undo_controller = UndoController(ledger.operations, mapper)
         self.movements_controller = MovementsController(MovementBrowser(p.unit_of_work_factory),
                                                         insights.history_queries, self.dashboard_writes,

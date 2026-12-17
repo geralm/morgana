@@ -1,4 +1,4 @@
-import type { AcceptedMessage, ApiResult, ChatMessage, ConversationView } from "../types/api";
+import type { AcceptedMessage, ApiResult, ChatMessage, ConversationView, Rating, RatingReason } from "../types/api";
 import type { ApiClient } from "./ApiClient";
 
 /** `/api/messages` (api.md): text and/or files (FR-CAP-1), optionally answering an open card in words (FR-REV-4). */
@@ -20,6 +20,11 @@ export class MessagesApi {
   /** DL-175: the current conversation, for its title. */
   conversation(): Promise<ApiResult<ConversationView>> {
     return this.client.get("/conversations/current");
+  }
+
+  /** DL-178: 👍/👎 on a reply; null clears it. */
+  rate(messageId: string, rating: Rating | null, reason: RatingReason | null = null): Promise<ApiResult<unknown>> {
+    return this.client.put(`/messages/${encodeURIComponent(messageId)}/rating`, { rating, reason });
   }
 
   page(limit = 30, before?: string): Promise<ApiResult<{ messages: ChatMessage[] }>> {

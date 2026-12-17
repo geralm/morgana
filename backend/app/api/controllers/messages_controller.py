@@ -4,17 +4,23 @@ import datetime as dt
 
 from fastapi import File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from app.agents.assistant.chat_turn_runner import ChatTurnRunner
 from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
-from app.api.schemas.message_schemas import AcceptedMessage, MessageList
+from app.api.schemas.message_schemas import AcceptedMessage, MessageList, RatingView
+from app.application.conversation.message_rating import MessageRating
 from app.application.conversation.message_service import MessageService
 from app.application.ingestion.document_files import DocumentFiles
 from app.application.ingestion.incoming_file import UploadPolicy
 from app.application.review.review_queries import ReviewQueries
 from app.shared.result import Result
 
+
+class RatingBody(BaseModel):
+    rating: int | None = None
+    reason: str | None = Field(default=None, max_length=40)
 
 class MessagesController:
     """`POST /api/messages` (multipart `text`, optional `review_item_id` → 202 {message_id, reply_id})
@@ -23,7 +29,8 @@ class MessagesController:
     Files (photos, PDFs) are stored and read before the reply (Epic 4)."""
 
     def __init__(self, messages: MessageService, turns: ChatTurnRunner, cards: ReviewQueries,
-                 files: DocumentFiles, mapper: ResultHttpMapper) -> None:
+                 files: DocumentFiles, rating: MessageRating, mapper: ResultHttpMapper) -> None:
+        self._rating = rating
         self._files = files
         self._messages = messages
         self._cards = cards
@@ -32,6 +39,15 @@ class MessagesController:
         self.router = ContractRouter(prefix="/api/messages", tags=["messages"])
         self.router.add_api_route("", self.post, methods=["POST"], response_model=AcceptedMessage, status_code=202)
         self.router.add_api_route("", self.list, methods=["GET"], response_model=MessageList)
+        self.router.add_api_route("/{message_id}/rating", self.rate, methods=["PUT"], response_model=RatingView)
+
+    async def rate(self, message_id: str, body: RatingBody) -> JSONResponse:
+        """DL-178: 👍/👎 on a reply, with an optional reason for 👎; null clears it."""
+        rated = await self._rating.rate(message_id, body.rating, body.reason)
+        if not rated.is_success:
+            return self._mapper.to_response(rated)
+        m = rated.value
+        return self._mapper.to_response(Result.ok({"id": m.id, "rating": m.rating, "rating_reason": m.rating_reason}))
 
     async def post(self, text: str = Form(default=""),
                    review_item_id: str | None = Form(default=None, max_length=64),
@@ -70,5 +86,5 @@ class MessagesController:
             {"id": m.id, "role": m.role.value, "content": m.content, "document_ids": m.document_ids_json,
              "files": [files[d] for d in m.document_ids_json if d in files],
              "cards": [by_id[i] for i in m.cards_json if i in by_id], "attachments": m.attachments_json,
-             "created_at": m.created_at}
+             "created_at": m.created_at, "rating": m.rating, "rating_reason": m.rating_reason}
             for m in page.value]}))

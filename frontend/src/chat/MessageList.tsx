@@ -1,4 +1,5 @@
 import { ProviderHelp } from "./ProviderHelp";
+import { ReplyRating } from "./ReplyRating";
 import { MarkdownText } from "../shared/markdown/MarkdownText";
 import { ActivityWord } from "../shared/ActivityWord";
 import { ThinkingDots } from "../shared/ThinkingDots";
@@ -57,6 +58,9 @@ export function MessageList({ messages, pending, cards, progress, onCard, onAnsw
             {message.content && (message.role === "assistant"
               ? <AssistantBubble text={message.content} problem={providerProblem(message)} />
               : <div className={`bubble ${message.role}`}>{message.content}</div>)}
+            {message.role === "assistant" && message.content && (
+              <ReplyRating messageId={message.id} rating={message.rating ?? null} reason={message.rating_reason ?? null} />
+            )}
             {(message.attachments?.length ?? 0) > 0 && <MessageAttachments attachments={message.attachments ?? []} />}
             {others(message.cards).map((card) => card.type === "plan" ? (
               <Card key={card.id} card={planHolder[card.id] === message.id ? cards.current(card) : card} source="chat"

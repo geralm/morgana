@@ -501,3 +501,20 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 
 /* DL-157: start fresh or restore at first setup */
 .setup-start { border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg); margin: 0 0 1rem; padding: 0.5rem 0.75rem; }
+
+/* DL-178: 👍/👎 under a reply; faint until the reply is pointed at, on screens with a pointer. */
+.reply-rating { display: flex; flex-direction: column; gap: 0.3rem; margin-top: -0.35rem; }
+.reply-rating-thumbs { display: flex; align-items: center; gap: 0.1rem; }
+.reply-rating .icon-button { min-width: 36px; min-height: 36px; color: var(--muted); border-radius: 999px; }
+.reply-rating .icon-button:hover { color: var(--text); background: var(--surface); }
+.reply-rating .icon-button[aria-pressed="true"] { color: var(--accent); }
+.reply-rating .thumb-down .ui-icon { transform: rotate(180deg); }
+.reply-rating-reasons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.reply-rating-reasons small { width: 100%; }
+.chip { border: 1px solid var(--border); border-radius: 999px; padding: 0.3rem 0.75rem; min-height: 36px;
+  background: var(--bg); color: var(--text); font-size: 0.85rem; }
+.chip:hover, .chip:focus-visible { border-color: var(--accent); }
+@media (hover: hover) {
+  .reply-rating:not(.chosen) .reply-rating-thumbs { opacity: 0.35; transition: opacity 0.15s; }
+  .entry:hover .reply-rating-thumbs, .reply-rating-thumbs:focus-within { opacity: 1; }
+}
