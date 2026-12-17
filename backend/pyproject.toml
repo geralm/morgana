@@ -36,6 +36,10 @@ dev = [
     "pytest>=8",
     "ruff>=0.17.7",
 ]
+# The desktop build only (DL-181): freezes the backend into the desktop app's sidecar. Never in the image.
+desktop = [
+    "pyinstaller>=6.10",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

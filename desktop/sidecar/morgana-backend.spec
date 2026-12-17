@@ -1,0 +1,50 @@
+# PyInstaller recipe for the desktop app's backend (DL-181): `python -m app.desktop` frozen into one folder,
+# `dist/morgana-backend/`, which the Tauri shell starts as its sidecar.
+#
+#   cd backend && uv sync --frozen --group desktop [--extra reader]
+#   uv run --frozen pyinstaller ../desktop/sidecar/morgana-backend.spec --noconfirm \
+#       --distpath ../desktop/sidecar/dist --workpath ../desktop/sidecar/build
+#
+# Environment read here (all optional):
+#   MORGANA_WEB_DIR     the built web app (frontend/dist), bundled as web/
+#   MORGANA_MODELS_DIR  docingest models (provisioned), bundled as models/; unset = document reading off
+import os
+from pathlib import Path
+
+from PyInstaller.utils.hooks import collect_all, collect_submodules
+
+SIDECAR = Path(SPECPATH)
+BACKEND = SIDECAR.parent.parent / "backend"
+
+datas = [(str(BACKEND / "app"), "app")]          # every module as source too: sandbox_bootstrap.py runs as a file
+# Every module of the app, found from its files: uvicorn imports `app.main` by name, so analysis can't see it.
+app_modules = [".".join(path.relative_to(BACKEND).with_suffix("").parts) for path in (BACKEND / "app").rglob("*.py")
+               if path.name != "__main__.py"]
+hiddenimports = [name.removesuffix(".__init__") for name in app_modules] + collect_submodules("uvicorn")
+binaries = []
+
+web = os.environ.get("MORGANA_WEB_DIR")
+if web:
+    datas.append((web, "web"))
+models = os.environ.get("MORGANA_MODELS_DIR")
+if models:
+    datas.append((models, "models"))
+    for package in ("docingest", "docling", "docling_core", "docling_parse", "rapidocr", "onnxruntime", "torch"):
+        pkg_datas, pkg_binaries, pkg_hidden = collect_all(package)
+        datas += pkg_datas
+        binaries += pkg_binaries
+        hiddenimports += pkg_hidden
+
+analysis = Analysis(
+    [str(BACKEND / "app" / "desktop" / "__main__.py")],
+    pathex=[str(BACKEND)],
+    datas=datas,
+    binaries=binaries,
+    hiddenimports=hiddenimports,
+    excludes=["pytest", "mypy", "ruff", "tkinter"],
+    noarchive=False,
+)
+pyz = PYZ(analysis.pure)
+exe = EXE(pyz, analysis.scripts, [], exclude_binaries=True, name="morgana-backend",
+          console=True, upx=False)
+COLLECT(exe, analysis.binaries, analysis.datas, name="morgana-backend", upx=False)
