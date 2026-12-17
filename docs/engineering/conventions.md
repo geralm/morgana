@@ -94,4 +94,7 @@ Agent tools convert a failed `Result` into a short JSON `{"error": code, "messag
 - One public class per module as the default; small related value objects may share a module.
 - Ports are named `I<Name>`; their adapters `<Tech><Name>` (`CsvUnitOfWork`, `MinioStorageProvider`).
 - Python: type hints everywhere, `from __future__ import annotations` allowed, dataclasses for value objects and commands.
+- API routes (DL-171): each controller uses a `ContractRouter` and every route declares its `response_model`, an `ApiModel` in
+  `api/schemas/`. A change to a response regenerates `backend/openapi.json` (`python -m app.devtools openapi openapi.json`).
+- Card text (DL-171) is a `CardValue` built with `CardWording`, never a worded string: no joined sentences, no formatted money or dates.
 - TypeScript (frontend): the same spirit — components grouped by feature, one API client class per REST group, no shared "utils" grab-bag; formatting logic lives in named classes or modules under `src/shared/` (`MoneyFormatter`, `DateFormatter`).

@@ -14,7 +14,11 @@ Decided, and applied by the port phases below. A phase marked done is reflected 
 | DL-159 | An exact match that reads other values or products opens a card; nothing read is dropped | 3, done |
 | DL-160, DL-170 | "Same purchase?" only for a typed entry against a document, or alike documents of one merchant | 3, done |
 | DL-161 | An undated photo takes its capture date, or its card offers the day it was sent | 3, done |
-| DL-163 | Backups become password-encrypted `.mor` files | 4 |
+| DL-163, DL-171 | Backups download as `.mor` files: the DL-157 zip, no password; restore takes `.mor` or `.zip` | 4a, done |
+| DL-171 | Every route declares its response; `backend/openapi.json` is the contract (§1) | 4a, done |
+| DL-171 | Cards travel as keys and values; the frontend words them (§8) | 4a, done |
+| DL-171 | Charts only when the owner asks; a `run_python` result can be charted | 4a, done |
+| DL-171 | Typed frontend client generated from `openapi.json`, once the generator supports TypeScript 7 | later |
 
 ## Target of the port
 
@@ -31,7 +35,7 @@ Every box maps to a port or seam that exists today, so the split moves code with
 | 1 | Pipeline: the CI walking skeleton and an import-boundary check (DL-168) |
 | 2 | Storage: SQLite only, one SQL transaction per unit of work, key volume, restore drill (DL-169) |
 | 3 | Write path, ingestion and agent: `RegistrationWorkflow` out of `OperationsService`, command policies, card renderers, `main.py` split per context with one unit of work per context, DL-159 to DL-161 |
-| 4 | Frontend and brand: typed client from OpenAPI, translation layer, charts from rows, design stage, `.mor` backups |
+| 4 | Frontend and brand. 4a: response contracts, translation layer, charts from rows, `.mor` backups (DL-171). 4b: design stage |
 | 5 | New specs: reminders and shopping lists (DL-164), then feedback and telemetry (DL-165) |
 
 ## 1. Repository layout
@@ -44,6 +48,7 @@ finance-assistant/
 ├── backend/
 │   ├── Dockerfile
 │   ├── pyproject.toml
+│   ├── openapi.json               # the API contract, written by `python -m app.devtools openapi` (DL-171)
 │   ├── libs/docingest/            # owner's library, vendored or as a git submodule; pip install -e
 │   └── app/
 │       ├── main.py                # create_app() + Container: builds the context modules in order
@@ -59,7 +64,8 @@ finance-assistant/
 │       │   ├── query/             # query engine: fixed analysis operations
 │       │   ├── matching/          # duplicate and match rules
 │       │   ├── classification/    # hint lookup, suggestion building
-│       │   ├── review/            # review items, card versions, resolution; cards/: one renderer per kind
+│       │   ├── review/            # review items, card versions, resolution; cards/: one renderer per kind,
+│       │   │                      #   card text as CardKey messages (card_key.py, card_message.py, card_wording.py)
 │       │   ├── plans/             # plan model, re-validation, executor
 │       │   ├── ingestion/         # pipeline steps that do not need an LLM (masking, checks)
 │       │   └── events.py          # domain events published to the SSE bus
@@ -80,14 +86,16 @@ finance-assistant/
 │       │   ├── sandbox/subprocess/
 │       │   └── secrets/
 │       └── api/
-│           ├── controllers/       # one controller class per REST group (api.md)
+│           ├── controllers/       # one controller class per REST group (api.md), each on a ContractRouter
+│           ├── schemas/           # the response models every route declares (DL-171)
+│           ├── contract_route.py  # ContractRoute: in tests, each JSON response is checked against its model
 │           ├── result_http_mapper.py  # ResultHttpMapper: Result → HTTP response
 │           ├── sse.py             # SseStream class
 │           └── auth.py            # SessionAuthenticator class
 └── frontend/
     ├── Dockerfile
     ├── package.json  pnpm-lock.yaml
-    └── src/   (see frontend.md)
+    └── src/   (see frontend.md); shared/i18n/: UI words, card words (cards.en.ts, cards.es.ts), MessageText
 ```
 
 Dependency direction (enforced by review, and later by an import-lint check if the owner approves):
@@ -159,4 +167,7 @@ Limits are settings with these defaults.
 ## 8. Localization
 
 - The assistant answers in the user's language (NFR-13). UI strings live in one file per language; start with English and Spanish.
+- Cards are worded in the frontend (DL-171). The backend sends each card text as a `CardKey` and its values; `MessageText` words it in
+  the owner's card language (DL-48). A new card key goes into `CardKey`, `cards.en.ts` and `cards.es.ts` in the same change.
+- Texts stored in chat messages (plan outcomes, reminders, retry notices) are worded by the backend's `CardText` when they are stored.
 - docingest OCR languages come from settings (default `spa,eng`).

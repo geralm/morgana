@@ -65,7 +65,11 @@ curl -s localhost:8080/api/health                  # health through the frontend
 docker compose run --rm backend python -m <module> # backend one-off commands (runs as user app)
 docker compose run --rm backend python -m app.devtools --help   # dev CLI: run, list, history (stop the server first)
 docker compose run --rm backend python -m app.devtools sandbox-check   # Python sandbox limits and refusals (~15 s; exit 0 = all pass)
-docker compose run --rm -v "$PWD/backup.zip":/tmp/backup.zip:ro backend python -m app.devtools restore-drill /tmp/backup.zip   # a real backup restores (temporary folders; exit 0 = same)
+docker compose run --rm -v "$PWD/backup.mor":/tmp/backup.mor:ro backend python -m app.devtools restore-drill /tmp/backup.mor   # a real backup (.mor or .zip) restores (temporary folders; exit 0 = same)
+
+# API contract (DL-171): rewrite backend/openapi.json after changing a response, in a throwaway container
+docker run --rm -v "$PWD/backend":/src ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
+  sh -c 'cd /src && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q && /tmp/venv/bin/python -m app.devtools openapi openapi.json'
 
 # Tests (pytest is dev-only, DL-36): a throwaway container on a copy of backend/, nothing installed on the host
 docker run --rm -v "$PWD/backend":/src:ro ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
