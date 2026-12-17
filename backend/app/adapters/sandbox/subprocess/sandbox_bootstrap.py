@@ -43,6 +43,9 @@ class SandboxBootstrap:
 
     def main(self) -> None:
         request = json.loads(sys.stdin.read())
+        packages = request.get("packages") or []   # set by the parent only for a Windows venv (SubprocessSandbox)
+        sys.path.extend(packages)
+        self._readable += tuple(os.path.realpath(p) for p in packages)
         limits = request["limits"]
         with open("input.json", "w", encoding="utf-8") as f:   # before the limits: the tables are ours, not the code's
             json.dump(request["tables"], f)

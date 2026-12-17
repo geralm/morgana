@@ -34,6 +34,12 @@ class SubprocessSandbox:
         # Frozen into the desktop app (DL-181) there is no `python`: the app's own executable runs the bootstrap
         # file when given `--sandbox` (app/desktop/__main__.py).
         self._command = (python, "--sandbox") if getattr(sys, "frozen", False) else (python, "-I", "-B")
+        self._packages: list[str] = []
+        if sys.platform == "win32" and not getattr(sys, "frozen", False) and sys.prefix != sys.base_prefix:
+            # A Windows venv's python.exe only starts the real interpreter as a second process, which the job's
+            # one-process limit refuses: run the real one, and give it the venv's packages through the request.
+            self._command = (getattr(sys, "_base_executable", python), "-I", "-B")
+            self._packages = [path for path in sys.path if path.startswith(sys.prefix)]
         self._lock = asyncio.Lock()
 
     async def run(self, code: str, tables: dict[str, list[dict[str, Any]]],
@@ -52,7 +58,8 @@ class SubprocessSandbox:
 
     async def _run(self, code: str, tables: dict[str, list[dict[str, Any]]], limits: SandboxLimits,
                    work: str) -> SandboxResult:
-        request = json.dumps({"code": code, "tables": tables, "limits": dataclasses.asdict(limits)},
+        request = json.dumps({"code": code, "tables": tables, "limits": dataclasses.asdict(limits),
+                              "packages": self._packages},
                              default=str).encode()
         env = dict(self._ENV)
         if sys.platform == "win32":
