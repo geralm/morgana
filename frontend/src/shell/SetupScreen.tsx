@@ -11,11 +11,12 @@ const defaults = new LocaleDefaults();
 const backupErrors = new BackupErrors();
 const MIN_PASSWORD = 8;
 
-/** First launch (FR-SET-1, DL-37, DL-38): password, store, currency and time zone. Logs the owner in.
- * Or restore a backup (DL-157): the backup's data with a new password. */
+/** First launch (FR-SET-1, DL-37, DL-38): email and password (DL-173), currency and time zone. Logs the user in.
+ * Or restore a backup (DL-157): the backup's data with a new email and password. */
 export function SetupScreen({ onDone }: { onDone: () => void }) {
   const i18n = useI18n();
   const services = useServices();
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [currency, setCurrency] = useState(defaults.currency());
@@ -35,13 +36,14 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
     setError(null);
     if (restoring) {
       if (!backup) return;
-      const restored = await services.setup.restore(backup, password);
+      const restored = await services.setup.restore(backup, email, password);
       setBusy(false);
       if (restored.ok) onDone();
       else setError(backupErrors.explain(restored.error, i18n));
       return;
     }
     const result = await services.setup.createOwner({
+      email,
       password,
       home_currency: currency.trim().toUpperCase(),
       timezone: timezone.trim() || null,
@@ -77,6 +79,9 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
               onChange={(e) => setBackup(e.target.files?.[0] ?? null)} />
           </Field>
         )}
+        <Field label={i18n.t("setup.email")} hint={i18n.t("setup.emailHint")}>
+          <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
         <Field label={i18n.t(restoring ? "setup.newPassword" : "setup.password")} hint={i18n.t("setup.passwordHint")}>
           <input type="password" autoComplete="new-password" required minLength={MIN_PASSWORD} value={password}
             onChange={(e) => setPassword(e.target.value)} />

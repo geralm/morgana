@@ -17,7 +17,19 @@ export interface SetupStatus {
   capabilities_configured: Capability[];
 }
 
+/** `/api/me` (DL-173): the logged-in user. Never a password. */
+export interface CurrentUser {
+  id: string;
+  email: string | null;   // null only for an owner moved from before user accounts, until one is added
+  display_name: string | null;
+  avatar_url: string | null;
+  email_verified: boolean;
+  created_at: string;
+  last_login_at: string | null;
+}
+
 export interface OwnerSetupBody {
+  email: string;      // the login name (DL-173)
   password: string;
   home_currency: string;
   timezone: string | null;

@@ -7,6 +7,7 @@ import { BackupSection } from "./BackupSection";
 import { DangerZone } from "./DangerZone";
 import { DebugSection } from "./DebugSection";
 import { GeneralSection } from "./GeneralSection";
+import { ProfileSection } from "./ProfileSection";
 import { ProviderSection } from "./ProviderSection";
 import { SessionsSection } from "./SessionsSection";
 import { UsageSection } from "./UsageSection";
@@ -36,6 +37,7 @@ export function SettingsScreen({ onBack, onLoggedOut }: { onBack: () => void; on
         <p className="muted">{i18n.t("app.loading")}</p>
       ) : (
         <>
+          <ProfileSection />
           <GeneralSection settings={settings} onChanged={setSettings} />
           <ProviderSection settings={settings} capability="agent" onChanged={() => void load()} />
           <ProviderSection settings={settings} capability="vision" onChanged={() => void load()} />

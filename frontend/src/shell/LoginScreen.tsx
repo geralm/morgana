@@ -4,10 +4,11 @@ import { Field } from "./Field";
 import { useServices } from "./AppServices";
 import { ErrorText } from "./ErrorText";
 
-/** Password login (AD-17). The server sets an HttpOnly cookie; nothing is stored in the browser. */
+/** Email and password login (AD-17, DL-173). The server sets an HttpOnly cookie; nothing is stored in the browser. */
 export function LoginScreen({ onDone }: { onDone: () => void }) {
   const i18n = useI18n();
   const services = useServices();
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -16,7 +17,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }) {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const result = await services.auth.login(password);
+    const result = await services.auth.login(email, password);
     setBusy(false);
     setPassword("");
     if (result.ok) {
@@ -34,8 +35,12 @@ export function LoginScreen({ onDone }: { onDone: () => void }) {
     <main className="screen narrow">
       <h1>{i18n.t("app.title")}</h1>
       <form onSubmit={submit} className="form">
+        <Field label={i18n.t("setup.email")}>
+          <input type="email" autoComplete="username" required autoFocus value={email}
+            onChange={(e) => setEmail(e.target.value)} />
+        </Field>
         <Field label={i18n.t("setup.password")}>
-          <input type="password" autoComplete="current-password" required autoFocus value={password}
+          <input type="password" autoComplete="current-password" required value={password}
             onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <ErrorText error={error} />
