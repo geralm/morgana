@@ -105,7 +105,20 @@ label.choice input { width: auto; min-height: 0; }
 h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
 h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
 .row.between { justify-content: space-between; }
-.settings { max-width: 40rem; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
+.settings { max-width: 80rem; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
+/* DL-174: a side list of groups beside the group's cards; on phones the list becomes scrolling tabs. */
+.settings-layout { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.settings-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.settings-nav button { text-align: left; border: none; background: none; border-radius: var(--radius-control); }
+.settings-nav button:hover { background: var(--surface); }
+.settings-nav button.current { background: var(--glow); color: var(--text); font-weight: 600; }
+.settings-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; align-items: start; }
+@media (max-width: 899px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .settings-nav { position: static; flex-direction: row; overflow-x: auto; border-bottom: 1px solid var(--border); }
+  .settings-nav button { white-space: nowrap; border-radius: 0; border-bottom: 2px solid transparent; }
+  .settings-nav button.current { background: none; border-bottom-color: var(--accent); }
+}
 .card { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1rem; background: var(--bg); }
 .warning { border: 1px solid var(--badge); border-radius: var(--radius-control); padding: 0.5rem 0.75rem; }
 .warning p { margin: 0 0 0.5rem; }
