@@ -21,6 +21,7 @@ Decided, and applied by the port phases below. A phase marked done is reflected 
 | DL-171 | Typed frontend client generated from `openapi.json`, once the generator supports TypeScript 7 | later |
 | DL-174 | Chat, dashboard and settings polish: message box, Enter on touch screens, logo, glowing trend line, settings groups | done |
 | DL-175 | Activity words, mode menu in the message box, conversations named from their first message, feedback to the team's relay, legal placeholder (§1, §4) | done |
+| DL-176 | Relay tests and smoke test; a failed provider call names its reason with a help list; logo on login and setup | done |
 | DL-175 | Conversation threads: + New, a second sidebar with a toggle, delete on wide screens and phones | later |
 | DL-175 | Terms, licensing and IP specification, replacing the Settings placeholder | later |
 | DL-173 | Users log in with email and password; identities per login method; `set-login` as the way back in (§5) | done |
