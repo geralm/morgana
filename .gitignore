@@ -16,3 +16,9 @@ dist/
 
 # Local secrets (never committed)
 minio.env
+
+# Local-only material: design references and notes (never committed)
+.local/
+# Satoshi (ITF FFL 2.0) may not be redistributed through a repository: the font files stay local
+frontend/src/theme/fonts/
+frontend/public/fonts/
