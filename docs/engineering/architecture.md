@@ -19,6 +19,7 @@ Decided, and applied by the port phases below. A phase marked done is reflected 
 | DL-171 | Cards travel as keys and values; the frontend words them (§8) | 4a, done |
 | DL-171 | Charts only when the owner asks; a `run_python` result can be charted | 4a, done |
 | DL-171 | Typed frontend client generated from `openapi.json`, once the generator supports TypeScript 7 | later |
+| DL-174 | Chat, dashboard and settings polish: message box, Enter on touch screens, logo, glowing trend line, settings groups | done |
 | DL-173 | Users log in with email and password; identities per login method; `set-login` as the way back in (§5) | done |
 | DL-172 | One dark brand theme with gradients; every colour, shape and font in `theme/theme.css`; Satoshi served from a local, git-ignored folder | 4b, done |
 
@@ -100,7 +101,8 @@ finance-assistant/
     ├── package.json  pnpm-lock.yaml
     ├── public/fonts/          # Satoshi woff2, placed by each instance; git-ignored (licence, DL-172)
     └── src/   (see frontend.md); shared/i18n/: UI words, card words (cards.en.ts, cards.es.ts), MessageText;
-               theme/theme.css: every colour, gradient, shape and font (DL-172); styles.css: components only
+               theme/theme.css: every colour, gradient, shape and font (DL-172); styles.css: components only;
+               theme/logos/: the logo files, drawn only by shell/BrandLogo (DL-174); shared/Icon: every icon
 ```
 
 Dependency direction (enforced by review, and later by an import-lint check if the owner approves):

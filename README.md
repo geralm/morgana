@@ -1,6 +1,9 @@
 <div align="center">
 
-# Morgana
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/morgana-logo-dark.svg">
+  <img alt="Morgana" src="docs/images/morgana-logo-light.svg" width="360">
+</picture>
 
 **Turns the receipts, invoices and voice notes you already have into clear, trustworthy records you can question.**
 
@@ -33,7 +36,7 @@ docker compose up --build -d
 
 Go to **<http://localhost:8080>** and follow the setup screen:
 
-- choose a password;
+- enter your email and choose a password: you log in with them;
 - set your currency;
 - add an AI provider key, now or later in Settings.
 
@@ -49,6 +52,14 @@ Already have a backup? Choose **Restore from a backup** on that screen instead.
 | Update | `git pull && docker compose up --build -d` |
 | Back up | **Settings › Backup and restore › Download a backup** |
 | Move to another machine | Install there, then **Restore from a backup** at setup |
+
+**Forgot your password?** On the server, set your email and a new password; every device is logged out:
+
+```sh
+docker compose stop backend
+docker compose run --rm backend python -m app.devtools set-login
+docker compose start backend
+```
 
 > [!WARNING]
 > Never run `docker compose down -v` or `docker volume rm`: they delete all your data.

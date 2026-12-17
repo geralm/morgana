@@ -101,4 +101,6 @@ Agent tools convert a failed `Result` into a short JSON `{"error": code, "messag
   palette, roles, effects, status, tags, shape, type. Components use roles (`var(--text)`), never the palette (`--brand-N`)
   and never a colour code; a test enforces it. Only `index.html`'s `theme-color` repeats the page colour, since a meta tag
   cannot read a variable.
+- Icons and logo (DL-174): every icon is a line icon from `shared/Icon.tsx` (no emoji as icons, no icon library); the logo
+  is drawn only by `shell/BrandLogo.tsx`, with its colour from a theme role and only its height set.
 - TypeScript (frontend): the same spirit — components grouped by feature, one API client class per REST group, no shared "utils" grab-bag; formatting logic lives in named classes or modules under `src/shared/` (`MoneyFormatter`, `DateFormatter`).
