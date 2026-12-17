@@ -1,6 +1,7 @@
 import { terms } from "../legal/terms";
 import { TermsDialog } from "../legal/TermsDialog";
 import { AuthFrame } from "./AuthFrame";
+import { BrandLogo } from "./BrandLogo";
 import { useState, type FormEvent } from "react";
 import { BackupErrors } from "../shared/BackupErrors";
 import { LocaleDefaults } from "../shared/LocaleDefaults";
@@ -9,14 +10,58 @@ import type { ApiError } from "../types/api";
 import { Field } from "./Field";
 import { useServices } from "./AppServices";
 import { ErrorText } from "./ErrorText";
+import { CurrencySelect } from "./CurrencySelect";
+import { TimezoneSelect } from "./TimezoneSelect";
 
 const defaults = new LocaleDefaults();
 const backupErrors = new BackupErrors();
 const MIN_PASSWORD = 8;
 
-/** First launch (FR-SET-1, DL-37, DL-38): email and password (DL-173), currency and time zone. Logs the user in.
- * Or restore a backup (DL-157): the backup's data with a new email and password. */
+type Step = "welcome" | "start" | "account";
+
+/** First launch in three steps (DL-180): a welcome, how to start, then the account. Start fresh: email and password
+ * (DL-173), currency and time zone chosen from lists (FR-SET-1, DL-38). Restore: a backup with a new email and
+ * password (DL-157). Creating the account accepts the Terms of Use (DL-177) and logs the user in. */
 export function SetupScreen({ onDone }: { onDone: () => void }) {
+  const i18n = useI18n();
+  const [step, setStep] = useState<Step>("welcome");
+  const [restoring, setRestoring] = useState(false);
+
+  if (step === "welcome") {
+    return (
+      <main className="screen welcome">
+        <BrandLogo height={64} />
+        <p className="welcome-tagline">{i18n.t("welcome.tagline")}</p>
+        <button type="button" className="primary welcome-start" onClick={() => setStep("start")}>
+          {i18n.t("welcome.start")}
+        </button>
+      </main>
+    );
+  }
+  if (step === "start") {
+    return (
+      <AuthFrame>
+        <h1 id="setup-start-title">{i18n.t("setup.start")}</h1>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); setStep("account"); }}>
+          <fieldset className="setup-start" aria-labelledby="setup-start-title">
+            <label className="choice">
+              <input type="radio" name="start" checked={!restoring} onChange={() => setRestoring(false)} />
+              {i18n.t("setup.startFresh")}
+            </label>
+            <label className="choice">
+              <input type="radio" name="start" checked={restoring} onChange={() => setRestoring(true)} />
+              {i18n.t("setup.startRestore")}
+            </label>
+          </fieldset>
+          <button type="submit" className="primary">{i18n.t("setup.next")}</button>
+        </form>
+      </AuthFrame>
+    );
+  }
+  return <AccountStep restoring={restoring} onBack={() => setStep("start")} onDone={onDone} />;
+}
+
+function AccountStep({ restoring, onBack, onDone }: { restoring: boolean; onBack: () => void; onDone: () => void }) {
   const i18n = useI18n();
   const services = useServices();
   const [email, setEmail] = useState("");
@@ -24,9 +69,8 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
   const [repeat, setRepeat] = useState("");
   const [currency, setCurrency] = useState(defaults.currency());
   const [timezone, setTimezone] = useState(defaults.timezone());
-  const [error, setError] = useState<ApiError | string | null>(null);
-  const [restoring, setRestoring] = useState(false);
   const [backup, setBackup] = useState<File | null>(null);
+  const [error, setError] = useState<ApiError | string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showTerms, setShowTerms] = useState(false);   // DL-177
 
@@ -49,34 +93,20 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
     const result = await services.setup.createOwner({
       email,
       password,
-      home_currency: currency.trim().toUpperCase(),
-      timezone: timezone.trim() || null,
+      home_currency: currency,
+      timezone,
       language: navigator.language || "en",
       terms_version: terms.version,
     });
     setBusy(false);
-    if (result.ok) {
-      onDone();
-    } else {
-      setError(result.error);
-    }
+    if (result.ok) onDone();
+    else setError(result.error);
   }
 
   return (
     <AuthFrame>
-      <h1>{i18n.t("setup.title")}</h1>
+      <h1>{i18n.t(restoring ? "setup.startRestore" : "setup.account")}</h1>
       <p className="muted">{i18n.t("setup.intro")}</p>
-      <fieldset className="setup-start">
-        <legend>{i18n.t("setup.start")}</legend>
-        <label className="choice">
-          <input type="radio" name="start" checked={!restoring} onChange={() => { setRestoring(false); setError(null); }} />
-          {i18n.t("setup.startFresh")}
-        </label>
-        <label className="choice">
-          <input type="radio" name="start" checked={restoring} onChange={() => { setRestoring(true); setError(null); }} />
-          {i18n.t("setup.startRestore")}
-        </label>
-      </fieldset>
       <form onSubmit={submit} className="form">
         {restoring && (
           <Field label={i18n.t("setup.backupFile")} hint={i18n.t("setup.backupHint")}>
@@ -98,11 +128,10 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
         {!restoring && (
           <>
             <Field label={i18n.t("setup.currency")} hint={i18n.t("setup.currencyHint")}>
-              <input required maxLength={3} minLength={3} autoCapitalize="characters" value={currency}
-                onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
+              <CurrencySelect value={currency} onChange={setCurrency} />
             </Field>
             <Field label={i18n.t("setup.timezone")}>
-              <input value={timezone} onChange={(e) => setTimezone(e.target.value)} />
+              <TimezoneSelect value={timezone} onChange={setTimezone} />
             </Field>
           </>
         )}
@@ -114,9 +143,12 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           {i18n.t("setup.termsAfter")}
         </p>
         <TermsDialog open={showTerms} onClose={() => setShowTerms(false)} />
-        <button type="submit" className="primary" disabled={busy || (restoring && !backup)}>
-          {busy && restoring ? i18n.t("setup.restoring") : i18n.t(restoring ? "setup.restore" : "setup.create")}
-        </button>
+        <div className="row between">
+          <button type="button" disabled={busy} onClick={onBack}>{i18n.t("setup.back")}</button>
+          <button type="submit" className="primary" disabled={busy || (restoring && !backup)}>
+            {busy && restoring ? i18n.t("setup.restoring") : i18n.t(restoring ? "setup.restore" : "setup.create")}
+          </button>
+        </div>
       </form>
     </AuthFrame>
   );
