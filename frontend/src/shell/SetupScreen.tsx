@@ -1,3 +1,4 @@
+import { AuthFrame } from "./AuthFrame";
 import { useState, type FormEvent } from "react";
 import { BackupErrors } from "../shared/BackupErrors";
 import { LocaleDefaults } from "../shared/LocaleDefaults";
@@ -58,7 +59,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <main className="screen narrow">
+    <AuthFrame>
       <h1>{i18n.t("setup.title")}</h1>
       <p className="muted">{i18n.t("setup.intro")}</p>
       <fieldset className="setup-start">
@@ -107,6 +108,6 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           {busy && restoring ? i18n.t("setup.restoring") : i18n.t(restoring ? "setup.restore" : "setup.create")}
         </button>
       </form>
-    </main>
+    </AuthFrame>
   );
 }

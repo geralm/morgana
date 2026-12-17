@@ -1,3 +1,4 @@
+import { AuthFrame } from "./AuthFrame";
 import { useState, type FormEvent } from "react";
 import { useI18n } from "../shared/i18n/I18n";
 import { Field } from "./Field";
@@ -32,8 +33,8 @@ export function LoginScreen({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <main className="screen narrow">
-      <h1>{i18n.t("app.title")}</h1>
+    <AuthFrame>
+      <h1>{i18n.t("login.title")}</h1>
       <form onSubmit={submit} className="form">
         <Field label={i18n.t("setup.email")}>
           <input type="email" autoComplete="username" required autoFocus value={email}
@@ -48,6 +49,6 @@ export function LoginScreen({ onDone }: { onDone: () => void }) {
           {i18n.t("login.submit")}
         </button>
       </form>
-    </main>
+    </AuthFrame>
   );
 }

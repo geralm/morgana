@@ -35,6 +35,14 @@ input, select, textarea {
 
 .screen { padding: 1.5rem 1rem; }
 .narrow { max-width: 28rem; margin: 0 auto; }
+/* DL-176: login and setup: the logo centred above one card */
+.auth-frame { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1.5rem; padding-block: 2rem; }
+.auth-brand { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
+.auth-brand p { margin: 0; color: var(--muted); letter-spacing: 0.04em; }
+.auth-card { width: 100%; max-width: 28rem; padding: 1.5rem; }
+.auth-card h1 { margin-top: 0; font-size: 1.4rem; }
+@media (max-width: 30rem) { .auth-frame { justify-content: flex-start; padding-top: 3rem; } .auth-card { padding: 1.1rem; } }
 .muted { color: var(--muted); }
 .error { color: var(--error); margin: 0.25rem 0; }
 .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
@@ -61,8 +69,9 @@ label.choice input { width: auto; min-height: 0; }
 
 /* DL-175: the mode picker in the message box's toolbar: a plain button, a menu that opens upward. */
 .mode-menu { position: relative; margin-left: auto; }
-.mode-button { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 40px; padding: 0 0.6rem; border: none;
-  background: none; color: var(--muted); border-radius: var(--radius-control); font-size: 0.9rem; font-weight: 500; }
+.mode-button { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 40px; min-width: 6.5rem;
+  justify-content: center; padding: 0 0.9rem; border: none; background: none; color: var(--text);
+  border-radius: var(--radius-control); font-size: 1rem; font-weight: 500; letter-spacing: 0.04em; }   /* DL-176: easy to see */
 .mode-button:hover:not(:disabled), .mode-button[aria-expanded="true"] { background: var(--surface); color: var(--text); }
 .mode-button .chevron { font-size: 0.75rem; transition: transform 0.15s ease; }
 .mode-button .chevron.up { transform: rotate(180deg); }
