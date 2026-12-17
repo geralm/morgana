@@ -24,8 +24,11 @@ class HttpFeedbackRelay(IFeedbackChannel):
     async def send(self, feedback: Feedback) -> Result[None, ErrorDetail]:
         if not self._url:
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("feedback_unavailable", "Feedback is not set up here."))
-        body = json.dumps({"rating": feedback.rating, "text": feedback.text, "version": feedback.version,
-                           "language": feedback.language}).encode()
+        payload = {"rating": feedback.rating, "text": feedback.text, "version": feedback.version,
+                   "language": feedback.language}
+        if feedback.diagnostics is not None:   # DL-178: only when the owner ticked the box
+            payload["diagnostics"] = feedback.diagnostics
+        body = json.dumps(payload).encode()
         request = urllib.request.Request(self._url, data=body, method="POST",
                                          headers={"Content-Type": "application/json", "User-Agent": "morgana-feedback"})
         try:

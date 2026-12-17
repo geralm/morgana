@@ -518,3 +518,13 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
   .reply-rating:not(.chosen) .reply-rating-thumbs { opacity: 0.35; transition: opacity 0.15s; }
   .entry:hover .reply-rating-thumbs, .reply-rating-thumbs:focus-within { opacity: 1; }
 }
+
+/* DL-178: the usage-details option in the feedback dialog, unticked until the owner ticks it. */
+.feedback-diagnostics { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.9rem; cursor: pointer; }
+.feedback-diagnostics input { margin-top: 0.2rem; width: 1.05rem; height: 1.05rem; accent-color: var(--accent); flex: none; }
+.feedback-diagnostics-what { font-size: 0.85rem; color: var(--muted); margin-top: -0.4rem; padding-left: 1.55rem; }
+.feedback-diagnostics-what summary { cursor: pointer; color: var(--link); min-height: 28px; display: flex; align-items: center; }
+.feedback-diagnostics-what ul { margin: 0.2rem 0 0.4rem; padding-left: 1.1rem; }
+.feedback-diagnostics-what .link { padding: 0; min-height: 0; font-size: inherit; }
+.feedback-diagnostics-json { max-height: 12rem; overflow: auto; margin: 0.3rem 0 0; padding: 0.5rem; font-size: 0.75rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); }

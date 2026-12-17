@@ -1951,6 +1951,22 @@
         "title": "DecisionOption",
         "type": "object"
       },
+      "DiagnosticsPreview": {
+        "additionalProperties": false,
+        "description": "DL-178: the anonymous usage details a feedback send would add now (docs/DIAGNOSTICS.md); counts only.",
+        "properties": {
+          "diagnostics": {
+            "additionalProperties": true,
+            "title": "Diagnostics",
+            "type": "object"
+          }
+        },
+        "required": [
+          "diagnostics"
+        ],
+        "title": "DiagnosticsPreview",
+        "type": "object"
+      },
       "EquivalenceGroupView": {
         "additionalProperties": false,
         "properties": {
@@ -2131,6 +2147,11 @@
       },
       "FeedbackBody": {
         "properties": {
+          "include_diagnostics": {
+            "default": false,
+            "title": "Include Diagnostics",
+            "type": "boolean"
+          },
           "language": {
             "default": "",
             "maxLength": 10,
@@ -7935,6 +7956,72 @@
           }
         },
         "summary": "Send",
+        "tags": [
+          "feedback"
+        ]
+      }
+    },
+    "/api/feedback/diagnostics": {
+      "get": {
+        "description": "DL-178: what \"Include anonymous usage details\" would send now, shown before sending.",
+        "operationId": "preview_api_feedback_diagnostics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 20,
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 10,
+              "title": "Language",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticsPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Preview",
         "tags": [
           "feedback"
         ]
