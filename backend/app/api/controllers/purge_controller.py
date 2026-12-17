@@ -62,6 +62,8 @@ class PurgeController:
         if not written.is_success:
             os.unlink(path)
             return self._mapper.to_response(written)
-        name = f"finance-assistant-export-{self._clock.now().date().isoformat()}.zip"
-        return FileResponse(path, media_type="application/zip", filename=name,
+        # DL-171: a backup is the DL-157 zip under its own extension, so it reads as Morgana's; restore accepts
+        # .mor and .zip alike. Sent as octet-stream so no browser renames it to .zip.
+        name = f"morgana-backup-{self._clock.now().date().isoformat()}.mor"
+        return FileResponse(path, media_type="application/octet-stream", filename=name,
                             background=BackgroundTask(os.unlink, path))

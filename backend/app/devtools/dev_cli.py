@@ -28,7 +28,7 @@ class DevCli:
       python -m app.devtools list <table> [--all]
       python -m app.devtools history <record id>
       python -m app.devtools sandbox-check
-      python -m app.devtools restore-drill <backup.zip>
+      python -m app.devtools restore-drill <backup.mor>
       python -m app.devtools openapi <path>
     Command JSON uses the serializer's shape, e.g.
       {"command": "register_movements", "movements": [{"type": "expense", "date": "2026-12-03",

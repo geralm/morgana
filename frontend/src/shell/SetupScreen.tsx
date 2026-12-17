@@ -73,7 +73,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
       <form onSubmit={submit} className="form">
         {restoring && (
           <Field label={i18n.t("setup.backupFile")} hint={i18n.t("setup.backupHint")}>
-            <input type="file" required accept=".zip,application/zip"
+            <input type="file" required accept=".mor,.zip,application/zip"
               onChange={(e) => setBackup(e.target.files?.[0] ?? null)} />
           </Field>
         )}

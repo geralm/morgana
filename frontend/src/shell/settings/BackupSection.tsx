@@ -67,7 +67,7 @@ export function BackupSection() {
         <button type="button" disabled={checking} onClick={() => picker.current?.click()}>
           {checking ? i18n.t("backup.checking") : i18n.t("backup.restore")}
         </button>
-        <input ref={picker} type="file" accept=".zip,application/zip" hidden aria-hidden="true" tabIndex={-1}
+        <input ref={picker} type="file" accept=".mor,.zip,application/zip" hidden aria-hidden="true" tabIndex={-1}
           onChange={(e) => void chosen(e.target.files?.[0])} />
       </div>
       <small className="muted">{i18n.t("backup.keysNote")}</small>
