@@ -3,6 +3,7 @@ import { useServices } from "../shell/AppServices";
 import { ErrorText } from "../shell/ErrorText";
 import { CategoryLabels } from "../shared/CategoryLabels";
 import { useI18n } from "../shared/i18n/I18n";
+import { useMessageText } from "../shared/i18n/MessageText";
 import type { ApiError, CardSource, ReviewCard } from "../types/api";
 
 const SKIP = "skip";
@@ -18,6 +19,7 @@ export function ClassificationBatch({ cards, source, onChanged, isOutdated }: {
   isOutdated?: (card: ReviewCard) => boolean;
 }) {
   const i18n = useI18n();
+  const words = useMessageText();
   const services = useServices();
   const [labels, setLabels] = useState<CategoryLabels | null>(null);
   const [choices, setChoices] = useState<Record<string, string>>({});
@@ -76,13 +78,13 @@ export function ClassificationBatch({ cards, source, onChanged, isOutdated }: {
             {rows.map((card) => (
               <li key={card.id} className="batch-row">
                 <span className="batch-text">
-                  {card.classification?.text ?? card.title}
+                  {words.text(card.classification?.text ?? card.title)}
                   {card.classification?.suggestion && isOpen(card) && (
                     <small className="muted"> · {i18n.t(`batch.source.${card.classification.suggestion}`)}</small>
                   )}
                 </span>
                 {isOpen(card) ? (
-                  <select aria-label={i18n.t("batch.categoryOf", { text: card.classification?.text ?? card.title })}
+                  <select aria-label={i18n.t("batch.categoryOf", { text: words.text(card.classification?.text ?? card.title) })}
                     value={choice(card)} disabled={busy}
                     onChange={(e) => setChoices((current) => ({ ...current, [card.id]: e.target.value }))}>
                     <option value="">{i18n.t("batch.choose")}</option>
@@ -91,7 +93,7 @@ export function ClassificationBatch({ cards, source, onChanged, isOutdated }: {
                   </select>
                 ) : (
                   <span className="card-state">
-                    {card.status === "resolved" ? `✓ ${card.resolution?.label ?? ""}${card.resolution?.decided_by === "agent"
+                    {card.status === "resolved" ? `✓ ${words.text(card.resolution?.label)}${card.resolution?.decided_by === "agent"
                       ? ` · ${i18n.t("card.decidedByAgent")}` : ""}`
                       : card.status === "dismissed" ? i18n.t("card.dismissed") : i18n.t("card.updatedBelow")}
                   </span>

@@ -19,7 +19,6 @@ from app.domain.models.events import DomainEvent, EventType
 from app.domain.models.plan import Plan
 from app.ports.events import IEventBus
 from app.ports.persistence import IUnitOfWorkFactory
-from app.shared.currency_catalog import CurrencyCatalog
 from app.shared.id_generator import IdGenerator
 from app.shared.result import ErrorDetail, Result
 
@@ -36,8 +35,7 @@ class PlanExecutor:
 
     def __init__(self, units: IUnitOfWorkFactory, operations: OperationsService, decisions: PlanDecisions,
                  targets: PlanTargets, serializer: CommandSerializer, report: CompletionReport, cards: ReviewQueries,
-                 conversation: ConversationStore, events: IEventBus, ids: IdGenerator,
-                 currencies: CurrencyCatalog) -> None:
+                 conversation: ConversationStore, events: IEventBus, ids: IdGenerator) -> None:
         self._units = units
         self._operations = operations
         self._decisions = decisions
@@ -48,7 +46,6 @@ class PlanExecutor:
         self._conversation = conversation
         self._events = events
         self._ids = ids
-        self._currencies = currencies
 
     async def execute(self, plan_id: str, card_version: int, mode: Mode,
                       owner: Actor = Actor.USER_CHAT) -> Result[dict[str, Any], ErrorDetail]:
@@ -112,7 +109,7 @@ class PlanExecutor:
         async with self._units.read() as uow:
             settings = await uow.settings.get()
         s = settings.value if settings.is_success else None
-        t = CardText(s.language if s else "en", s.home_currency if s else None, self._currencies)
+        t = CardText(s.language if s else "en")
         lines = {step["step_id"]: step.get("description", step["step_id"]) for step in plan.steps_json}
         done = [x for x in steps if x["status"] == "done"]
         proposed = [x for x in done if x.get("result") == OperationStatus.PROPOSED.value]

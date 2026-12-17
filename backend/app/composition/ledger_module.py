@@ -151,7 +151,7 @@ class LedgerModule:
         self.dispatcher = CommandDispatcher()
         resolve_review = ResolveReviewHandler(self.dispatcher, self.command_serializer)
         classification_cards = ClassificationFollowUps(p.text_normalizer)
-        self.review_queries = ReviewQueries(p.unit_of_work_factory, CardBuilder(), CurrencyCatalog(), PlanCardBuilder())
+        self.review_queries = ReviewQueries(p.unit_of_work_factory, CardBuilder(), PlanCardBuilder())
         for command_type, handler in (
             (RegisterMovementsCommand, RegisterMovementsHandler(LinkHandler(), classification_cards)),
             (AttachEvidenceCommand, AttachEvidenceHandler(FieldMerger(), classification_cards)),

@@ -22,7 +22,7 @@ def _active(harness: Harness) -> list[tuple[int | None, str | None, str]]:
 def _decide_same_purchase(harness: Harness) -> str:
     harness.register(harness.OWNER, 1200, YESTERDAY, note="lunch")
     harness.set_mode(Mode.AUTOMATIC)
-    StandIns.install_decider(harness.container, StandIns.Decider("Same purchase"))
+    StandIns.install_decider(harness.container, StandIns.Decider("option.same_as"))
     result = harness.register(harness.AGENT, 1250, YESTERDAY, merchant="BAR PEPE", merchant_status=ValueStatus.CONFIRMED,
         evidence=[NewEvidence(document_id=harness.seed_document(), kind=EvidenceKind.PHOTO, field="total",
                               source_text="12,50")])

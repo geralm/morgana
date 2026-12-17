@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from app.application.review.cards.card_context import CardContext
+from app.application.review.cards.card_message import CardValue
 from app.application.review.cards.card_renderer import CardRenderer
 from app.domain.models.enums import ReviewKind
 from app.domain.models.review import ReviewItem
@@ -15,7 +16,7 @@ class AccountProposalCard(CardRenderer):
     kind = ReviewKind.ACCOUNT_PROPOSAL
     decided_by_agent = True
 
-    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[str, str]:
+    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[CardValue, CardValue]:
         t, op = ctx.text, item.proposed_operation_json or {}
         return (t.t("account.title", name=str(op.get("account_name", ""))),
                 t.t("account.body", kind=t.t(f"kind.{op.get('kind', 'other')}")))
@@ -27,7 +28,7 @@ class CategoryProposalCard(CardRenderer):
     kind = ReviewKind.CATEGORY_PROPOSAL
     decided_by_agent = True
 
-    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[str, str]:
+    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[CardValue, CardValue]:
         t, op = ctx.text, item.proposed_operation_json or {}
         key = "category.title.tag" if op.get("kind") == "tag" else "category.title"
         parent = ctx.categories.get(str(op.get("parent_id")))
@@ -41,9 +42,9 @@ class EquivalenceProposalCard(CardRenderer):
     kind = ReviewKind.EQUIVALENCE_PROPOSAL
     decided_by_agent = True
 
-    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[str, str]:
+    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[CardValue, CardValue]:
         t, op = ctx.text, item.proposed_operation_json or {}
-        texts = ", ".join(f"“{x}”" for x in op.get("item_texts") or [])
+        texts = t.join([t.quote(str(x)) for x in op.get("item_texts") or []], ", ")
         return t.t("equivalence.title", name=str(op.get("group_name", ""))), t.t("equivalence.body", texts=texts)
 
 
@@ -52,17 +53,17 @@ class PlanStepInvalidatedCard(CardRenderer):
 
     kind = ReviewKind.PLAN_STEP_INVALIDATED
 
-    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[str, str]:
+    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[CardValue, CardValue]:
         t, op = ctx.text, item.proposed_operation_json or {}
         lines = [t.t("planstep.body", step=str(item.subject_json.get("description", "")))]
-        return t.t("planstep.title"), "\n".join(lines + self.phrases.describe(op, ctx))
+        return t.t("planstep.title"), t.join(lines + self.phrases.describe(op, ctx), "\n")
 
 
 class ProposedChangeCard(CardRenderer):
     kind = ReviewKind.PROPOSED_CHANGE
     decided_by_agent = True
 
-    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[str, str]:
+    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[CardValue, CardValue]:
         t, op = ctx.text, item.proposed_operation_json or {}
         if op.get("command") == "resolve_review":
             target = ctx.review_items.get(str(op.get("review_item_id")))
@@ -75,4 +76,4 @@ class ProposedChangeCard(CardRenderer):
         lines = self.phrases.describe(op, ctx)
         if item.subject_json.get("reason") == "VAL-2":   # DL-8: over the expense's amount
             lines.append(t.t("val2.reason"))
-        return t.t("proposed.title"), "\n".join(lines) or t.t("proposed.body.unknown")
+        return t.t("proposed.title"), t.join(lines, "\n") if lines else t.t("proposed.body.unknown")

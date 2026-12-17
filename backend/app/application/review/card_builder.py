@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.application.review.cards.card_context import CardContext
+from app.application.review.cards.card_message import CardValue, CardValues
 from app.application.review.cards.card_phrases import CardPhrases
 from app.application.review.cards.card_renderer import CardRenderer
 from app.application.review.cards.check_cards import (
@@ -34,7 +35,8 @@ __all__ = ["CardBuilder", "CardContext"]
 
 
 class CardBuilder:
-    """Review item → card JSON in the api.md §4 shape (FR-REV-3). Text in the owner's language (DL-48).
+    """Review item → card JSON in the api.md §4 shape (FR-REV-3). What it says travels as messages, which the frontend
+    words in the owner's language (DL-48, DL-171).
 
     What a card says comes from the renderer of its kind (`cards/`); every `ReviewKind` must have one, or the
     builder refuses to be built (a programmer error, found at start). Extra fields beyond the contract:
@@ -66,19 +68,19 @@ class CardBuilder:
             other = ClassifyOption.chosen(str(resolution["option_id"]))
             label = (chosen["label"] if chosen else self._phrases.category(other, ctx) if other
                      else resolution["option_id"])
-            resolution = {**resolution, "label": label}
+            resolution = {**resolution, "label": CardValues.json(label)}
         elif resolution and resolution.get("decision") == "values_given":   # DL-124
-            resolution = {**resolution, "label": ctx.text.t("pending_field.given")}
+            resolution = {**resolution, "label": CardValues.json(ctx.text.t("pending_field.given"))}
         return {
             "id": item.id,
             "type": "proposed_change" if item.kind is ReviewKind.PROPOSED_CHANGE else "review",
             "kind": item.kind.value,
             "version": item.card_version,
             "status": item.status.value,
-            "title": title,
-            "body": body,
+            "title": CardValues.json(title),
+            "body": CardValues.json(body),
             "evidence": self._evidence(item, ctx),
-            "options": options,
+            "options": [{**o, "label": CardValues.json(o["label"])} for o in options],
             # A confirmation card (DL-51) is answered with a tap; words would only confirm a confirmation.
             "allows_text_reply": item.status is ReviewStatus.OPEN and not self._is_confirmation(item),
             "batchable": item.batchable,
@@ -89,17 +91,25 @@ class CardBuilder:
             "created_at": item.created_at,
             "message_id": item.message_id,
             "resolution": resolution,
-            **renderer.extra(item, ctx),
+            **self._extra(renderer, item, ctx),
         }
 
-    def wording(self, item: ReviewItem, ctx: CardContext) -> tuple[str, str]:
-        """Title and body."""
+    def wording(self, item: ReviewItem, ctx: CardContext) -> tuple[CardValue, CardValue]:
+        """Title and body, as messages (DL-171)."""
         return self._renderers[item.kind].wording(item, ctx, self)
 
     def options(self, item: ReviewItem, ctx: CardContext) -> list[dict[str, Any]]:
         renderer = self._renderers[item.kind]
         return [{"id": c.get("id"), "label": renderer.option_label(c, ctx), "primary": index == 0}
                 for index, c in enumerate(item.candidates_json)]
+
+    @staticmethod
+    def _extra(renderer: CardRenderer, item: ReviewItem, ctx: CardContext) -> dict[str, Any]:
+        """The renderer's extra fields; a classification card's text as read may be a movement's message."""
+        extra = renderer.extra(item, ctx)
+        if "classification" in extra and extra["classification"]["text"] is not None:
+            extra["classification"]["text"] = CardValues.json(extra["classification"]["text"])
+        return extra
 
     @staticmethod
     def _agent_decided(item: ReviewItem) -> bool:

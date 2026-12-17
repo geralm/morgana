@@ -115,8 +115,8 @@ export interface AgentDecision {
   group_id: string;
   kind: string;
   decided_at?: string | null;
-  cards: { review_item_id: string; version?: number; title: string; body: string | null; chosen: string | null;
-           options?: { id: string; label: string }[] }[];
+  cards: { review_item_id: string; version?: number; title: CardValue; body: CardValue | null; chosen: CardValue | null;
+           options?: { id: string; label: CardValue }[] }[];
 }
 /** What an undo would change (FR-EDT-6, DL-20). */
 export interface UndoSummary {
@@ -229,17 +229,25 @@ export interface SettingsChange {
 export type CardLanguage = "en" | "es";
 export type CardSource = "chat" | "dashboard";
 
-/** A review card (api.md §4). Text arrives in the owner's card language (DL-48). */
+/** What a card says (DL-171): plain text (data shown as it is), a number, or a message of the card wording that
+ * `MessageText` puts in the owner's card language (DL-48). Money in minor units; dates `YYYY-MM-DD`. */
+export type CardValue = string | number | CardMessage | CardMoney | CardDate | CardJoin;
+export interface CardMessage { key: string; values: Record<string, CardValue> }
+export interface CardMoney { money: number | null; currency: string }
+export interface CardDate { date: string }
+export interface CardJoin { join: CardValue[]; separator: string }
+
+/** A review card (api.md §4). Its text is card values, worded by `MessageText` (DL-171). */
 export interface ReviewCard {
   id: string;
   type: "proposed_change" | "review" | "plan";
   kind: string;
   version: number;
   status: "open" | "resolved" | "dismissed";
-  title: string;
-  body: string;
+  title: CardValue;
+  body: CardValue | null;
   evidence: { document_id: string; page: number | null; source_text: string | null; thumbnail: boolean }[];
-  options: { id: string; label: string; primary: boolean }[];
+  options: { id: string; label: CardValue; primary: boolean }[];
   allows_text_reply: boolean;
   batchable: boolean;
   decided_by: "agent" | null;
@@ -248,7 +256,7 @@ export interface ReviewCard {
   warning: string | null;
   created_at: string;
   message_id: string | null;
-  resolution: { option_id?: string; decision: string; label?: string; decided_by?: "agent" | "user";
+  resolution: { option_id?: string | null; decision: string; label?: CardValue | null; decided_by?: "agent" | "user" | null;
                 group_id?: string } | null;
   /** Plan cards only (FR-MOD-2): the steps and, once it ran, each step's outcome (DL-114). */
   plan?: { steps: PlanStep[]; status: "draft" | "executed" | "partially_executed" | "rejected" };
@@ -257,7 +265,7 @@ export interface ReviewCard {
     record_type: "item" | "movement";
     record_id: string;
     movement_id: string;
-    text: string | null;
+    text: CardValue | null;
     suggested_category_id: string | null;
     suggestion: "hint" | "merchant_hint" | "agent" | null;
   };

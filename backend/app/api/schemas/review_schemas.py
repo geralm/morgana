@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from app.api.schemas.api_model import ApiModel
-from app.api.schemas.card_schemas import ReviewCard
+from app.api.schemas.card_schemas import CardValueView, ReviewCard
 from app.api.schemas.operation_schemas import OperationAnswer
 
 
@@ -14,15 +14,15 @@ class ReviewDecision(ApiModel):
 
 class DecisionOption(ApiModel):
     id: str
-    label: str
+    label: CardValueView
 
 
 class AgentDecisionCard(ApiModel):
     review_item_id: str
     version: int
-    title: str
-    body: str | None
-    chosen: str | None
+    title: CardValueView
+    body: CardValueView | None
+    chosen: CardValueView | None
     options: list[DecisionOption]
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from app.application.review.cards.card_context import CardContext
+from app.application.review.cards.card_message import CardValue
 from app.application.review.cards.card_renderer import CardRenderer
 from app.domain.models.document import Evidence
 from app.domain.models.enums import ReviewKind
@@ -17,7 +18,7 @@ class ClassificationCard(CardRenderer):
 
     kind = ReviewKind.CLASSIFICATION
 
-    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[str, str]:
+    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[CardValue, CardValue]:
         t, subject = ctx.text, item.subject_json
         what = (self.phrases.product(subject.get("record_id"), ctx) if subject.get("record_type") == "item"
                 else self.movement(item, ctx))
@@ -27,7 +28,7 @@ class ClassificationCard(CardRenderer):
         return t.t("classification.title", record=what), t.t(
             f"classification.{card['suggestion']}", category=self.phrases.category(card["suggested_category_id"], ctx))
 
-    def option_label(self, candidate: dict[str, Any], ctx: CardContext) -> str:
+    def option_label(self, candidate: dict[str, Any], ctx: CardContext) -> CardValue:
         return (self.phrases.category(candidate.get("category_id"), ctx) if candidate.get("category_id")
                 else ctx.text.t("option.skip"))
 
@@ -54,7 +55,7 @@ class UnclearTypeCard(CardRenderer):
 
     kind = ReviewKind.UNCLEAR_TYPE
 
-    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[str, str]:
+    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[CardValue, CardValue]:
         about = self.phrases.new_movement_text({**(item.subject_json.get("incoming") or {}), "type": "unclear"}, ctx)
         return ctx.text.t("unclear.title"), ctx.text.t("unclear.body", movement=about)
 
@@ -64,11 +65,11 @@ class AmbiguousReferenceCard(CardRenderer):
 
     kind = ReviewKind.AMBIGUOUS_REFERENCE
 
-    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[str, str]:
+    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[CardValue, CardValue]:
         about = self.phrases.new_movement_text(item.subject_json.get("incoming") or {}, ctx)
         return ctx.text.t("reference.title"), ctx.text.t("reference.body", movement=about)
 
-    def option_label(self, candidate: dict[str, Any], ctx: CardContext) -> str:
+    def option_label(self, candidate: dict[str, Any], ctx: CardContext) -> CardValue:
         if str(candidate.get("id")).startswith("link_"):
             return ctx.text.t("option.link_to", movement=self.phrases.known(candidate.get("movement_id"), ctx))
         return super().option_label(candidate, ctx)
@@ -79,14 +80,14 @@ class UncertainMatchCard(CardRenderer):
 
     kind = ReviewKind.UNCERTAIN_MATCH
 
-    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[str, str]:
+    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[CardValue, CardValue]:
         subject = item.subject_json
         lines = [ctx.text.t("uncertain.body",
                             movement=self.phrases.new_movement_text(subject.get("incoming") or {}, ctx))]
-        lines += ["• " + self.phrases.known(c, ctx) for c in subject.get("candidate_ids", [])]
-        return ctx.text.t("uncertain.title"), "\n".join(lines)
+        lines += [ctx.text.t("bullet", text=self.phrases.known(c, ctx)) for c in subject.get("candidate_ids", [])]
+        return ctx.text.t("uncertain.title"), ctx.text.join(lines, "\n")
 
-    def option_label(self, candidate: dict[str, Any], ctx: CardContext) -> str:
+    def option_label(self, candidate: dict[str, Any], ctx: CardContext) -> CardValue:
         if str(candidate.get("id")).startswith("same_"):
             return ctx.text.t("option.same_as", movement=self.phrases.known(candidate.get("movement_id"), ctx))
         return super().option_label(candidate, ctx)

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useI18n } from "../shared/i18n/I18n";
+import { useMessageText } from "../shared/i18n/MessageText";
 import type { ReviewCard } from "../types/api";
 import { VoiceButton, VoiceHint } from "./VoiceButton";
 
@@ -18,6 +19,7 @@ export function Composer({ onSend, answering, onCancelAnswer, voiceAvailable }: 
   voiceAvailable: boolean;
 }) {
   const i18n = useI18n();
+  const words = useMessageText();
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
@@ -87,8 +89,8 @@ export function Composer({ onSend, answering, onCancelAnswer, voiceAvailable }: 
     <form className="composer-wrap" onSubmit={submit}>
       {answering && (
         <div className="answering row between">
-          <span>{answering.type === "plan" ? i18n.t("chat.answeringPlan", { title: answering.body })
-            : i18n.t("chat.answering", { title: answering.title })}</span>
+          <span>{answering.type === "plan" ? i18n.t("chat.answeringPlan", { title: words.text(answering.body) })
+            : i18n.t("chat.answering", { title: words.text(answering.title) })}</span>
           <button type="button" className="link" onClick={onCancelAnswer}>{i18n.t("chat.cancelAnswer")}</button>
         </div>
       )}

@@ -119,7 +119,7 @@ class ApiModule:
         self.review_controller = ReviewController(
             ledger.review_queries, ReviewDecisions(ledger.operations, ledger.review_queries, intake.conversation),
             ReviewReminder(p.unit_of_work_factory, ledger.operations, intake.conversation, p.event_bus, p.clock,
-                           p.id_generator, CurrencyCatalog()),
+                           p.id_generator),
             mapper)
         self.backup_controller = BackupController(self.backup_restore, BackupUploads(config.data_dir).clear(),
                                                   self.setup, self.auth, self.session_cookie, mapper)

@@ -27,7 +27,7 @@ def test_switch_to_pilot_keeps_decisions(harness: Harness) -> None:
 
     assert {t: harness.snapshot()[t] for t in ("movements", "items", "links", "review_items")} == records
     [listed] = harness.sync(harness.container.review_queries.agent_decisions()).value
-    assert [c["chosen"] for c in listed["cards"]] == ["Same purchase"]
+    assert [c["chosen"] for c in listed["cards"]] == [{"key": "option.same", "values": {}}]   # "Same purchase"
     turn = TurnContext("m-ask", None, "what did you decide?", TurnFacts(Mode.PILOT, "EUR", TODAY, None))
     tools = {t.name: t for t in harness.container.tool_binder.tools_for(Mode.PILOT, turn)}
     found = json.loads(asyncio.run(tools["list_agent_decisions"].ainvoke({})))

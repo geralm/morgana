@@ -1,8 +1,41 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, Union
 
 from app.api.schemas.api_model import ApiModel
+from app.application.review.cards.card_key import CardKey
+
+
+class CardMessageView(ApiModel):
+    """A text to show: a key of the frontend's card wording and its values (DL-171)."""
+
+    key: CardKey
+    values: dict[str, CardValueView]
+
+
+class CardMoneyView(ApiModel):
+    """An amount in minor units; `money` null reads as "amount missing"."""
+
+    money: int | None
+    currency: str
+
+
+class CardDateView(ApiModel):
+    """A day, `YYYY-MM-DD`."""
+
+    date: str
+
+
+class CardJoinView(ApiModel):
+    """Values shown one after the other, `separator` between them."""
+
+    join: list[CardValueView]
+    separator: str
+
+
+CardValueView = Union[str, int, CardMessageView, CardMoneyView, CardDateView, CardJoinView]
+CardMessageView.model_rebuild()
+CardJoinView.model_rebuild()
 
 
 class CardEvidence(ApiModel):
@@ -16,7 +49,7 @@ class CardEvidence(ApiModel):
 
 class CardOption(ApiModel):
     id: str
-    label: str
+    label: CardValueView
     primary: bool
 
 
@@ -25,7 +58,7 @@ class CardResolution(ApiModel):
 
     decision: str
     option_id: str | None = None
-    label: str | None = None
+    label: CardValueView | None = None
     decided_by: Literal["agent", "user"] | None = None
     group_id: str | None = None
     revised_from: str | None = None
@@ -63,7 +96,7 @@ class ClassificationView(ApiModel):
     record_type: Literal["item", "movement"] | None
     record_id: str | None
     movement_id: str | None
-    text: str | None
+    text: CardValueView | None
     suggested_category_id: str | None
     suggestion: Literal["hint", "merchant_hint", "agent"] | None
 
@@ -76,8 +109,8 @@ class ReviewCard(ApiModel):
     kind: str
     version: int
     status: Literal["open", "resolved", "dismissed"]
-    title: str
-    body: str | None
+    title: CardValueView
+    body: CardValueView | None
     evidence: list[CardEvidence]
     options: list[CardOption]
     allows_text_reply: bool

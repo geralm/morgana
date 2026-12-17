@@ -4,24 +4,22 @@ from typing import Any
 
 from app.application.plans.plan_card_builder import PlanCardBuilder
 from app.application.review.card_builder import CardBuilder, CardContext
-from app.application.review.card_text import CardText
+from app.application.review.cards.card_wording import CardWording
 from app.domain.models.enums import ReviewStatus
 from app.domain.models.filter import Filter, FilterOp
 from app.domain.models.review import ReviewItem
 from app.ports.persistence import IUnitOfWork, IUnitOfWorkFactory
-from app.shared.currency_catalog import CurrencyCatalog
 from app.shared.result import ErrorDetail, ErrorType, Result
 
 
 class ReviewQueries:
     """Cards for the queue, the chat and events (FR-REV-1): one place reads review items and renders them."""
 
-    def __init__(self, units: IUnitOfWorkFactory, builder: CardBuilder, currencies: CurrencyCatalog,
+    def __init__(self, units: IUnitOfWorkFactory, builder: CardBuilder,
                  plans: PlanCardBuilder) -> None:
         self._plans = plans
         self._units = units
         self._builder = builder
-        self._currencies = currencies
 
     async def list(self, status: ReviewStatus | None = ReviewStatus.OPEN) -> Result[list[dict[str, Any]], ErrorDetail]:
         where = Filter.all() if status is None else Filter.where(status=status)
@@ -51,8 +49,8 @@ class ReviewQueries:
                 if not plans.is_success or not settings.is_success:
                     return plans if not plans.is_success else settings
                 s = settings.value
-                text = CardText(s.language if s else "en", s.home_currency if s else None, self._currencies)
-                cards |= {p.id: self._plans.build(p, text) for p in plans.value}
+                cards |= {p.id: self._plans.build(p, CardWording(s.home_currency if s else None))
+                          for p in plans.value}
         return Result.ok([cards[i] for i in dict.fromkeys(ids) if i in cards])
 
     async def card(self, review_item_id: str) -> Result[dict[str, Any], ErrorDetail]:
@@ -118,7 +116,7 @@ class ReviewQueries:
             if not found.is_success:
                 return found.propagate()
         s = settings.value
-        ctx = CardContext(text=CardText(s.language if s else "en", s.home_currency if s else None, self._currencies),
+        ctx = CardContext(text=CardWording(s.home_currency if s else None),
                           accounts={a.id: a for a in accounts.value}, categories={c.id: c for c in categories.value})
         targets = await self._targets(uow, items)
         if not targets.is_success:

@@ -13,6 +13,7 @@ from app.application.operations.context import Context, OperationResult, Operati
 from app.application.operations.mode_authorizer import ModeAuthorizer
 from app.application.operations.operation_executor import OperationExecutor
 from app.application.operations.stored_command_masker import StoredCommandMasker
+from app.application.review.cards.card_message import CardValues
 from app.application.review.review_item_factory import ReviewItemFactory
 from app.application.review.review_queries import ReviewQueries
 from app.domain.models.audit import OperationGroup
@@ -119,8 +120,9 @@ class RegistrationWorkflow:
         cards = await self._cards.cards(review_item_ids)
         if not cards.is_success:
             return []
-        questions = [DecisionQuestion(c["id"], f"{c['title']} {c['body']}".strip(),
-                                      {o["id"]: o["label"] for o in c["options"]}) for c in cards.value]
+        questions = [DecisionQuestion(c["id"], f"{CardValues.for_agent(c['title'])} {CardValues.for_agent(c['body'])}",
+                                      {o["id"]: CardValues.for_agent(o["label"]) for o in c["options"]})
+                     for c in cards.value]
         chosen = await self._decider.decide(questions)
         if not chosen.is_success:
             return []

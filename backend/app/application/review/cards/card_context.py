@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from app.application.review.card_text import CardText
+from app.application.review.cards.card_wording import CardWording
 from app.domain.models.account import Account
 from app.domain.models.category import Category
 from app.domain.models.classification import EquivalenceGroup, Hint
@@ -15,7 +15,7 @@ from app.domain.models.review import ReviewItem
 class CardContext:
     """What the builder may look at, read once per request (no I/O in the builder)."""
 
-    text: CardText
+    text: CardWording
     accounts: dict[str, Account] = field(default_factory=dict)
     categories: dict[str, Category] = field(default_factory=dict)
     items: dict[str, Item] = field(default_factory=dict)                  # products named by classify cards

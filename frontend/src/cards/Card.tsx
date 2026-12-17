@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useServices } from "../shell/AppServices";
 import { ErrorText } from "../shell/ErrorText";
 import { useI18n } from "../shared/i18n/I18n";
+import { useMessageText } from "../shared/i18n/MessageText";
 import type { ApiError, CardSource, ReviewCard } from "../types/api";
 import { CardEvidence } from "./CardEvidence";
 import { PlanCard } from "./PlanCard";
@@ -33,6 +34,7 @@ function ReviewItemCard({ card, source, outdated, onChanged, onAnswer, onDismiss
   onDismiss?: boolean;
 }) {
   const i18n = useI18n();
+  const words = useMessageText();
   const services = useServices();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -77,14 +79,14 @@ function ReviewItemCard({ card, source, outdated, onChanged, onAnswer, onDismiss
   }
 
   return (
-    <article className={`review-card ${open ? "" : "closed"}`} aria-label={card.title}>
-      <h3>{card.title}</h3>
-      {card.body && <p className="card-body">{card.body}</p>}
+    <article className={`review-card ${open ? "" : "closed"}`} aria-label={words.text(card.title)}>
+      <h3>{words.text(card.title)}</h3>
+      {card.body !== null && words.text(card.body) && <p className="card-body">{words.text(card.body)}</p>}
       {card.warning && <p className="warning">{card.warning}</p>}
       <CardEvidence evidence={card.evidence} />
       {outdated && <p className="muted card-state">{i18n.t("card.updatedBelow")}</p>}
       {!outdated && card.status === "resolved" && (
-        <p className="card-state">✓ {card.resolution?.label ?? card.resolution?.decision}
+        <p className="card-state">✓ {card.resolution?.label != null ? words.text(card.resolution.label) : card.resolution?.decision}
           {card.resolution?.decided_by === "agent" && <small className="muted"> · {i18n.t("card.decidedByAgent")}</small>}
         </p>
       )}
@@ -98,7 +100,7 @@ function ReviewItemCard({ card, source, outdated, onChanged, onAnswer, onDismiss
           {card.options.map((option) => (
             <button key={option.id} type="button" disabled={busy || option.id === card.resolution?.option_id}
               onClick={() => void revise(option.id)}>
-              {option.label}{option.id === card.resolution?.option_id ? ` (${i18n.t("report.agentChoice")})` : ""}
+              {words.text(option.label)}{option.id === card.resolution?.option_id ? ` (${i18n.t("report.agentChoice")})` : ""}
             </button>
           ))}
           <button type="button" className="link" disabled={busy} onClick={() => setReviewing(false)}>{i18n.t("report.cancel")}</button>
@@ -115,7 +117,7 @@ function ReviewItemCard({ card, source, outdated, onChanged, onAnswer, onDismiss
           {card.options.map((option) => (
             <button key={option.id} type="button" className={option.primary ? "primary" : ""} disabled={busy}
               onClick={() => void decide(() => services.review.resolve(card, option.id, source))}>
-              {option.label}
+              {words.text(option.label)}
             </button>
           ))}
           {card.allows_text_reply && onAnswer && (

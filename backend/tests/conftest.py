@@ -261,10 +261,10 @@ class StandIns:
             return Result.ok(TurnOutcome(reply=str(result.get("status", "")), tool_calls=1 if args else 0))
 
     class Decider:
-        """The `agent` capability answering the decider (DL-100): for each question, the option whose label starts with
-        `prefer`, else the first option. `answers`, when given, is sent as is instead (to try unusable answers)."""
+        """The `agent` capability answering the decider (DL-100): for each question, the option whose label holds
+        `prefer` (a card wording key, DL-171), else the first option. `answers`, when given, is sent as is instead (to try unusable answers)."""
 
-        def __init__(self, prefer: str = "Same purchase", answers: list[dict[str, str]] | None = None) -> None:
+        def __init__(self, prefer: str = "option.same_as", answers: list[dict[str, str]] | None = None) -> None:
             self.prefer, self.answers, self.asked = prefer, answers, []
 
         def available(self) -> bool:
@@ -286,7 +286,7 @@ class StandIns:
                     code, label = line.strip().split(": ", 1)
                     options[question].append((code, label))
             return Result.ok(schema.model_validate({"choices": [
-                {"question": q, "option": next((c for c, label in found if label.startswith(self.prefer)), found[0][0])}
+                {"question": q, "option": next((c for c, label in found if self.prefer in label), found[0][0])}
                 for q, found in options.items() if found]}))
 
     @classmethod

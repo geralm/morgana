@@ -30,7 +30,6 @@ from app.composition.insights_module import InsightsModule
 from app.composition.intake_module import IntakeModule
 from app.composition.ledger_module import LedgerModule
 from app.composition.platform_module import PlatformModule
-from app.shared.currency_catalog import CurrencyCatalog
 
 
 class AgentModule:
@@ -65,5 +64,4 @@ class AgentModule:
         self.plan_executor = PlanExecutor(p.unit_of_work_factory, ledger.operations, self.plan_decisions,
                                           PlanTargets(ReviewSubjects()), ledger.command_serializer,
                                           CompletionReport(p.unit_of_work_factory, ledger.review_queries),
-                                          ledger.review_queries, intake.conversation, p.event_bus, p.id_generator,
-                                          CurrencyCatalog())
+                                          ledger.review_queries, intake.conversation, p.event_bus, p.id_generator)

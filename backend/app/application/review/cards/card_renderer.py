@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from app.application.review.card_text import CardText
 from app.application.review.cards.card_context import CardContext
+from app.application.review.cards.card_message import CardValue
 from app.application.review.cards.card_phrases import CardPhrases
 from app.domain.models.document import Evidence
 from app.domain.models.enums import ReviewKind
@@ -23,13 +23,13 @@ class CardRenderer:
     def __init__(self, phrases: CardPhrases) -> None:
         self.phrases = phrases
 
-    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[str, str]:
+    def wording(self, item: ReviewItem, ctx: CardContext, cards: CardBuilder) -> tuple[CardValue, CardValue]:
         raise NotImplementedError
 
-    def option_label(self, candidate: dict[str, Any], ctx: CardContext) -> str:
+    def option_label(self, candidate: dict[str, Any], ctx: CardContext) -> CardValue:
         """The standard label in the owner's language when there is one, else the candidate's own."""
         key = f"option.{candidate.get('id')}"
-        return ctx.text.t(key) if key in CardText.TEMPLATES["en"] else str(candidate.get("label", ""))
+        return ctx.text.t(key) if ctx.text.has(key) else str(candidate.get("label", ""))
 
     def shows(self, item: ReviewItem, evidence: Evidence) -> bool:
         """Whether a piece of evidence of the records the card is about is shown on it."""
@@ -43,6 +43,6 @@ class CardRenderer:
         """Fields beyond the api.md §4 card shape."""
         return {}
 
-    def movement(self, item: ReviewItem, ctx: CardContext) -> str:
+    def movement(self, item: ReviewItem, ctx: CardContext) -> CardValue:
         """The stored movement the card is about."""
         return self.phrases.known(item.subject_json.get("movement_id"), ctx)

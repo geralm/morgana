@@ -15,7 +15,6 @@ from app.domain.models.filter import Filter, FilterOp
 from app.ports.events import IEventBus
 from app.ports.persistence import IUnitOfWorkFactory
 from app.shared.clock import Clock
-from app.shared.currency_catalog import CurrencyCatalog
 from app.shared.id_generator import IdGenerator
 from app.shared.result import ErrorDetail, Result
 
@@ -37,14 +36,13 @@ class ReviewReminder:
     QUIET_FOR = timedelta(hours=24)
 
     def __init__(self, units: IUnitOfWorkFactory, operations: OperationsService, store: ConversationStore,
-                 events: IEventBus, clock: Clock, ids: IdGenerator, currencies: CurrencyCatalog) -> None:
+                 events: IEventBus, clock: Clock, ids: IdGenerator) -> None:
         self._units = units
         self._operations = operations
         self._store = store
         self._events = events
         self._clock = clock
         self._ids = ids
-        self._currencies = currencies
         self._lock = asyncio.Lock()
 
     async def remind_if_due(self) -> Result[Reminder | None, ErrorDetail]:
@@ -69,7 +67,7 @@ class ReviewReminder:
                                                       Context(Actor.SYSTEM, TriggerType.REVIEW))
             if not recorded.is_success:
                 return recorded.propagate()
-            text = CardText(s.language, s.home_currency, self._currencies)
+            text = CardText(s.language)
             content = text.t("reminder.one" if count == 1 else "reminder.many", count=str(count))
             stored = await self._store.add(self._ids.new_id(), MessageRole.ASSISTANT, content)
             if not stored.is_success:
