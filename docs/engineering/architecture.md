@@ -111,7 +111,7 @@ finance-assistant/
                theme/theme.css: every colour, gradient, shape and font (DL-172); styles.css: components only;
                theme/logos/: the logo files, drawn only by shell/BrandLogo (DL-174); shared/Icon: every icon
 tools/feedback-relay/          # Cloudflare Worker the team deploys: feedback → Discord; not in any image (DL-175)
-LICENSE.md  TRADEMARKS.md  CONTRIBUTING.md  THIRD-PARTY-NOTICES.md   # license, brand, contributions, dependencies (DL-177)
+LICENSE.md  CONTRIBUTING.md     # license and contributions; docs/TRADEMARKS.md and docs/THIRD-PARTY-NOTICES.md: brand and dependencies (DL-177)
 frontend/src/legal/TERMS.md    # the Terms of Use the app shows and records as accepted (DL-177)
 ```
 

@@ -1,7 +1,7 @@
 # Trademark policy
 
 "Morgana", the Morgana logo and the look of the app (its name, logo, colours and visual style together) are the
-brand of **geralm** ("we"). The code license ([LICENSE.md](LICENSE.md)) does not give rights to the brand; this
+brand of **geralm** ("we"). The code license ([LICENSE.md](../LICENSE.md)) does not give rights to the brand; this
 policy says what you may do with it.
 
 Questions or permission requests: estebanlm852002@hotmail.com
@@ -23,7 +23,7 @@ Questions or permission requests: estebanlm852002@hotmail.com
 
 ## If you share a modified copy
 
-Allowed only where the [license](LICENSE.md) allows it. Then:
+Allowed only where the [license](../LICENSE.md) allows it. Then:
 
 1. Choose a different name and a different logo.
 2. Change the colours and the brand texts (the app title, "Finance Assistant" under the logo, the README title).

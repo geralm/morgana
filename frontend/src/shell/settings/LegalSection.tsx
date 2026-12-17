@@ -12,7 +12,7 @@ export function LegalSection() {
         {i18n.t("legal.license")}{" "}
         <a href={`${REPOSITORY_URL}/blob/main/LICENSE.md`} target="_blank" rel="noreferrer">FSL-1.1-ALv2</a>
         {" · "}
-        <a href={`${REPOSITORY_URL}/blob/main/TRADEMARKS.md`} target="_blank" rel="noreferrer">{i18n.t("legal.trademarks")}</a>
+        <a href={`${REPOSITORY_URL}/blob/main/docs/TRADEMARKS.md`} target="_blank" rel="noreferrer">{i18n.t("legal.trademarks")}</a>
       </p>
       <p className="muted">{i18n.t("legal.version", { version: __APP_VERSION__ })}</p>
       <h3>{i18n.t("terms.title")}</h3>

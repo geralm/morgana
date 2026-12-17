@@ -20,7 +20,7 @@ You only need **Docker** with Compose v2.
 **1 · Get the code**
 
 ```sh
-git clone https://github.com/geralm/jp-morgana.git morgana
+git clone https://github.com/geralm/morgana.git morgana
 cd morgana
 ```
 
@@ -110,10 +110,10 @@ and logo for your own version.
 | File | What it covers |
 |---|---|
 | [`LICENSE.md`](LICENSE.md) | Functional Source License 1.1 (FSL-1.1-ALv2); each version also becomes Apache 2.0 two years after release |
-| [`TRADEMARKS.md`](TRADEMARKS.md) | The Morgana name, logo and look |
+| [`TRADEMARKS.md`](docs/TRADEMARKS.md) | The Morgana name, logo and look |
 | [Terms of Use](frontend/src/legal/TERMS.md) | Your data, AI providers, feedback, no advice, no warranty. Creating an account accepts them |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to contribute, and the contribution agreement |
-| [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) | The open-source packages Morgana uses, with their licenses |
+| [`THIRD-PARTY-NOTICES.md`](docs/THIRD-PARTY-NOTICES.md) | The open-source packages Morgana uses, with their licenses |
 
 ---
 

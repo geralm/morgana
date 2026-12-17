@@ -20,7 +20,7 @@ Morgana is software you install and run yourself. It is not a service we run for
 
 ## 3. What you may do with Morgana
 
-Morgana is source-available under the Functional Source License, version 1.1 (FSL-1.1-ALv2). The license file in the Morgana repository (github.com/geralm/jp-morgana, file LICENSE.md) is the binding text; this is a summary.
+Morgana is source-available under the Functional Source License, version 1.1 (FSL-1.1-ALv2). The license file in the Morgana repository (github.com/geralm/morgana, file LICENSE.md) is the binding text; this is a summary.
 
 | You may | You may not |
 |---|---|
@@ -31,7 +31,7 @@ Morgana is source-available under the Functional Source License, version 1.1 (FS
 
 Two years after each version is published, that version is also available under the Apache License 2.0.
 
-The name, logo and look of Morgana are covered by the trademark policy (file TRADEMARKS.md in the repository).
+The name, logo and look of Morgana are covered by the trademark policy (file docs/TRADEMARKS.md in the repository).
 
 ## 4. Your data
 
@@ -75,7 +75,7 @@ The name, logo and look of Morgana are covered by the trademark policy (file TRA
 
 ## 10. Brand
 
-"Morgana" and its logo are used under the trademark policy (file TRADEMARKS.md in the repository). Your rights to the code do not include rights to the brand.
+"Morgana" and its logo are used under the trademark policy (file docs/TRADEMARKS.md in the repository). Your rights to the code do not include rights to the brand.
 
 ## 11. Changes to these terms
 

@@ -5,4 +5,4 @@ import { TermsDocument } from "./TermsDocument";
 export const terms = new TermsDocument(termsText);
 
 /** The repository, where LICENSE.md and TRADEMARKS.md are published. */
-export const REPOSITORY_URL = "https://github.com/geralm/jp-morgana";
+export const REPOSITORY_URL = "https://github.com/geralm/morgana";

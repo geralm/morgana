@@ -1,7 +1,7 @@
 # Third-party notices
 
 Morgana is built on the open-source software listed here. Each package keeps its own license; Morgana's license
-(LICENSE.md) does not change them. The full license texts ship inside each package.
+(LICENSE.md at the repository root) does not change them. The full license texts ship inside each package.
 
 Not in this repository, and under their own licenses:
 
