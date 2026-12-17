@@ -68,6 +68,9 @@ docker compose run --rm backend python -m app.devtools sandbox-check   # Python 
 docker compose stop backend && docker compose run --rm backend python -m app.devtools set-login && docker compose start backend   # forgot the password: set the email and a new one (DL-173)
 docker compose run --rm -v "$PWD/backup.mor":/tmp/backup.mor:ro backend python -m app.devtools restore-drill /tmp/backup.mor   # a real backup (.mor or .zip) restores (temporary folders; exit 0 = same)
 
+# Feedback relay (DL-175): deploy once, then set APP_FEEDBACK_URL in .env (git-ignored) and `docker compose up -d`
+cd tools/feedback-relay && npx wrangler deploy && npx wrangler secret put DISCORD_WEBHOOK_URL
+
 # API contract (DL-171): rewrite backend/openapi.json after changing a response, in a throwaway container
 docker run --rm -v "$PWD/backend":/src ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
   sh -c 'cd /src && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q && /tmp/venv/bin/python -m app.devtools openapi openapi.json'

@@ -20,6 +20,9 @@ Decided, and applied by the port phases below. A phase marked done is reflected 
 | DL-171 | Charts only when the owner asks; a `run_python` result can be charted | 4a, done |
 | DL-171 | Typed frontend client generated from `openapi.json`, once the generator supports TypeScript 7 | later |
 | DL-174 | Chat, dashboard and settings polish: message box, Enter on touch screens, logo, glowing trend line, settings groups | done |
+| DL-175 | Activity words, mode menu in the message box, conversations named from their first message, feedback to the team's relay, legal placeholder (§1, §4) | done |
+| DL-175 | Conversation threads: + New, a second sidebar with a toggle, delete on wide screens and phones | later |
+| DL-175 | Terms, licensing and IP specification, replacing the Settings placeholder | later |
 | DL-173 | Users log in with email and password; identities per login method; `set-login` as the way back in (§5) | done |
 | DL-172 | One dark brand theme with gradients; every colour, shape and font in `theme/theme.css`; Satoshi served from a local, git-ignored folder | 4b, done |
 
@@ -63,6 +66,8 @@ finance-assistant/
 │       │   └── rules/             # validators and policies (VAL-*, INV-*), CardNumberMasker
 │       ├── application/
 │       │   ├── auth/              # users and identities, password login, sessions, account (DL-173)
+│       │   ├── conversation/      # conversations, their messages, the title from the first message (DL-175)
+│       │   ├── support/           # FeedbackSender: stars and words to the team, masked, 5 an hour (DL-175)
 │       │   ├── operations/        # THE write path: executor, registration workflow, commands with their
 │       │   │                      #   mode policy (command_policy.py), audit, undo, purge
 │       │   ├── query/             # query engine: fixed analysis operations
@@ -75,7 +80,7 @@ finance-assistant/
 │       │   └── events.py          # domain events published to the SSE bus
 │       ├── agents/
 │       │   ├── ingestion/         # IngestionGraph class + nodes/ (one callable class per node)
-│       │   ├── assistant/         # AssistantGraph class
+│       │   ├── assistant/         # AssistantGraph class; ActivitySteps: tool → activity step key (DL-175)
 │       │   ├── tools/             # one class per tool group (ReadTools, WriteTools, ...)
 │       │   ├── binding.py         # ToolBinder: tool set per mode
 │       │   └── prompts/
@@ -88,6 +93,7 @@ finance-assistant/
 │       │   ├── parser/docingest/
 │       │   ├── photo/             # a photo's capture date from EXIF (Pillow, DL-161)
 │       │   ├── sandbox/subprocess/
+│       │   ├── support/           # HttpFeedbackRelay: posts feedback to APP_FEEDBACK_URL (DL-175)
 │       │   └── secrets/
 │       └── api/
 │           ├── controllers/       # one controller class per REST group (api.md), each on a ContractRouter
@@ -103,6 +109,7 @@ finance-assistant/
     └── src/   (see frontend.md); shared/i18n/: UI words, card words (cards.en.ts, cards.es.ts), MessageText;
                theme/theme.css: every colour, gradient, shape and font (DL-172); styles.css: components only;
                theme/logos/: the logo files, drawn only by shell/BrandLogo (DL-174); shared/Icon: every icon
+tools/feedback-relay/          # Cloudflare Worker the team deploys: feedback → Discord; not in any image (DL-175)
 ```
 
 Dependency direction (enforced by review, and later by an import-lint check if the owner approves):
@@ -142,7 +149,7 @@ The host exposes only the frontend port. HTTPS is the owner's responsibility (AD
 
 ## 4. Configuration and setup
 
-- **Bootstrap config** (environment, set in Compose, not secret): data, files and keys paths, port, log level. Nothing else.
+- **Bootstrap config** (environment, set in Compose, not secret): data, files and keys paths, port, log level, and the feedback relay's address (`APP_FEEDBACK_URL`, from a git-ignored `.env`; empty = feedback off, DL-175). Nothing else.
 - **Instance settings** (stored through the repository, editable in the app): storage adapter and MinIO endpoint, provider per capability, model names, OCR languages, home currency, default account, mode, debug tracing expiry.
 - **Secrets** (API keys, MinIO credentials) go through `ISecretStore`. Implementation: a 32-byte key generated at first start in `/app/keys/secret.key` (mode 0600, owner `app`), on its own volume so a copy of the data volume does not hold it (DL-162). An instance set up earlier moves its `/app/data/secret.key` there at the next start: copied, synced, compared, then deleted; two different keys stop the start; secrets encrypted with it (AES-GCM or Fernet) in `/app/data/secrets.enc`. The API returns secrets only masked (`sk-…a1b2`).
 - **First launch:** while no owner exists, every route except `/api/setup/*` returns `409 setup_required`. Setup creates the owner password (argon2 or bcrypt hash), then capability providers. A capability may be left empty; its input type is then disabled with a clear message (A22).
