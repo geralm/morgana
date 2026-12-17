@@ -27,9 +27,11 @@ export default {
     if (request.method !== "POST") return new Response("POST only", { status: 405 });
     if (Number(request.headers.get("content-length") ?? 0) > 8192) return new Response("too large", { status: 413 });
     if (tooMany(request.headers.get("cf-connecting-ip") ?? "unknown")) return new Response("slow down", { status: 429 });
+    const raw = await request.text();   // measured here too: a chunked request sends no content-length
+    if (raw.length > 8192) return new Response("too large", { status: 413 });
     let body;
     try {
-      body = await request.json();
+      body = JSON.parse(raw);
     } catch {
       return new Response("not JSON", { status: 400 });
     }

@@ -26,9 +26,13 @@ instance backend ──POST JSON──► this Worker ──embed──► Disco
 
    then `docker compose up -d`. Settings › Support and feedback turns on.
 
-## Try it
+## Check it
 
-```sh
-curl -X POST https://morgana-feedback-relay.<you>.workers.dev \
-  -H 'content-type: application/json' -d '{"rating":5,"text":"hello","version":"0.1.0","language":"en"}'
-```
+| Check | Command | When |
+|---|---|---|
+| The relay's rules | `node --test worker.test.mjs` (from this folder; CI runs it on every push) | after changing `worker.js` |
+| The live chain | `./smoke-test.sh` (reads `APP_FEEDBACK_URL` from the repository's `.env`, or pass the URL) | after `wrangler deploy`, after replacing the webhook, after the relay's address changes |
+| The secret is set | `npx wrangler secret list` (shows the name, never the value) | any time |
+
+The smoke test posts one real message to the channel. `502` means the webhook secret is wrong or deleted: create a new
+webhook in Discord and run `npx wrangler secret put DISCORD_WEBHOOK_URL` again.

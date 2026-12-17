@@ -70,6 +70,8 @@ docker compose run --rm -v "$PWD/backup.mor":/tmp/backup.mor:ro backend python -
 
 # Feedback relay (DL-175): deploy once, then set APP_FEEDBACK_URL in .env (git-ignored) and `docker compose up -d`
 cd tools/feedback-relay && npx wrangler deploy && npx wrangler secret put DISCORD_WEBHOOK_URL
+tools/feedback-relay/smoke-test.sh                 # live chain: posts ONE message to Discord; exit 0 = sent and guarded (DL-176)
+docker run --rm -v "$PWD/tools/feedback-relay":/r:ro -w /r node:22-alpine node --test worker.test.mjs   # the relay's rules
 
 # API contract (DL-171): rewrite backend/openapi.json after changing a response, in a throwaway container
 docker run --rm -v "$PWD/backend":/src ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
