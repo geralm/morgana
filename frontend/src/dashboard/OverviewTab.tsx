@@ -85,7 +85,7 @@ export function OverviewTab({ onReview, onUnprocessed }: { onReview: () => void;
     <div className="overview">
       <ErrorText error={error} />
       <div className="stat-row">
-        <section className="stat" aria-label={i18n.t("overview.thisMonth")}>
+        <section className="stat hero-stat" aria-label={i18n.t("overview.thisMonth")}>
           <h2>{i18n.t("overview.thisMonth")}</h2>
           <p className="stat-value">{total === null || !months ? "…" : money.fromMinor(total, months.currency)}</p>
           <small className="muted">{i18n.t("chart.basis.net")}
@@ -100,6 +100,7 @@ export function OverviewTab({ onReview, onUnprocessed }: { onReview: () => void;
           <p className="stat-value">{counts.unprocessed}</p>
         </button>
       </div>
+      {months && <SimpleChart chart={charts.perPeriod(months, i18n.t("overview.trend"), "line")} />}
       {month && month.rows.length > 0 && <SimpleChart chart={charts.perGroup(month, i18n.t("overview.byCategory"))} />}
       {month && month.rows.length === 0 && <p className="muted">{i18n.t("overview.nothingThisMonth")}</p>}
       <div className="overview-grid">
@@ -117,7 +118,6 @@ export function OverviewTab({ onReview, onUnprocessed }: { onReview: () => void;
         )}
         {changes && <PriceChanges answer={changes} />}
       </div>
-      {months && <SimpleChart chart={charts.perPeriod(months, i18n.t("overview.trend"), "line")} />}
     </div>
   );
 }
