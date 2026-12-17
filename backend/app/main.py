@@ -102,7 +102,7 @@ def create_app() -> FastAPI:
         await container.chat_turns.wait_idle()
         await container.event_log.stop()
 
-    app = FastAPI(title="Finance Assistant", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app = FastAPI(title="Morgana", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     _logger.info("instance_ready", extra={"fields": {"store_open": container.instance_store.is_open()}})
     app.state.container = container
     for router in container.api.routers():

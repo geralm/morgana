@@ -102,7 +102,7 @@ class FullExport:
 
     @staticmethod
     def _readme(columns: dict[str, list[str]]) -> str:
-        lines = ["Finance Assistant: full export and backup", "",
+        lines = ["Morgana: full export and backup", "",
                  "Restore it in the app: at first setup choose 'Restore from a backup', or Settings > Backup and",
                  "restore. Keep this file safe: it holds your financial data and documents, unencrypted.", "",
                  "One CSV file per table (UTF-8, comma-separated, header row). Amounts are whole numbers in minor",

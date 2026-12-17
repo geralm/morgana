@@ -39,7 +39,7 @@ class DevCli:
 
     def main(self, argv: list[str]) -> int:
         os.umask(0o077)   # same file modes as the server
-        parser = argparse.ArgumentParser(prog="python -m app.devtools", description="Finance Assistant developer CLI")
+        parser = argparse.ArgumentParser(prog="python -m app.devtools", description="Morgana developer CLI")
         sub = parser.add_subparsers(dest="action", required=True)
         run = sub.add_parser("run", help="execute one command (JSON) through the operations layer")
         run.add_argument("command_json")
