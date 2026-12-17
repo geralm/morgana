@@ -10,6 +10,7 @@ from typing import Any
 from app.application.operations.audited_writer import REPOSITORIES
 from app.application.operations.context import Context
 from app.config.bootstrap_config import BootstrapConfig
+from app.devtools.login_setter import LoginSetter
 from app.devtools.openapi_writer import OpenApiWriter
 from app.devtools.restore_drill import RestoreDrill
 from app.devtools.sandbox_check import SandboxCheck
@@ -30,6 +31,7 @@ class DevCli:
       python -m app.devtools sandbox-check
       python -m app.devtools restore-drill <backup.mor>
       python -m app.devtools openapi <path>
+      python -m app.devtools set-login [--email <address>]   (asks for the new password)
     Command JSON uses the serializer's shape, e.g.
       {"command": "register_movements", "movements": [{"type": "expense", "date": "2026-12-03",
        "date_status": "confirmed", "amount_minor": 1200, "amount_status": "confirmed"}]}
@@ -52,6 +54,8 @@ class DevCli:
         drill.add_argument("backup", type=Path)
         schema = sub.add_parser("openapi", help="write the API schema the frontend types come from (no live data opened)")
         schema.add_argument("path", type=Path)
+        login = sub.add_parser("set-login", help="set the user's email and a new password; ends every session (DL-173)")
+        login.add_argument("--email", default=None)
         args = parser.parse_args(argv)
         return asyncio.run(self._dispatch(args))
 
@@ -83,6 +87,12 @@ class DevCli:
             return await self._run(container, args.command_json, Actor(args.actor))
         if args.action == "list":
             return await self._list(container, args.table, args.all)
+        if args.action == "set-login":
+            done = await LoginSetter().run(container, args.email)
+            self._print(done.value if done.is_success else {"error": done.error_details.code,
+                                                             "message": done.error_details.message,
+                                                             "details": done.error_details.details})
+            return 0 if done.is_success else 1
         return await self._history(container, args.record_id)
 
     async def _run(self, container: Container, command_json: str, actor: Actor) -> int:
