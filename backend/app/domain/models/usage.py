@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from app.domain.models.enums import Capability
@@ -21,3 +21,20 @@ class UsageRecord:
     tokens_out: int
     cost_estimate_micros: int | None = None
     at: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
+class TurnMetric:
+    """How one chat reply went (DL-178), for anonymous diagnostics: never its text, amounts or other ids (AD-21).
+    `id` is the reply's id; `steps` are activity keys (DL-175); tokens are the provider calls made during the turn."""
+
+    id: str
+    at: datetime
+    outcome: str                     # "ok" or the failure code
+    failure_reason: str | None = None   # a provider failure's reason (DL-176)
+    steps: list[str] = field(default_factory=list)
+    duration_ms: int
+    tokens_in: int = 0
+    tokens_out: int = 0
+    cards: int = 0
+    files: int = 0
