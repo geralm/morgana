@@ -4,7 +4,7 @@ from __future__ import annotations
 from types import TracebackType
 from typing import Protocol, TypeVar
 
-from app.domain.models.access import Owner, Session
+from app.domain.models.access import Owner, Session, User, UserIdentity
 from app.domain.models.account import Account
 from app.domain.models.audit import AuditEntry, OperationGroup
 from app.domain.models.category import Category
@@ -89,7 +89,9 @@ class IReadOnlyUnitOfWork(Protocol):
     audit: IAppendOnlyRepository[AuditEntry]
     operation_groups: IReadRepository[OperationGroup]
     messages: IReadRepository[ConversationMessage]
-    owner: IReadRepository[Owner]          # DL-41: written without audit
+    owner: IReadRepository[Owner]          # before DL-173
+    users: IReadRepository[User]           # DL-41, DL-173: written without audit
+    identities: IReadRepository[UserIdentity]
     sessions: IReadRepository[Session]
     usage: IReadRepository[UsageRecord]
     settings: ISettingsRepository
@@ -124,7 +126,9 @@ class IUnitOfWork(Protocol):
     audit: IAppendOnlyRepository[AuditEntry]
     operation_groups: IRepository[OperationGroup]
     messages: IRepository[ConversationMessage]
-    owner: IRepository[Owner]          # DL-41: written without audit
+    owner: IRepository[Owner]          # before DL-173; read only by OwnerToUserMove
+    users: IRepository[User]           # DL-41, DL-173: written without audit
+    identities: IRepository[UserIdentity]
     sessions: IRepository[Session]
     usage: IRepository[UsageRecord]
     settings: ISettingsRepository

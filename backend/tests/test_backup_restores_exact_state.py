@@ -22,16 +22,16 @@ def test_restore_at_setup_on_a_new_instance(api, tmp_path: Path, monkeypatch: py
 
     (tmp_path / "new").mkdir()
     new_api = ApiHarness(tmp_path / "new", monkeypatch)   # another data folder, another secret key
-    restored = new_api.client.post("/api/setup/restore", data={"password": NEW_PASSWORD},
+    restored = new_api.client.post("/api/setup/restore", data={"email": "new@example.com", "password": NEW_PASSWORD},
                                    files={"file": ("backup.zip", backup, "application/zip")})
     assert restored.status_code == 201, restored.text
     new = BackupFixture(new_api)
     assert new.state() == state                    # every row, every file fingerprint, the data version
     assert new.served_files() == files             # the originals, readable with the new key
 
-    assert new_api.login(new_api.new_client(), NEW_PASSWORD).status_code == 200
-    assert new_api.login(new_api.new_client()).status_code == 401          # the old password is not in backups
-    again = new_api.client.post("/api/setup/restore", data={"password": NEW_PASSWORD},
+    assert new_api.login(new_api.new_client(), NEW_PASSWORD, "new@example.com").status_code == 200
+    assert new_api.login(new_api.new_client(), email="new@example.com").status_code == 401          # the old password is not in backups
+    again = new_api.client.post("/api/setup/restore", data={"email": "new@example.com", "password": NEW_PASSWORD},
                                 files={"file": ("backup.zip", backup, "application/zip")})
     assert again.status_code == 409                # only before setup
 

@@ -7,16 +7,16 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import IO, Any
 
+from app.application.auth.user_directory import UserDirectory
 from app.application.export.backup_reader import BackupContents, BackupReader
 from app.application.export.backup_tables import BackupTables
 from app.application.operations.context import Context
-from app.domain.models.access import Owner, Session
+from app.domain.models.access import Session, User, UserIdentity
 from app.domain.models.enums import Actor, Lifecycle
 from app.domain.models.filter import Filter
 from app.domain.models.meta import Meta
 from app.ports.instance import IDataSetAside, IInstanceEraser, IInstanceStore
 from app.ports.persistence import IUnitOfWorkFactory
-from app.ports.security import IPasswordHasher
 from app.ports.storage import IStorageProvider
 from app.shared.clock import Clock
 from app.shared.id_generator import IdGenerator
@@ -51,7 +51,7 @@ class BackupRestore:
     stored and every original file (encrypted again with this instance's key). The whole backup is checked first
     (`BackupReader`); nothing is replaced before that.
 
-    - At first setup (`at_setup`): into a new store, with a new password; logs the owner in.
+    - At first setup (`at_setup`): into a new store, with a new email and password (DL-173); logs that user in.
     - From Settings (`prepare`, then `confirm`): owner only, acting in the app (never an agent tool, any mode), with
       the word RESTORE (or RESTAURAR) typed. The current data is set aside, the backup written, and the old data
       deleted only once the restore succeeded; if writing fails, the old data is put back. The owner, the sessions,
@@ -61,10 +61,9 @@ class BackupRestore:
 
     WORDS = frozenset({"RESTORE", "RESTAURAR"})
     VALID_FOR = timedelta(minutes=30)
-    MIN_PASSWORD_LENGTH = 8
 
     def __init__(self, units: IUnitOfWorkFactory, instance: IInstanceStore, eraser: IInstanceEraser,
-                 aside: IDataSetAside, storage: IStorageProvider, reader: BackupReader, hasher: IPasswordHasher,
+                 aside: IDataSetAside, storage: IStorageProvider, reader: BackupReader, users: UserDirectory,
                  clock: Clock, ids: IdGenerator, busy: Callable[[], bool], after: Callable[[], None]) -> None:
         self._units = units
         self._instance = instance
@@ -72,7 +71,7 @@ class BackupRestore:
         self._aside = aside
         self._storage = storage
         self._reader = reader
-        self._hasher = hasher
+        self._users = users
         self._clock = clock
         self._ids = ids
         self._busy = busy
@@ -81,10 +80,11 @@ class BackupRestore:
 
     # ---- first setup -----------------------------------------------------------------------------------------------
 
-    async def at_setup(self, opener: Opener, password: str, set_up: Callable[[], Any]) -> Result[None, ErrorDetail]:
-        if len(password) < self.MIN_PASSWORD_LENGTH or not password.strip():
-            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
-                "invalid_input", "The password needs at least 8 characters.", {"fields": {"password": "too_short"}}))
+    async def at_setup(self, opener: Opener, email: str, password: str, set_up: Callable[[], Any]
+                       ) -> Result[User, ErrorDetail]:
+        prepared = await self._users.prepare(email, password)
+        if not prepared.is_success:
+            return prepared.propagate()
         if await set_up():
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("already_set_up", "The instance is already set up."))
         read = await asyncio.to_thread(self._reader.read, opener)
@@ -100,14 +100,13 @@ class BackupRestore:
         opened = self._instance.create_and_open()
         if not opened.is_success:
             return opened.propagate()
-        owner = Owner(id=self._ids.new_id(), password_hash=await asyncio.to_thread(self._hasher.hash, password),
-                      created_at=self._clock.now())
-        written = await self._write(read.value, opener, owner, [])
+        user, identity = prepared.value
+        written = await self._write(read.value, opener, [user], [identity], [])
         if not written.is_success:
             self._eraser.erase()   # back to an empty instance, so setup can be tried again
             return written
         _logger.info("backup_restored", extra={"fields": {"at": "setup"}})
-        return Result.ok(None)
+        return Result.ok(user)
 
     # ---- from Settings ---------------------------------------------------------------------------------------------
 
@@ -141,9 +140,10 @@ class BackupRestore:
         if self._busy():
             return Result.fail(ErrorType.CONFLICT, ErrorDetail("busy", "The assistant is still working. Try again in a moment."))
         async with self._units.read() as uow:
-            owners = await uow.owner.find(Filter.all())
+            users = await uow.users.find(Filter.all())
+            identities = await uow.identities.find(Filter.all())
             sessions = await uow.sessions.find(Filter.all())
-        for found in (owners, sessions):
+        for found in (users, identities, sessions):
             if not found.is_success:
                 return found.propagate()
         async with self._units.begin():   # the store lock: nothing reads or writes while the data is set aside
@@ -152,7 +152,7 @@ class BackupRestore:
             self._instance.open_existing()
             return aside
         opened = self._instance.create_and_open()   # a new, empty store in place of the one set aside
-        written = await self._write(pending.contents, pending.opener, owners.value[0] if owners.value else None,
+        written = await self._write(pending.contents, pending.opener, users.value, identities.value,
                                     sessions.value) if opened.is_success else opened
         if not written.is_success:
             back = self._aside.bring_back()
@@ -166,7 +166,7 @@ class BackupRestore:
 
     # ---- writing ---------------------------------------------------------------------------------------------------
 
-    async def _write(self, contents: BackupContents, opener: Opener, owner: Owner | None,
+    async def _write(self, contents: BackupContents, opener: Opener, users: list[User], identities: list[UserIdentity],
                      sessions: list[Session]) -> Result[None, ErrorDetail]:
         """Every row into the (empty) store in one commit, then every original file into storage."""
         async with self._units.begin() as uow:
@@ -180,11 +180,12 @@ class BackupRestore:
                                    else repository.add(record))
                     if not added.is_success:
                         return added.propagate()
-            for record, repository in [(owner, uow.owner)] + [(s, uow.sessions) for s in sessions]:
-                if record is not None:
-                    added = await repository.add(record)
-                    if not added.is_success:
-                        return added.propagate()
+            logins: list[tuple[object, Any]] = ([(u, uow.users) for u in users] + [(i, uow.identities) for i in identities]
+                                                 + [(s, uow.sessions) for s in sessions])
+            for record, repository in logins:   # the logins stay: a backup holds none (DL-157, DL-173)
+                added = await repository.add(record)
+                if not added.is_success:
+                    return added.propagate()
             committed = await uow.commit()
             if not committed.is_success:
                 return committed.propagate()

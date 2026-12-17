@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 
 from app.api.contract_router import ContractRouter
 from app.api.session_cookie import SessionCookie
-from app.application.auth.auth_service import AuthService
+from app.application.auth.session_issuer import SessionIssuer
 from app.application.events.event_log import EventLog, LoggedEvent
 
 
@@ -23,7 +23,7 @@ class EventsController:
 
     HEARTBEAT_SECONDS = 15.0
 
-    def __init__(self, log: EventLog, auth: AuthService, cookie: SessionCookie) -> None:
+    def __init__(self, log: EventLog, auth: SessionIssuer, cookie: SessionCookie) -> None:
         self._log = log
         self._auth = auth
         self._cookie = cookie

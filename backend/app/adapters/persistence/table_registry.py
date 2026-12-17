@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.domain.models.access import Owner, Session
+from app.domain.models.access import Owner, Session, User, UserIdentity
 from app.domain.models.account import Account
 from app.domain.models.audit import AuditEntry, OperationGroup
 from app.domain.models.category import Category
@@ -47,7 +47,9 @@ TABLES: dict[str, TableSpec] = {
     "audit": TableSpec("audit_entry", AuditEntry),
     "operation_groups": TableSpec("operation_group", OperationGroup),
     "messages": TableSpec("conversation_message", ConversationMessage, versioned=False),
-    "owner": TableSpec("owner", Owner, versioned=False),
+    "owner": TableSpec("owner", Owner, versioned=False),   # before DL-173; read only by OwnerToUserMove
+    "users": TableSpec("user", User, versioned=False),
+    "identities": TableSpec("user_identity", UserIdentity, versioned=False),
     "sessions": TableSpec("session", Session, versioned=False),
     "usage": TableSpec("usage", UsageRecord, versioned=False),
     "settings": TableSpec("settings", Settings, single_row=True),

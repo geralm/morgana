@@ -15,6 +15,7 @@ from app.api.controllers.documents_controller import DocumentsController
 from app.api.controllers.events_controller import EventsController
 from app.api.controllers.health_controller import HealthController
 from app.api.controllers.history_controller import HistoryController
+from app.api.controllers.me_controller import MeController
 from app.api.controllers.messages_controller import MessagesController
 from app.api.controllers.movements_controller import MovementsController
 from app.api.controllers.plan_controller import PlanController
@@ -32,8 +33,12 @@ from app.api.session_cookie import SessionCookie
 from app.api.session_guard import SessionGuard
 from app.api.setup_gate import SetupGate
 from app.api.write_response import WriteResponse
-from app.application.auth.auth_service import AuthService
+from app.application.auth.account_service import AccountService
 from app.application.auth.login_rate_limiter import LoginRateLimiter
+from app.application.auth.owner_to_user_move import OwnerToUserMove
+from app.application.auth.password_login import PasswordLogin
+from app.application.auth.session_issuer import SessionIssuer
+from app.application.auth.user_directory import UserDirectory
 from app.application.catalog.catalog_queries import CatalogQueries
 from app.application.catalog.catalog_service import CatalogService
 from app.application.classification.hint_service import HintService
@@ -66,11 +71,16 @@ class ApiModule:
                  agent: AgentModule) -> None:
         config, mapper = p.config, ResultHttpMapper()
         self.result_http_mapper = mapper
+        # DL-173: users log in by email and password; sessions belong to a user
+        self.users = UserDirectory(p.unit_of_work_factory, p.password_hasher, p.clock, p.id_generator)
+        self.owner_to_user_move = OwnerToUserMove(p.unit_of_work_factory, p.clock, p.id_generator)
         self.setup = SetupService(p.instance_store, p.unit_of_work_factory, ledger.instance_initializer,
-                                  ledger.catalog_seeder, ledger.operations, p.password_hasher, CurrencyCatalog(),
+                                  ledger.catalog_seeder, ledger.operations, self.users, CurrencyCatalog(),
                                   TimezoneCatalog(), p.clock, p.id_generator)
-        self.auth = AuthService(p.unit_of_work_factory, p.password_hasher, LoginRateLimiter(p.clock),
-                                p.clock, p.id_generator)
+        self.auth = SessionIssuer(p.unit_of_work_factory, p.clock, p.id_generator)
+        self.password_login = PasswordLogin(p.unit_of_work_factory, p.password_hasher, LoginRateLimiter(p.clock),
+                                            self.users)
+        self.account = AccountService(self.users, self.auth, p.password_hasher)
         self.capabilities = CapabilitiesService(p.unit_of_work_factory, ledger.operations, p.secrets,
                                                 ProviderModelCatalog(p.chat_models.gate))
         self.settings = SettingsService(p.unit_of_work_factory, ledger.operations, self.capabilities, p.clock)
@@ -83,13 +93,14 @@ class ApiModule:
         eraser = InstanceEraser(config.data_dir, config.files_dir, p.unit_of_work_factory)
         self.backup_restore = BackupRestore(   # DL-157
             p.unit_of_work_factory, p.instance_store, eraser, eraser, p.storage, BackupReader(p.codec),
-            p.password_hasher, p.clock, p.id_generator, agent.chat_turns.busy, p.event_log.forget)
+            self.users, p.clock, p.id_generator, agent.chat_turns.busy, p.event_log.forget)
         self._event_log = p.event_log
 
         write_response = WriteResponse(ledger.review_queries, mapper)
         self.health_controller = HealthController(mapper)
         self.setup_controller = SetupController(self.setup, self.auth, self.capabilities, self.session_cookie, mapper)
-        self.auth_controller = AuthController(self.auth, self.session_cookie, mapper)
+        self.auth_controller = AuthController(self.password_login, self.auth, self.session_cookie, mapper)
+        self.me_controller = MeController(self.account, mapper)
         self.events_controller = EventsController(p.event_log, self.auth, self.session_cookie)
         self.catalog_controller = CatalogController(CatalogService(p.unit_of_work_factory, ledger.operations),
                                                     HintService(p.unit_of_work_factory, ledger.operations), mapper)
@@ -133,6 +144,7 @@ class ApiModule:
     def routers(self) -> list[APIRouter]:
         """Every route group, in the order they are mounted."""
         return [self.health_controller.router, self.setup_controller.router, self.auth_controller.router,
+                self.me_controller.router,
                 self.settings_controller.router, self.purge_controller.router, self.backup_controller.router,
                 self.catalog_controller.router, self.analysis_controller.router, self.events_controller.router,
                 self.messages_controller.router, self.undo_controller.router, self.plan_controller.router,

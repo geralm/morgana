@@ -6,7 +6,7 @@ from fastapi import Request, Response
 
 from app.api.result_http_mapper import ResultHttpMapper
 from app.api.session_cookie import SessionCookie
-from app.application.auth.auth_service import AuthService
+from app.application.auth.session_issuer import SessionIssuer
 
 
 class SessionGuard:
@@ -16,7 +16,7 @@ class SessionGuard:
     OPEN_PATHS = frozenset({"/api/health", "/api/setup/status", "/api/setup/owner", "/api/setup/restore",
                             "/api/auth/login"})
 
-    def __init__(self, auth: AuthService, cookie: SessionCookie, mapper: ResultHttpMapper) -> None:
+    def __init__(self, auth: SessionIssuer, cookie: SessionCookie, mapper: ResultHttpMapper) -> None:
         self._auth = auth
         self._cookie = cookie
         self._mapper = mapper

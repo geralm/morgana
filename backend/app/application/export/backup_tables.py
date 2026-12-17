@@ -25,8 +25,9 @@ class BackupTable:
 
 
 class BackupTables:
-    """DL-157: every table a backup holds, for the export and the restore alike. Not included: `owner` (the password
-    is chosen again at restore) and `session` (logins). API keys are never in tables (AD-10)."""
+    """DL-157: every table a backup holds, for the export and the restore alike. Not included: the logins (`user`,
+    `user_identity`, `session`; DL-173): at a first-setup restore an email and password are chosen again, and a
+    restore from Settings keeps the current ones. API keys are never in tables (AD-10)."""
 
     FORMAT = "finance-assistant-backup"
     VERSION = 1

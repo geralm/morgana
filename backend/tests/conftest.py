@@ -129,6 +129,7 @@ class ApiHarness:
     """The real app from `create_app` over HTTP (FastAPI TestClient), in a temporary data folder (DL-36)."""
 
     PASSWORD = "correct horse 42"
+    EMAIL = "owner@example.com"
 
     def __init__(self, directory: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         from fastapi.testclient import TestClient
@@ -150,12 +151,12 @@ class ApiHarness:
 
     def setup_owner(self) -> None:
         response = self.client.post("/api/setup/owner", json={
-            "password": self.PASSWORD, "home_currency": "EUR",
+            "email": self.EMAIL, "password": self.PASSWORD, "home_currency": "EUR",
             "timezone": "Europe/Madrid"})
         assert response.status_code == 201, response.text
 
-    def login(self, client: Any, password: str | None = None) -> Any:
-        return client.post("/api/auth/login", json={"password": password or self.PASSWORD})
+    def login(self, client: Any, password: str | None = None, email: str | None = None) -> Any:
+        return client.post("/api/auth/login", json={"email": email or self.EMAIL, "password": password or self.PASSWORD})
 
 
 @pytest.fixture

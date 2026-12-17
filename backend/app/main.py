@@ -80,6 +80,11 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await container.event_log.start()   # before any request can publish (api.md §3 replay)
+        if container.instance_store.is_open():
+            moved = await container.api.owner_to_user_move.run()   # DL-173, before setup status is first read
+            if not moved.is_success:
+                _logger.error("startup_refused", extra={"fields": {"code": moved.error_details.code}})
+                raise RuntimeError(moved.error_details.message)
         if await container.setup.is_complete():
             seeded = await container.catalog_seeder.ensure_seeded()   # instances set up before Epic 6 (DL-74)
             if not seeded.is_success:

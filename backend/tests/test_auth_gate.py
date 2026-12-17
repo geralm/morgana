@@ -25,7 +25,7 @@ def test_after_setup_every_guarded_route_needs_a_session(api) -> None:  # type: 
         response = stranger.get(path)
         assert response.status_code == 401, path
     assert stranger.post("/api/messages", data={"text": "Lunch 12 euros"}).status_code == 401
-    assert stranger.post("/api/setup/owner", json={"password": "another password",
+    assert stranger.post("/api/setup/owner", json={"email": "stranger@example.com", "password": "another password",
                                                    "home_currency": "EUR"}).status_code in (401, 409)
     assert api.client.get("/api/settings").status_code == 200   # the owner's setup session
 

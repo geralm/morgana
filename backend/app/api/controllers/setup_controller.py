@@ -10,15 +10,17 @@ from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
 from app.api.schemas.setup_schemas import CapabilityView, ModelList, SetupStatus
 from app.api.session_cookie import SessionCookie
-from app.application.auth.auth_service import AuthService
+from app.application.auth.session_issuer import SessionIssuer
 from app.application.settings.capabilities_service import CapabilitiesService, CapabilityInput
 from app.application.setup.setup_service import OwnerSetup, SetupService
 from app.domain.models.enums import Capability, ProviderKind
 
 
 class OwnerSetupBody(BaseModel):
-    """`POST /api/setup/owner`. Currency and time zone come prefilled from the browser (DL-38)."""
+    """`POST /api/setup/owner`: the first user's email and password (DL-173). Currency and time zone come prefilled
+    from the browser (DL-38)."""
 
+    email: str = Field(min_length=1, max_length=254)
     password: str = Field(min_length=1, max_length=1024)
     home_currency: str = Field(min_length=3, max_length=3)
     timezone: str | None = Field(default=None, max_length=64)
@@ -68,7 +70,7 @@ class SetupController:
     the setup screen can continue with `PUT /capabilities`, which needs that session (AD-17).
     """
 
-    def __init__(self, setup: SetupService, auth: AuthService, capabilities: CapabilitiesService,
+    def __init__(self, setup: SetupService, auth: SessionIssuer, capabilities: CapabilitiesService,
                  cookie: SessionCookie, mapper: ResultHttpMapper) -> None:
         self._setup = setup
         self._auth = auth
@@ -87,14 +89,14 @@ class SetupController:
 
     async def create_owner(self, body: OwnerSetupBody, request: Request) -> JSONResponse:
         created = await self._setup.create_owner(OwnerSetup(
-            password=body.password, home_currency=body.home_currency, timezone=body.timezone,
+            email=body.email, password=body.password, home_currency=body.home_currency, timezone=body.timezone,
             language=body.language or "en"))
         if not created.is_success:
             return self._mapper.to_response(created)
-        issued = await self._auth.issue(request.headers.get("user-agent"))
+        issued = await self._auth.issue(created.value.id, request.headers.get("user-agent"))
         if not issued.is_success:
             return self._mapper.to_response(issued)
-        response = self._mapper.to_response(created, success_status=201)
+        response = self._mapper.to_response(await self._setup.status(), success_status=201)
         self._cookie.set(response, request, issued.value)
         return response
 
