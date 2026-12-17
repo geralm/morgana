@@ -569,6 +569,18 @@
             "maxLength": 200,
             "title": "Password",
             "type": "string"
+          },
+          "terms_version": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Version"
           }
         },
         "required": [
@@ -1809,6 +1821,16 @@
               }
             ],
             "title": "Last Login At"
+          },
+          "terms_accepted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TermsAccepted"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1818,7 +1840,8 @@
           "avatar_url",
           "email_verified",
           "created_at",
-          "last_login_at"
+          "last_login_at",
+          "terms_accepted"
         ],
         "title": "CurrentUserView",
         "type": "object"
@@ -4035,6 +4058,18 @@
             "title": "Password",
             "type": "string"
           },
+          "terms_version": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Version"
+          },
           "timezone": {
             "anyOf": [
               {
@@ -5300,6 +5335,41 @@
           "capabilities_configured"
         ],
         "title": "SetupStatus",
+        "type": "object"
+      },
+      "TermsAccepted": {
+        "additionalProperties": false,
+        "description": "DL-177: the Terms of Use version (its date) the user accepted, and when.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "at"
+        ],
+        "title": "TermsAccepted",
+        "type": "object"
+      },
+      "TermsBody": {
+        "properties": {
+          "version": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "TermsBody",
         "type": "object"
       },
       "UnprocessedClosed": {
@@ -8454,6 +8524,58 @@
           }
         },
         "summary": "Password",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/me/terms": {
+      "post": {
+        "description": "DL-177: the user opened a newer version of the Terms of Use.",
+        "operationId": "terms_api_me_terms_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUserView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Terms",
         "tags": [
           "me"
         ]

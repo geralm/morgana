@@ -73,6 +73,10 @@ cd tools/feedback-relay && npx wrangler deploy && npx wrangler secret put DISCOR
 tools/feedback-relay/smoke-test.sh                 # live chain: posts ONE message to Discord; exit 0 = sent and guarded (DL-176)
 docker run --rm -v "$PWD/tools/feedback-relay":/r:ro -w /r node:22-alpine node --test worker.test.mjs   # the relay's rules
 
+# Third-party notices (DL-177): list dependency licenses after changing dependencies; update docs/THIRD-PARTY-NOTICES.md and flag any GPL/AGPL/LGPL
+docker run --rm -v "$PWD/backend":/src:ro ghcr.io/astral-sh/uv:python3.11-bookworm-slim sh -c 'cp -r /src /w && cd /w && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q --no-dev --extra reader && uv pip install -q --python /tmp/venv/bin/python pip-licenses && /tmp/venv/bin/pip-licenses --format=markdown --order=license'
+docker run --rm -v "$PWD/frontend":/src:ro node:22-alpine sh -c 'cp -r /src /w && cd /w && rm -rf node_modules && corepack enable && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm install --frozen-lockfile --silent && pnpm licenses list --prod'
+
 # API contract (DL-171): rewrite backend/openapi.json after changing a response, in a throwaway container
 docker run --rm -v "$PWD/backend":/src ghcr.io/astral-sh/uv:python3.11-bookworm-slim \
   sh -c 'cd /src && UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --frozen -q && /tmp/venv/bin/python -m app.devtools openapi openapi.json'

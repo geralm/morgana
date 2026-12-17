@@ -1,3 +1,4 @@
+import { TermsNotice } from "../legal/TermsNotice";
 import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "../shared/i18n/I18n";
 import { useLiveRefresh } from "../shared/LiveRefresh";
@@ -88,6 +89,7 @@ export function AppLayout({ current, onGo, onLogout, children }: {
           {reviews > 0 && <button type="button" className="count-chip" onClick={() => go("review")}
             aria-label={i18n.t("chat.reviews", { count: reviews })}>{reviews}</button>}
         </header>
+        <TermsNotice />
         <div className="app-main">{children}</div>
       </div>
     </div>

@@ -23,7 +23,7 @@ Decided, and applied by the port phases below. A phase marked done is reflected 
 | DL-175 | Activity words, mode menu in the message box, conversations named from their first message, feedback to the team's relay, legal placeholder (§1, §4) | done |
 | DL-176 | Relay tests and smoke test; a failed provider call names its reason with a help list; logo on login and setup | done |
 | DL-175 | Conversation threads: + New, a second sidebar with a toggle, delete on wide screens and phones | later |
-| DL-175 | Terms, licensing and IP specification, replacing the Settings placeholder | later |
+| DL-177 | FSL-1.1-ALv2 license, trademark policy, Terms of Use accepted at setup and recorded on the user, contribution agreement (§1) | done |
 | DL-173 | Users log in with email and password; identities per login method; `set-login` as the way back in (§5) | done |
 | DL-172 | One dark brand theme with gradients; every colour, shape and font in `theme/theme.css`; Satoshi served from a local, git-ignored folder | 4b, done |
 
@@ -111,6 +111,8 @@ finance-assistant/
                theme/theme.css: every colour, gradient, shape and font (DL-172); styles.css: components only;
                theme/logos/: the logo files, drawn only by shell/BrandLogo (DL-174); shared/Icon: every icon
 tools/feedback-relay/          # Cloudflare Worker the team deploys: feedback → Discord; not in any image (DL-175)
+LICENSE.md  CONTRIBUTING.md     # license and contributions; docs/TRADEMARKS.md and docs/THIRD-PARTY-NOTICES.md: brand and dependencies (DL-177)
+frontend/src/legal/TERMS.md    # the Terms of Use the app shows and records as accepted (DL-177)
 ```
 
 Dependency direction (enforced by review, and later by an import-lint check if the owner approves):

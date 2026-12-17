@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 
 from app.application.auth.session_issuer import SessionIssuer
 from app.application.auth.user_directory import UserDirectory
@@ -17,6 +18,16 @@ class AccountService:
         self._users = users
         self._sessions = sessions
         self._hasher = hasher
+
+    TERMS_VERSION = re.compile(r"^\d{4}-\d{2}-\d{2}$")   # the date the Terms of Use carry (DL-177)
+
+    async def accept_terms(self, user_id: str, version: str) -> Result[User, ErrorDetail]:
+        """DL-177: creating the account accepts the Terms of Use shown on the setup screen; a newer version is accepted
+        when the user opens it. The version is the date of the text the user saw."""
+        if not self.TERMS_VERSION.match(version):
+            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
+                "validation_failed", "The terms version is a date (YYYY-MM-DD).", {"fields": {"version": "date"}}))
+        return await self._users.accept_terms(user_id, version)
 
     async def get(self, session: Session) -> Result[User, ErrorDetail]:
         found = await self._users.get(session.user_id or "")

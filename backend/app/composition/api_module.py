@@ -103,7 +103,8 @@ class ApiModule:
 
         write_response = WriteResponse(ledger.review_queries, mapper)
         self.health_controller = HealthController(mapper)
-        self.setup_controller = SetupController(self.setup, self.auth, self.capabilities, self.session_cookie, mapper)
+        self.setup_controller = SetupController(self.setup, self.auth, self.capabilities, self.session_cookie,
+                                                self.account, mapper)
         self.auth_controller = AuthController(self.password_login, self.auth, self.session_cookie, mapper)
         self.me_controller = MeController(self.account, mapper)
         self.conversations_controller = ConversationsController(intake.conversations, mapper)   # DL-175
@@ -141,7 +142,7 @@ class ApiModule:
                            p.id_generator),
             mapper)
         self.backup_controller = BackupController(self.backup_restore, BackupUploads(config.data_dir).clear(),
-                                                  self.setup, self.auth, self.session_cookie, mapper)
+                                                  self.setup, self.auth, self.session_cookie, self.account, mapper)
         self.purge_controller = PurgeController(self.account_purge, insights.full_export, self.session_cookie,
                                                 p.clock, mapper)
         self.setup_gate = SetupGate(self.setup, mapper)

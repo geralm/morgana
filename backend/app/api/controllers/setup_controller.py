@@ -10,6 +10,7 @@ from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
 from app.api.schemas.setup_schemas import CapabilityView, ModelList, SetupStatus
 from app.api.session_cookie import SessionCookie
+from app.application.auth.account_service import AccountService
 from app.application.auth.session_issuer import SessionIssuer
 from app.application.settings.capabilities_service import CapabilitiesService, CapabilityInput
 from app.application.setup.setup_service import OwnerSetup, SetupService
@@ -25,6 +26,7 @@ class OwnerSetupBody(BaseModel):
     home_currency: str = Field(min_length=3, max_length=3)
     timezone: str | None = Field(default=None, max_length=64)
     language: str | None = Field(default=None, max_length=35)   # browser language tag (DL-48)
+    terms_version: str | None = Field(default=None, max_length=10)   # the Terms of Use shown, accepted by creating (DL-177)
 
 
 class CapabilityBody(BaseModel):
@@ -71,8 +73,9 @@ class SetupController:
     """
 
     def __init__(self, setup: SetupService, auth: SessionIssuer, capabilities: CapabilitiesService,
-                 cookie: SessionCookie, mapper: ResultHttpMapper) -> None:
+                 cookie: SessionCookie, account: AccountService, mapper: ResultHttpMapper) -> None:
         self._setup = setup
+        self._account = account
         self._auth = auth
         self._capabilities = capabilities
         self._cookie = cookie
@@ -93,6 +96,10 @@ class SetupController:
             language=body.language or "en"))
         if not created.is_success:
             return self._mapper.to_response(created)
+        if body.terms_version:   # DL-177
+            accepted = await self._account.accept_terms(created.value.id, body.terms_version)
+            if not accepted.is_success:
+                return self._mapper.to_response(accepted)
         issued = await self._auth.issue(created.value.id, request.headers.get("user-agent"))
         if not issued.is_success:
             return self._mapper.to_response(issued)

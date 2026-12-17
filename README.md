@@ -20,7 +20,7 @@ You only need **Docker** with Compose v2.
 **1 · Get the code**
 
 ```sh
-git clone https://github.com/geralm/jp-morgana.git morgana
+git clone https://github.com/geralm/morgana.git morgana
 cd morgana
 ```
 
@@ -100,6 +100,20 @@ Where Morgana is heading: the target of the port now under way. Details and phas
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/target-architecture-dark.svg">
   <img alt="Target architecture: web app, API, ledger, ingestion worker, agent, query engine, LLM gateway, sandbox runner, over a platform of database, object storage and outbox" src="docs/images/target-architecture.svg" width="760">
 </picture>
+
+## License and terms
+
+Morgana is **source-available**, not open source: you may download it, run it for yourself or your organization,
+read the code and change it. You may not sell it, offer it as a competing product or service, or use the Morgana name
+and logo for your own version.
+
+| File | What it covers |
+|---|---|
+| [`LICENSE.md`](LICENSE.md) | Functional Source License 1.1 (FSL-1.1-ALv2); each version also becomes Apache 2.0 two years after release |
+| [`TRADEMARKS.md`](docs/TRADEMARKS.md) | The Morgana name, logo and look |
+| [Terms of Use](frontend/src/legal/TERMS.md) | Your data, AI providers, feedback, no advice, no warranty. Creating an account accepts them |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to contribute, and the contribution agreement |
+| [`THIRD-PARTY-NOTICES.md`](docs/THIRD-PARTY-NOTICES.md) | The open-source packages Morgana uses, with their licenses |
 
 ---
 
