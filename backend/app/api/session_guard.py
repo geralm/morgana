@@ -14,7 +14,7 @@ class SessionGuard:
     run before an owner exists, and health. The session is put on `request.state.session`."""
 
     OPEN_PATHS = frozenset({"/api/health", "/api/setup/status", "/api/setup/owner", "/api/setup/restore",
-                            "/api/auth/login"})
+                            "/api/setup/currencies", "/api/auth/login"})
 
     def __init__(self, auth: SessionIssuer, cookie: SessionCookie, mapper: ResultHttpMapper) -> None:
         self._auth = auth

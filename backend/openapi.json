@@ -1760,6 +1760,24 @@
         "title": "ConversationView",
         "type": "object"
       },
+      "CurrencyList": {
+        "additionalProperties": false,
+        "description": "DL-180: the currency codes setup accepts, for the setup screen's currency selector.",
+        "properties": {
+          "currencies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Currencies",
+            "type": "array"
+          }
+        },
+        "required": [
+          "currencies"
+        ],
+        "title": "CurrencyList",
+        "type": "object"
+      },
       "CurrentCounts": {
         "additionalProperties": false,
         "properties": {
@@ -10343,6 +10361,48 @@
           }
         },
         "summary": "Models",
+        "tags": [
+          "setup"
+        ]
+      }
+    },
+    "/api/setup/currencies": {
+      "get": {
+        "description": "DL-180: open before the owner exists, like `status`; the same list `owner` checks against.",
+        "operationId": "currencies_api_setup_currencies_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrencyList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Currencies",
         "tags": [
           "setup"
         ]

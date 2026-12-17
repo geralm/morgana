@@ -8,13 +8,14 @@ from pydantic import BaseModel, Field
 
 from app.api.contract_router import ContractRouter
 from app.api.result_http_mapper import ResultHttpMapper
-from app.api.schemas.setup_schemas import CapabilityView, ModelList, SetupStatus
+from app.api.schemas.setup_schemas import CapabilityView, CurrencyList, ModelList, SetupStatus
 from app.api.session_cookie import SessionCookie
 from app.application.auth.account_service import AccountService
 from app.application.auth.session_issuer import SessionIssuer
 from app.application.settings.capabilities_service import CapabilitiesService, CapabilityInput
 from app.application.setup.setup_service import OwnerSetup, SetupService
 from app.domain.models.enums import Capability, ProviderKind
+from app.shared.currency_catalog import CurrencyCatalog
 
 
 class OwnerSetupBody(BaseModel):
@@ -68,13 +69,15 @@ class CapabilitiesBody(BaseModel):
 class SetupController:
     """`/api/setup/*` (api.md, architecture.md §4).
 
-    `status` and `owner` are open until the owner exists; creating the owner also logs them in, so
+    `status`, `currencies` and `owner` are open until the owner exists; creating the owner also logs them in, so
     the setup screen can continue with `PUT /capabilities`, which needs that session (AD-17).
     """
 
     def __init__(self, setup: SetupService, auth: SessionIssuer, capabilities: CapabilitiesService,
-                 cookie: SessionCookie, account: AccountService, mapper: ResultHttpMapper) -> None:
+                 cookie: SessionCookie, account: AccountService, currencies: CurrencyCatalog,
+                 mapper: ResultHttpMapper) -> None:
         self._setup = setup
+        self._currencies = currencies
         self._account = account
         self._auth = auth
         self._capabilities = capabilities
@@ -82,6 +85,7 @@ class SetupController:
         self._mapper = mapper
         self.router = ContractRouter(prefix="/api/setup", tags=["setup"])
         self.router.add_api_route("/status", self.status, methods=["GET"], response_model=SetupStatus)
+        self.router.add_api_route("/currencies", self.currencies, methods=["GET"], response_model=CurrencyList)
         self.router.add_api_route("/owner", self.create_owner, methods=["POST"], response_model=SetupStatus, status_code=201)
         self.router.add_api_route("/capabilities", self.capabilities, methods=["GET"], response_model=list[CapabilityView])
         self.router.add_api_route("/capabilities", self.configure, methods=["PUT"], response_model=list[CapabilityView])
@@ -89,6 +93,10 @@ class SetupController:
 
     async def status(self) -> JSONResponse:
         return self._mapper.to_response(await self._setup.status())
+
+    async def currencies(self) -> JSONResponse:
+        """DL-180: open before the owner exists, like `status`; the same list `owner` checks against."""
+        return JSONResponse({"currencies": sorted(self._currencies.codes())})
 
     async def create_owner(self, body: OwnerSetupBody, request: Request) -> JSONResponse:
         created = await self._setup.create_owner(OwnerSetup(
