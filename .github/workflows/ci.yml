@@ -63,3 +63,5 @@ jobs:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
       - name: Build (strict TypeScript + Vite)
         run: pnpm build
+      - name: Tests (theme contrast, colours in theme.css, card keys against backend/openapi.json)
+        run: pnpm test
