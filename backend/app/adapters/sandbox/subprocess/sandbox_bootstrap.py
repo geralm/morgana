@@ -9,7 +9,6 @@ from __future__ import annotations
 import io
 import json
 import os
-import resource
 import sys
 import traceback
 from typing import Any
@@ -22,7 +21,11 @@ class SandboxBootstrap:
     _BLOCKED_PREFIXES = ("socket.", "subprocess.", "ctypes.", "os.exec", "os.posix_spawn", "os.spawn", "os.fork",
                          "pty.", "webbrowser.", "urllib.", "http.", "ftplib.", "smtplib.", "telnetlib.")
     _BLOCKED = frozenset({"os.system", "os.forkpty", "os.kill", "os.killpg", "signal.pthread_kill", "sys.addaudithook",
-                          "sys.remote_exec"})
+                          "sys.remote_exec",
+                          # Windows: open a file with its program, start a process, write the registry
+                          "os.startfile", "_winapi.CreateProcess", "_winapi.CreateJunction",
+                          "winreg.CreateKey", "winreg.SetValue", "winreg.DeleteKey", "winreg.DeleteValue",
+                          "winreg.ConnectRegistry"})
     _PATH_EVENTS = frozenset({"os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.chmod", "os.chown", "os.link",
                               "os.symlink", "os.truncate", "os.utime", "shutil.rmtree",
                               "shutil.copyfile", "shutil.move", "os.chdir", "os.chflags", "os.lchown"})
@@ -33,7 +36,9 @@ class SandboxBootstrap:
         self._work = os.path.realpath(os.getcwd())
         self._readable = tuple(os.path.realpath(p) for p in
                                {sys.prefix, sys.base_prefix, sys.exec_prefix, sys.base_exec_prefix,
-                                *[p for p in sys.path if p], "/usr/share/zoneinfo", "/usr/lib/locale"})
+                                *[p for p in sys.path if p], "/usr/share/zoneinfo", "/usr/lib/locale",
+                                # frozen into the desktop app (DL-181), imports read the archive in the executable
+                                *([sys.executable] if getattr(sys, "frozen", False) else [])})
         self._real_stdout = sys.stdout
 
     def main(self) -> None:
@@ -64,6 +69,9 @@ class SandboxBootstrap:
         return self._answer(True, value, captured, limits, None, None)
 
     def _limit(self, limits: dict[str, Any]) -> None:
+        if sys.platform == "win32":
+            return   # no setrlimit: the parent has put this process in a Job Object with the limits (DL-181)
+        import resource
         cpu, memory, size = limits["cpu_seconds"], limits["memory_bytes"], limits["file_size_bytes"]
         resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
         resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
@@ -102,9 +110,9 @@ class SandboxBootstrap:
 
     @staticmethod
     def _inside(path: str | bytes, root: str) -> bool:
-        text = os.fsdecode(path)
-        real = os.path.realpath(text)
-        return real == root or real.startswith(root.rstrip("/") + "/")
+        real = os.path.normcase(os.path.realpath(os.fsdecode(path)))
+        root = os.path.normcase(root)   # Windows paths compare without case
+        return real == root or real.startswith(root.rstrip(os.sep) + os.sep)
 
     @staticmethod
     def _describe(error: BaseException) -> str:
