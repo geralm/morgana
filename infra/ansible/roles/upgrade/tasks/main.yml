@@ -6,18 +6,18 @@
     check: 'C:\Users\{{ ansible_user }}\upgrade_check.py'
     backup_copy: 'C:\Users\{{ ansible_user }}\backup.mor'
   block:
-    - win_copy: { src: "{{ playbook_dir }}/../upgrade_check.py", dest: "{{ check }}" }
-    - win_copy: { src: "{{ backup }}", dest: "{{ backup_copy }}" }
-    - include_role: { name: install_morgana }
+    - ansible.windows.win_copy: { src: "{{ playbook_dir }}/../upgrade_check.py", dest: "{{ check }}" }
+    - ansible.windows.win_copy: { src: "{{ backup }}", dest: "{{ backup_copy }}" }
+    - ansible.builtin.include_role: { name: install_morgana }
       vars: { installer: "{{ previous }}" }
-    - win_command: '{{ check_python }} {{ check }} before "{{ backend_exe }}" {{ home }} {{ backup_copy }}'
+    - ansible.windows.win_command: '{{ check_python }} {{ check }} before "{{ backend_exe }}" {{ home }} {{ backup_copy }}'
       register: before
-    - include_role: { name: install_morgana }
+    - ansible.builtin.include_role: { name: install_morgana }
       vars: { installer: "{{ candidate }}" }
-    - win_command: '{{ check_python }} {{ check }} after "{{ backend_exe }}" {{ home }}'
+    - ansible.windows.win_command: '{{ check_python }} {{ check }} after "{{ backend_exe }}" {{ home }}'
       register: after
-    - debug: { msg: "{{ before.stdout_lines + after.stdout_lines }}" }
+    - ansible.builtin.debug: { msg: "{{ before.stdout_lines + after.stdout_lines }}" }
   always:
     - name: Delete the real data from the test machine
-      win_file: { path: "{{ item }}", state: absent }
+      ansible.windows.win_file: { path: "{{ item }}", state: absent }
       loop: ["{{ backup_copy }}", "{{ home }}"]

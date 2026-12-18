@@ -68,8 +68,9 @@ jobs:
       - name: Install and smoke-check on macOS (the Ansible playbook, on this machine)
         if: runner.os == 'macOS'
         run: |
-          pipx install ansible-core
+          pipx install ansible-core==2.22.1
           cd infra/ansible
+          ansible-galaxy collection install -r requirements.yml   # Ansible resolves every module, even skipped ones
           ansible-playbook install_and_smoke.yml -l local -e installer="$(ls "$GITHUB_WORKSPACE"/installer/dmg/*.dmg)"
       - name: Install and smoke-check on Windows (what the playbook's Windows tasks do; Ansible cannot run on Windows)
         if: runner.os == 'Windows'

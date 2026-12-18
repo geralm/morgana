@@ -3,13 +3,13 @@
   when: ansible_os_family == "Windows"
   block:
     - name: Chocolatey's Python
-      win_chocolatey:
+      chocolatey.chocolatey.win_chocolatey:
         name: python311
         state: present
     - name: The checks' Python
-      set_fact:
+      ansible.builtin.set_fact:
         check_python: 'C:\Python311\python.exe'
 - name: Python for the checks (macOS)
   when: ansible_os_family == "Darwin"
-  set_fact:
+  ansible.builtin.set_fact:
     check_python: python3
