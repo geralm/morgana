@@ -29,7 +29,9 @@ if web:
 models = os.environ.get("MORGANA_MODELS_DIR")
 if models:
     datas.append((models, "models"))
-    for package in ("docingest", "docling", "docling_core", "docling_parse", "rapidocr", "onnxruntime", "torch"):
+    # collected whole: these load modules and native libraries by name at run time (liteparse lazily, PEP 562)
+    for package in ("docingest", "docling", "docling_core", "docling_parse", "liteparse", "rapidocr", "onnxruntime",
+                    "torch", "torchvision"):
         pkg_datas, pkg_binaries, pkg_hidden = collect_all(package)
         datas += pkg_datas
         binaries += pkg_binaries
