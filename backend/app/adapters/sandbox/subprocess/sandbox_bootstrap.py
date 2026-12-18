@@ -22,10 +22,12 @@ class SandboxBootstrap:
                          "pty.", "webbrowser.", "urllib.", "http.", "ftplib.", "smtplib.", "telnetlib.")
     _BLOCKED = frozenset({"os.system", "os.forkpty", "os.kill", "os.killpg", "signal.pthread_kill", "sys.addaudithook",
                           "sys.remote_exec",
-                          # Windows: open a file with its program, start a process, write the registry
+                          # Windows: open a file with its program, start a process, write the registry or a hive
+                          # file (reading the local registry stays allowed: dateutil reads its time zones there)
                           "os.startfile", "_winapi.CreateProcess", "_winapi.CreateJunction",
                           "winreg.CreateKey", "winreg.SetValue", "winreg.DeleteKey", "winreg.DeleteValue",
-                          "winreg.ConnectRegistry"})
+                          "winreg.SaveKey", "winreg.LoadKey", "winreg.DisableReflectionKey",
+                          "winreg.EnableReflectionKey"})
     _PATH_EVENTS = frozenset({"os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.chmod", "os.chown", "os.link",
                               "os.symlink", "os.truncate", "os.utime", "shutil.rmtree",
                               "shutil.copyfile", "shutil.move", "os.chdir", "os.chflags", "os.lchown"})
@@ -51,6 +53,9 @@ class SandboxBootstrap:
             json.dump(request["tables"], f)
         del request["tables"]
         self._limit(limits)
+        # Loaded before the hook, so the hook refuses every ctypes event: importing ctypes opens the running program
+        # (POSIX) or kernel32 (Windows), and numpy and pandas import it.
+        import ctypes  # noqa: F401
         sys.addaudithook(self._hook)
         captured = io.StringIO()
         sys.stdout = captured
@@ -84,11 +89,8 @@ class SandboxBootstrap:
         resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))   # no new processes or threads
 
     def _hook(self, event: str, args: tuple[Any, ...]) -> None:
-        if event == "ctypes.dlopen" and args == (None,):
-            return    # importing ctypes opens the running program itself (numpy and pandas do); nothing else of ctypes
-        if event == "ctypes.dlopen" and args and isinstance(args[0], (str, bytes)) \
-                and os.path.isabs(os.fsdecode(args[0])) and self._readable_path(args[0]):
-            return    # on Windows numpy and pandas load the DLLs they ship; looking up their functions stays refused
+        if event == "winreg.ConnectRegistry" and args and args[0] is not None:
+            raise PermissionError(f"Not allowed in a custom calculation: {event}")   # another computer's registry
         if event in self._BLOCKED or event.startswith(self._BLOCKED_PREFIXES):
             raise PermissionError(f"Not allowed in a custom calculation: {event}")
         if event == "open":
