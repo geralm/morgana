@@ -28,6 +28,7 @@ Check the file against `SHA256SUMS` from the same release if you like (`shasum -
 The betas are **not signed yet**, so your computer asks once before opening them:
 
 - **Mac:** open the .dmg and drag Morgana to Applications. Open Morgana; macOS says it can't check it. Go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
+  If macOS says Morgana "is damaged" instead, open Terminal and run `xattr -dr com.apple.quarantine /Applications/Morgana.app`, then open it again.
 - **Windows:** run the installer. If "Windows protected your PC" appears, click **More info › Run anyway**. It installs for your user only, so no administrator is needed.
 
 Morgana runs on your computer only (desktop only for now, no phone access). Your data stays in your user folder and survives updates and reinstalls. To use Morgana from your phone, install it on a server with Docker instead.

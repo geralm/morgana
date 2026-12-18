@@ -37,6 +37,10 @@
       ansible.builtin.command: hdiutil attach -nobrowse -readonly -mountpoint /tmp/morgana-dmg "{{ plain_image }}"
     - name: Copy the app to Applications
       ansible.builtin.command: ditto /tmp/morgana-dmg/Morgana.app "{{ ansible_env.HOME }}/Applications/Morgana.app"
+    # an app without a valid signature is "damaged" to Gatekeeper, with no Open Anyway; ad-hoc is valid
+    - name: Its signature is valid
+      ansible.builtin.command: codesign --verify --deep --strict "{{ ansible_env.HOME }}/Applications/Morgana.app"
+      changed_when: false
     - name: Unmount
       ansible.builtin.command: hdiutil detach /tmp/morgana-dmg
     - name: Delete the copy

@@ -44,6 +44,8 @@
     },
     "macOS": {
       "minimumSystemVersion": "14.0",
+      "signingIdentity": "-",
+      "hardenedRuntime": false,
       "dmg": {
         "background": "../branding/dmg-background.png",
         "windowSize": { "width": 660, "height": 400 },
