@@ -74,7 +74,7 @@ docker run --rm -v "$PWD":/repo:ro -v "$PWD/frontend/dist":/web:ro ghcr.io/astra
 # The same with the document reader, as CI builds it (~10 min; models cached in .local/models, git-ignored): run it
 # before pushing a change to the spec or the reader's packages, it finds the modules PyInstaller missed
 mkdir -p .local/models && docker run --rm -v "$PWD":/repo:ro -v "$PWD/frontend/dist":/web:ro -v "$PWD/.local/models":/models ghcr.io/astral-sh/uv:python3.11-bookworm-slim sh -c 'apt-get update -qq && apt-get install -y -qq binutils >/dev/null && cp -r /repo /w && cd /w/backend && export UV_PROJECT_ENVIRONMENT=/tmp/venv && uv sync --frozen -q --group desktop --extra reader && { [ -n "$(ls /models)" ] || uv run --frozen python -m docingest.infrastructure.provisioning /models --lang spa,eng; } && MORGANA_WEB_DIR=/web MORGANA_MODELS_DIR=/models uv run --frozen pyinstaller ../desktop/sidecar/morgana-backend.spec --noconfirm --log-level ERROR --distpath /dist --workpath /build && python3 ../desktop/sidecar/smoke.py /dist/morgana-backend/morgana-backend'
-docker run --rm -v "$PWD/.github":/repo/.github:ro -w /repo rhysd/actionlint:latest   # the workflows
+docker run --rm -v "$PWD":/repo:ro -w /repo rhysd/actionlint:latest   # the workflows
 # Test machines (infra/, DL-181): your Mac with Vagrant + VMware Fusion and ansible-core
 cd infra && vagrant up windows && cd ansible && ansible-galaxy collection install -r requirements.yml && ansible-playbook install_and_smoke.yml -l windows -e installer=<path to setup.exe>
 

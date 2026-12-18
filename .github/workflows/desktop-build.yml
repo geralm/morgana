@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14          # Apple silicon; PyTorch ships no Intel-Mac build
+          - os: macos-15          # Apple silicon; PyTorch ships no Intel-Mac build; the app still targets macOS 14+
             bundle: dmg
             exe: morgana-backend
           - os: windows-latest
