@@ -27,8 +27,18 @@ web = os.environ.get("MORGANA_WEB_DIR")
 if web:
     datas.append((web, "web"))
 models = os.environ.get("MORGANA_MODELS_DIR")
+# Provisioned but never read by the reader's settings (docingest's DoclingLoader, docling 2.104 defaults), left out
+# to keep the installer small: TableFormer runs in ACCURATE mode, picture classification is off, and RapidOCR runs
+# its ONNX models (the PyTorch copies are the same models). ~240 MB.
+UNUSED_MODELS = ("docling/docling-project--docling-models/model_artifacts/tableformer/fast/",
+                 "docling/docling-project--DocumentFigureClassifier-v2.5/",
+                 "docling/RapidOcr/torch/")
+
 if models:
-    datas.append((models, "models"))
+    for file in sorted(Path(models).rglob("*")):
+        relative = file.relative_to(models).as_posix()
+        if file.is_file() and not relative.startswith(UNUSED_MODELS):
+            datas.append((str(file), str(Path("models", relative).parent)))
     # collected whole: these load modules and native libraries by name at run time (liteparse lazily, PEP 562)
     for package in ("docingest", "docling", "docling_core", "docling_parse", "liteparse", "rapidocr", "onnxruntime",
                     "torch", "torchvision"):
@@ -46,6 +56,12 @@ analysis = Analysis(
     excludes=["pytest", "mypy", "ruff", "tkinter"],
     noarchive=False,
 )
+# torch's own C++ test programs and headers (for building extensions), added by its hook: never loaded by the app.
+# ~180 MB. Filtered from what was collected, by the path each file gets in the bundle.
+UNUSED_TORCH = ("torch/test/", "torch/include/")
+analysis.binaries = [entry for entry in analysis.binaries if not entry[0].replace("\\", "/").startswith(UNUSED_TORCH)]
+analysis.datas = [entry for entry in analysis.datas if not entry[0].replace("\\", "/").startswith(UNUSED_TORCH)]
+
 pyz = PYZ(analysis.pure)
 exe = EXE(pyz, analysis.scripts, [], exclude_binaries=True, name="morgana-backend",
           console=True, upx=False)
