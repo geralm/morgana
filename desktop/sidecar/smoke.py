@@ -12,17 +12,22 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from collections import deque
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 
 class BackendSmoke:
     START_SECONDS = 180   # the document reader loads its models at start
+    TAIL_LINES = 40
 
     def __init__(self, executable: Path) -> None:
         self._executable = executable
         self._failures: list[str] = []
+        self._output: deque[str] = deque(maxlen=self.TAIL_LINES)   # the backend's last lines, shown on failure
 
     def run(self) -> int:
         with tempfile.TemporaryDirectory(prefix="morgana-smoke-") as home:
@@ -49,20 +54,37 @@ class BackendSmoke:
     def _port(self, server: subprocess.Popen[str]) -> int | None:
         assert server.stdout is not None
         line = server.stdout.readline().strip()
+        # Read the rest all along: a pipe nobody reads fills (on Windows after a few KB) and the backend then
+        # blocks on its next log line.
+        threading.Thread(target=self._drain, args=(server.stdout,), daemon=True).start()
         if not line.startswith("MORGANA_PORT="):
             self._failures.append(f"start: first line was {line!r}")
             return None
         port = int(line.split("=", 1)[1])
         deadline = time.monotonic() + self.START_SECONDS
         while time.monotonic() < deadline:
+            if server.poll() is not None:
+                self._fail_start(f"the backend exited with {server.returncode}")
+                return None
             try:
                 urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=3)
                 print(f"ok   started on 127.0.0.1:{port}")
                 return port
             except OSError:
                 time.sleep(0.5)
-        self._failures.append(f"start: no health answer in {self.START_SECONDS} s")
+        self._fail_start(f"no health answer in {self.START_SECONDS} s")
         return None
+
+    def _drain(self, stream: Any) -> None:
+        for line in stream:
+            self._output.append(line.rstrip())
+
+    def _fail_start(self, reason: str) -> None:
+        self._failures.append(f"start: {reason}")
+        print(f"---- the backend's last {self.TAIL_LINES} lines ----")
+        for line in list(self._output):
+            print(f"  {line}")
+        print("----")
 
     def _check_http(self, port: int) -> None:
         checks = {"/": "text/html", "/favicon.svg": "image/svg+xml", "/api/setup/status": "application/json"}
