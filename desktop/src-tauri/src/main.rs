@@ -88,6 +88,10 @@ fn start_backend(handle: tauri::AppHandle, window: WebviewWindow, executable: st
             let _ = window.navigate(url);
             return;
         }
+        if exited(&handle) {
+            // it refused to start (a missing model or package, AD-7): backend.log has why
+            return problem(&window, "Morgana's engine stopped while starting. Please open Morgana again.");
+        }
         thread::sleep(Duration::from_millis(250));
     }
     problem(&window, "Morgana's engine is taking too long to start. Please open Morgana again.");
@@ -104,6 +108,13 @@ fn healthy(port: u16) -> bool {
     }
     let mut head = [0u8; 12];
     stream.read_exact(&mut head).is_ok() && head.starts_with(b"HTTP/1.1 200")
+}
+
+/// True once the backend process has ended.
+fn exited(handle: &tauri::AppHandle) -> bool {
+    let state = handle.state::<Backend>();
+    let mut backend = state.0.lock().unwrap();
+    backend.as_mut().map_or(true, |child| !matches!(child.try_wait(), Ok(None)))
 }
 
 fn problem(window: &WebviewWindow, text: &str) {
