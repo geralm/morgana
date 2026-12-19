@@ -235,6 +235,7 @@ export const es: Messages = {
   "legal.license": "Morgana es de código disponible bajo la Functional Source License:",
   "legal.trademarks": "Política de marca",
   "legal.version": "Morgana versión {version}",
+  "legal.changelog": "Novedades",
   "settings.sessionCurrent": "Este dispositivo",
   "settings.sessionLastSeen": "Último uso {when}",
   "settings.sessionRevoke": "Cerrar sesión",

@@ -232,6 +232,7 @@ export const en = {
   "legal.license": "Morgana is source-available under the Functional Source License:",
   "legal.trademarks": "Trademark policy",
   "legal.version": "Morgana version {version}",
+  "legal.changelog": "What's new",
   "settings.sessionCurrent": "This device",
   "settings.sessionLastSeen": "Last used {when}",
   "settings.sessionRevoke": "Log out",
