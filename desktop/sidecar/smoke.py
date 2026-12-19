@@ -40,7 +40,7 @@ class BackendSmoke:
                 if port is not None:
                     self._check_http(port)
                     self._check_single_instance(env)
-                self._check_sandbox(env, home)
+                self._check_sandbox(home)
                 self._check_reader(env)
             finally:
                 server.terminate()
@@ -110,7 +110,7 @@ class BackendSmoke:
         else:
             self._failures.append(f"single instance: exit {second.returncode}, {second.stdout.strip()!r}")
 
-    def _check_sandbox(self, env: dict[str, str], home: str) -> None:
+    def _check_sandbox(self, home: str) -> None:
         bootstrap = next(self._executable.parent.rglob("sandbox_bootstrap.py"), None)
         if bootstrap is None:
             self._failures.append("sandbox: sandbox_bootstrap.py is not in the bundle")
@@ -122,8 +122,13 @@ class BackendSmoke:
         request = json.dumps({"code": code, "tables": {"t": [{"a": 2}, {"a": 3}]}, "limits": limits})
         work = Path(home) / "sandbox-work"
         work.mkdir()
+        # the environment SubprocessSandbox gives the child: only the thread counts (no new threads are allowed,
+        # so OpenBLAS must not start its own) and, on Windows, SYSTEMROOT
+        child_env = {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
+        if sys.platform == "win32":
+            child_env["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", r"C:\Windows")
         child = subprocess.run([str(self._executable), "--sandbox", str(bootstrap)], input=request, cwd=work,
-                               env=env, capture_output=True, text=True, timeout=60)
+                               env=child_env, capture_output=True, text=True, timeout=60)
         try:
             envelope = json.loads(child.stdout)
         except ValueError:
