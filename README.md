@@ -5,17 +5,19 @@
   <img alt="Morgana" src="docs/images/morgana-logo-light.svg" width="360">
 </picture>
 
-**Your receipts, invoices and voice notes, turned into clear records you can ask about in plain words.**
-
 <a href="https://github.com/geralm/morgana/releases/latest"><img alt="Download for macOS" src="https://img.shields.io/badge/Download_for_macOS-Apple_silicon-CE87D6?style=for-the-badge&logo=apple&logoColor=white&labelColor=100D14"></a>
 &nbsp;
 <a href="https://github.com/geralm/morgana/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/badge/Download_for_Windows-10_and_11-CE87D6?style=for-the-badge&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoNy41djcuNUgwek04LjUgMEgxNnY3LjVIOC41ek0wIDguNWg3LjVWMTZIMHpNOC41IDguNUgxNlYxNkg4LjV6Ii8+PC9zdmc+&labelColor=100D14"></a>
 
-Free · runs on your computer · your data stays with you
+**The problem:** Receipts pile up on paper and in phone photos. Typing them into a spreadsheet takes time, so you
+rarely know where your money goes.
+
+**The solution:** Send Morgana a photo, a PDF or a voice note. It records each purchase and answers questions like
+*"How much did I spend on food this month?"* Free · runs on your computer · your data stays with you.
 
 </div>
 
-<p align="center"><img alt="Asking Morgana how much was spent on health products: it answers €29.20 from the stored receipts" src="docs/images/morgana-chat.gif" width="760"></p>
+<p align="center"><img alt="Asking Morgana when some clothes were bought: it answers with the shops and dates, then the dashboard shows the month's spending" src="docs/images/morgana-chat.gif" width="760"></p>
 
 ## Install
 
