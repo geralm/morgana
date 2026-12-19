@@ -30,11 +30,14 @@ jobs:
         include:
           - os: macos-15          # Apple silicon; PyTorch ships no Intel-Mac build; the app still targets macOS 14+
             bundle: dmg
+            # the update archive (.app.tar.gz) is made only when `app` itself is asked for, not when the dmg builds it
+            bundles: app,dmg
             exe: morgana-backend
             installer: desktop/src-tauri/target/release/bundle/dmg/*.dmg
             update: desktop/src-tauri/target/release/bundle/macos/*.app.tar.gz*
           - os: windows-2025      # pinned: windows-latest moves to a new image on its own
             bundle: nsis
+            bundles: nsis
             exe: morgana-backend.exe
             installer: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
             update: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe.sig   # the installer is the update
@@ -86,7 +89,7 @@ jobs:
       - name: Tauri bundle (unsigned)
         working-directory: desktop
         run: >-
-          corepack enable && pnpm install --frozen-lockfile && pnpm tauri build --bundles ${{ matrix.bundle }}
+          corepack enable && pnpm install --frozen-lockfile && pnpm tauri build --bundles ${{ matrix.bundles }}
           --config "{\"bundle\":{\"createUpdaterArtifacts\":$UPDATER,\"windows\":{\"nsis\":{\"compression\":\"$WINDOWS_COMPRESSION\"}}}}"
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
