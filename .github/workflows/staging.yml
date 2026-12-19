@@ -5,7 +5,7 @@ name: staging
 
 on:
   push:
-    branches: [main]
+    branches: [main, epic/desktop-01]   # TEMPORARY: main has no workflows yet, so Run workflow is not offered; remove before the PR
   workflow_dispatch:
 
 permissions:
