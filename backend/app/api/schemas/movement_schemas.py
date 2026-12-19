@@ -27,6 +27,8 @@ class MovementRow(ApiModel):
     lifecycle: Literal["active", "deleted"]
     item_count: int
     pending: bool
+    resolved: int   # DL-184: needed values given, of `needed`
+    needed: int
     version: int
 
 

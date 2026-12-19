@@ -1,6 +1,6 @@
 [package]
 name = "morgana-desktop"
-version = "0.1.0"
+version = "0.1.5"
 description = "Morgana desktop shell: starts the backend and shows the web app (DL-181)"
 edition = "2021"
 license-file = "../../LICENSE.md"

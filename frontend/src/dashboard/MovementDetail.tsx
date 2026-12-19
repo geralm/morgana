@@ -152,9 +152,15 @@ function ItemRow({ item, context, readOnly, evidence, onSaved }: {
   const [form, setForm] = useState<typeof start | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [check, setCheck] = useState<ItemCheck | null>(null);
+  // DL-184: a quantity or unit price that could not be read, saved still empty, is "not known" (DL-154), so it
+  // stops waiting; any other field is sent only when changed.
+  const waiting = { quantity: item.quantity_status === "pending", unit_price: item.unit_price_status === "pending" };
   const changed = (f: typeof start) => {
     const body: ItemFormBody = {};
-    for (const key of Object.keys(start) as (keyof typeof start)[]) if (f[key] !== start[key]) body[key] = f[key];
+    for (const key of Object.keys(start) as (keyof typeof start)[]) {
+      const unknown = (key === "quantity" || key === "unit_price") && waiting[key] && !f[key].trim();
+      if (f[key] !== start[key] || unknown) body[key] = f[key];
+    }
     return body;
   };
 
@@ -198,7 +204,9 @@ function ItemRow({ item, context, readOnly, evidence, onSaved }: {
         <strong className={item.line_total_status === "pending" ? "pending-value" : ""}>{show(item.line_total_minor)}</strong>
       </div>
       <small className="muted">
-        {item.quantity && <>{item.quantity} × {show(item.unit_price_minor)} · </>}
+        {(item.quantity || waiting.quantity || waiting.unit_price) && <>
+          <span className={waiting.quantity ? "pending-value" : ""}>{item.quantity ?? i18n.t("value.unread")}</span>
+          {" × "}<span className={waiting.unit_price ? "pending-value" : ""}>{show(item.unit_price_minor)}</span> · </>}
         {item.discount_minor ? <>{i18n.t("movement.discount")} {show(item.discount_minor)} · </> : null}
         {context.categories.label(item.category_id) || item.category || i18n.t("movement.noCategory")}
         {item.decided_by === "agent" && <> · {i18n.t("card.decidedByAgent")}</>}

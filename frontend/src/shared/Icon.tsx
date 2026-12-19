@@ -2,7 +2,7 @@
  * Drawn inline so no icon library is needed; every icon in the app comes from here. */
 export type IconName =
   | "chat" | "dashboard" | "catalog" | "review" | "unprocessed" | "settings" | "logout" | "menu" | "close"
-  | "paperclip" | "camera" | "mic" | "upload" | "stop" | "arrow-up" | "file" | "image" | "check" | "star" | "thumb";
+  | "paperclip" | "camera" | "mic" | "upload" | "stop" | "arrow-up" | "file" | "image" | "check" | "star" | "thumb" | "pencil";
 
 const PATHS: Record<IconName, string> = {
   chat: "M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3 20.5l1.4-5A8.5 8.5 0 1 1 21 11.5z",
@@ -24,6 +24,7 @@ const PATHS: Record<IconName, string> = {
   check: "M5 12.5l4.5 4.5L19 7.5",
   star: "M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.8l-5.25 2.8 1-5.8L3.5 9.7l5.9-.9z",
   thumb: "M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM7 11l4-8a2 2 0 0 1 2.5 2.6L12.5 9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7",
+  pencil: "M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
   image: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21",
 };
 /** Shapes drawn solid rather than outlined. */

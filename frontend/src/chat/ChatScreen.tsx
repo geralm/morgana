@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useServices } from "../shell/AppServices";
 import { ErrorText } from "../shell/ErrorText";
+import { Icon } from "../shared/Icon";
 import { useI18n } from "../shared/i18n/I18n";
 import { CardTracker } from "../cards/CardTracker";
 import type {
@@ -142,9 +143,7 @@ export function ChatScreen({ initialMode, onUnprocessed, onProviders }: {
   return (
     <div className="chat">
       <header className="chat-header">
-        <h1 className={`chat-title ${title ? "" : "muted"}`} title={title ?? undefined}>
-          {title ?? i18n.t("chat.newConversation")}
-        </h1>
+        <ChatTitle title={title} onRenamed={setTitle} />
         {openUnprocessed.size > 0 && (
           <button type="button" className="badge warn" onClick={onUnprocessed}>
             {i18n.t("unprocessed.link", { count: openUnprocessed.size })}
@@ -167,5 +166,47 @@ export function ChatScreen({ initialMode, onUnprocessed, onProviders }: {
           voiceAvailable={voiceAvailable} mode={mode} modeBusy={modeBusy} onModeChange={(next) => void changeMode(next)} />
       </footer>
     </div>
+  );
+}
+
+/** DL-184: the conversation's name; the pencil turns it into a field (Enter saves, Escape cancels). */
+function ChatTitle({ title, onRenamed }: { title: string | null; onRenamed: (title: string) => void }) {
+  const i18n = useI18n();
+  const services = useServices();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (draft === null) return;
+    const renamed = await services.messages.rename(draft);
+    if (!renamed.ok) {
+      setError(renamed.error);
+      return;
+    }
+    onRenamed(renamed.data.title ?? draft);
+    setDraft(null);
+    setError(null);
+  }
+
+  if (draft !== null) {
+    return (
+      <form className="chat-title-form" onSubmit={(e) => void save(e)}>
+        <input autoFocus maxLength={60} value={draft} aria-label={i18n.t("chat.rename")}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Escape") { setDraft(null); setError(null); } }} />
+        <button type="submit" className="primary">{i18n.t("movements.save")}</button>
+        <ErrorText error={error} />
+      </form>
+    );
+  }
+  return (
+    <>
+      <h1 className={`chat-title ${title ? "" : "muted"}`} title={title ?? undefined}>
+        {title ?? i18n.t("chat.newConversation")}
+      </h1>
+      <button type="button" className="icon-button" aria-label={i18n.t("chat.rename")}
+        onClick={() => setDraft(title ?? "")}><Icon name="pencil" size={18} /></button>
+    </>
   );
 }

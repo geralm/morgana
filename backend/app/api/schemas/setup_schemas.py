@@ -36,6 +36,7 @@ class ModelOption(ApiModel):
 
     id: str
     accepts_images: bool | None
+    recommended: bool   # DL-184: preselected, labelled "we suggest this model"
 
 
 class ModelList(ApiModel):

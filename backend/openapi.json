@@ -483,6 +483,17 @@
           "mime_type": {
             "title": "Mime Type",
             "type": "string"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
           }
         },
         "required": [
@@ -490,7 +501,8 @@
           "filename",
           "mime_type",
           "kind",
-          "kept"
+          "kept",
+          "size_bytes"
         ],
         "title": "AttachedFile",
         "type": "object"
@@ -2876,11 +2888,16 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "recommended": {
+            "title": "Recommended",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
-          "accepts_images"
+          "accepts_images",
+          "recommended"
         ],
         "title": "ModelOption",
         "type": "object"
@@ -3352,6 +3369,10 @@
             ],
             "title": "Merchant Status"
           },
+          "needed": {
+            "title": "Needed",
+            "type": "integer"
+          },
           "note": {
             "anyOf": [
               {
@@ -3377,6 +3398,10 @@
           "pending": {
             "title": "Pending",
             "type": "boolean"
+          },
+          "resolved": {
+            "title": "Resolved",
+            "type": "integer"
           },
           "tags": {
             "items": {
@@ -3427,6 +3452,8 @@
           "lifecycle",
           "item_count",
           "pending",
+          "resolved",
+          "needed",
           "version",
           "type_status",
           "merchant_status",
@@ -3908,6 +3935,10 @@
             ],
             "title": "Merchant"
           },
+          "needed": {
+            "title": "Needed",
+            "type": "integer"
+          },
           "note": {
             "anyOf": [
               {
@@ -3922,6 +3953,10 @@
           "pending": {
             "title": "Pending",
             "type": "boolean"
+          },
+          "resolved": {
+            "title": "Resolved",
+            "type": "integer"
           },
           "type": {
             "enum": [
@@ -3957,10 +3992,20 @@
           "lifecycle",
           "item_count",
           "pending",
+          "resolved",
+          "needed",
           "version"
         ],
         "title": "MovementRow",
         "type": "object"
+      },
+      "MovementStatus": {
+        "enum": [
+          "to_confirm",
+          "confirmed"
+        ],
+        "title": "MovementStatus",
+        "type": "string"
       },
       "MovementType": {
         "enum": [
@@ -5483,6 +5528,20 @@
           "version"
         ],
         "title": "TermsBody",
+        "type": "object"
+      },
+      "TitleBody": {
+        "properties": {
+          "title": {
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "TitleBody",
         "type": "object"
       },
       "UnprocessedClosed": {
@@ -7481,6 +7540,57 @@
         ]
       }
     },
+    "/api/conversations/current/title": {
+      "put": {
+        "operationId": "rename_api_conversations_current_title_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Rename",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
     "/api/documents/{document_id}/file": {
       "get": {
         "operationId": "file_api_documents__document_id__file_get",
@@ -8991,6 +9101,22 @@
               "default": false,
               "title": "Pending",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MovementStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
             }
           },
           {

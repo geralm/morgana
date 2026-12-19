@@ -23,6 +23,14 @@ class TestCardMasking:
     def test_thirteen_digit_barcode_is_left_alone(self):
         assert CardNumberMasker().mask("EAN 8412345678905") == "EAN 8412345678905"
 
+    @pytest.mark.parametrize("line", ["SNACKPACK KI 7441234561622 2,000 G", "LIMON MESINA 7441234565555 790 G"])
+    def test_masker_keeps_barcode_and_price(self, line):
+        """DL-184: a barcode and the price printed after it are not one card number."""
+        assert CardNumberMasker().mask(line) == line
+
+    def test_amex_grouping_is_still_masked(self):
+        assert CardNumberMasker().mask("AMEX 3782 822463 10005") == "AMEX ****0005"
+
     def test_stored_text_is_masked(self, harness):
         movement = harness.register(harness.OWNER, merchant="Bar 4111111111111234").value.created_ids[0]
         assert harness.get("movements", movement).merchant == "Bar ****1234"

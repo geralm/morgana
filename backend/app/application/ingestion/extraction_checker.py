@@ -3,10 +3,10 @@ from __future__ import annotations
 import datetime as dt
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
-from app.application.ingestion.extraction_result import ExtractionResult, Read
+from app.application.ingestion.extraction_result import ExtractedItem, ExtractionResult, Read
 from app.application.operations.commands.movements import (
     NewEvidence,
     NewItem,
@@ -25,6 +25,7 @@ from app.domain.models.enums import (
 )
 from app.domain.rules.card_number_masker import CardNumberMasker
 from app.domain.rules.currency_detector import CurrencyDetector, CurrencyReading, PrintedAmount
+from app.domain.rules.line_total_check import LineTotalCheck
 from app.domain.rules.number_text import NumberProblem, NumberText, PrintedAmountReader
 from app.domain.rules.printed_date_reader import PrintedDateReader
 
@@ -84,6 +85,7 @@ class ExtractionChecker:
         self._amounts = PrintedAmountReader(numbers)
         self._dates = dates
         self._currencies = currencies
+        self._line_total_check = LineTotalCheck()
 
     def check(self, result: ExtractionResult, ctx: CheckContext) -> CheckedExtraction:
         kind = DocumentType(result.document_type)
@@ -109,6 +111,7 @@ class ExtractionChecker:
         total = self._money(run, "total", None, result.total, foreign, signed=False)
 
         items: list[NewItem] = []
+        reads: list[ExtractedItem] = []
         for item in result.items:
             text = self._text(item.original_text)
             if text is None and not any(r.value for r in (item.line_total, item.unit_price, item.quantity)):
@@ -120,6 +123,7 @@ class ExtractionChecker:
             line_total = self._money(run, "line_total", position, item.line_total, foreign, signed=False)
             discount = self._money(run, "discount", position, item.discount, foreign, signed=True, optional=True)
             size_value, size_unit = self._package(item.package_size)
+            reads.append(item)
             items.append(NewItem(
                 original_text=text or "",
                 quantity=quantity, quantity_status=self._status(quantity, item.quantity),
@@ -129,11 +133,18 @@ class ExtractionChecker:
                 package_size_value=size_value, package_size_unit=size_unit))
 
         discounts: list[NewReceiptDiscount] = []
+        discount_reads: list[Read] = []
         for read in result.receipt_discounts:
             amount = self._money(run, "receipt_discount", None, read, foreign, signed=True, optional=True)
+            if ("receipt_discount", None) in run.by_currency:      # keyed by its place among the discounts
+                run.by_currency.discard(("receipt_discount", None))
+                run.by_currency.add(("receipt_discount", len(discounts)))
             if amount is not None:
+                discount_reads.append(read)
                 discounts.append(NewReceiptDiscount(amount_minor=abs(amount),
                                                     original_text=self._masker.mask(read.source_text or read.value or "")))
+        if run.by_currency:
+            total, items, discounts = self._reconcile(run, total, result.total, items, reads, discounts, discount_reads)
 
         last4 = self._last4(result.card_last4)
         account = next((a for a in ctx.accounts if last4 and a.lifecycle is Lifecycle.ACTIVE
@@ -180,6 +191,8 @@ class ExtractionChecker:
             return None
         reading = self._amounts.read(printed, run.ctx.exponent)
         minor = self._amounts.minor(reading)
+        if reading.by_currency:
+            run.by_currency.add((name, position))
         if minor is None:
             if printed is not None or not optional:
                 run.pending(name, position, read, reading.problem or "unreadable")
@@ -188,6 +201,45 @@ class ExtractionChecker:
             run.pending(name, position, read, "negative")
             return None
         return minor
+
+    def _reconcile(self, run: _Run, total: int | None, total_read: Read, items: list[NewItem],
+                   reads: list[ExtractedItem], discounts: list[NewReceiptDiscount], discount_reads: list[Read],
+                   ) -> tuple[int | None, list[NewItem], list[NewReceiptDiscount]]:
+        """DL-184: an amount read as thousands because of the currency ('12,240' CRC) is kept only when the receipt
+        adds up: the line totals less their discounts, less the receipt discounts, equal the printed total (VAL-4),
+        and each line's quantity × unit price equals its line total. Otherwise each such amount is left empty and
+        pending as `ambiguous`, as DL-62 asks, so the owner is asked."""
+        lines = [i.line_total_minor for i in items]
+        adds_up = total is not None and None not in lines and (
+            sum((i.line_total_minor or 0) - (i.discount_minor or 0) for i in items)
+            - sum(d.amount_minor for d in discounts) == total)
+        lines_agree = all(self._line_total_check.mismatch(i.line_total_minor, i.quantity, i.unit_price_minor) is None
+                          for i in items)
+        if adds_up and lines_agree:
+            return total, items, discounts
+        flagged = run.by_currency
+        if ("total", None) in flagged:
+            total = None
+            run.pending("total", None, total_read, "ambiguous")
+        checked: list[NewItem] = []
+        for position, (item, read) in enumerate(zip(items, reads, strict=True), start=1):
+            if ("line_total", position) in flagged:
+                item = replace(item, line_total_minor=None, line_total_status=ValueStatus.PENDING)
+                run.pending("line_total", position, read.line_total, "ambiguous")
+            if ("unit_price", position) in flagged:
+                item = replace(item, unit_price_minor=None, unit_price_status=ValueStatus.PENDING)
+                run.pending("unit_price", position, read.unit_price, "ambiguous")
+            if ("discount", position) in flagged:
+                item = replace(item, discount_minor=None)
+                run.pending("discount", position, read.discount, "ambiguous")
+            checked.append(item)
+        kept = []
+        for index, (discount, read) in enumerate(zip(discounts, discount_reads, strict=True)):
+            if ("receipt_discount", index) in flagged:
+                run.pending("receipt_discount", None, read, "ambiguous")
+            else:
+                kept.append(discount)
+        return total, checked, kept
 
     def _as_is(self, printed: str | None, exponent: int) -> int | None:
         """The foreign total as a plain number for "keep the number as is" (FR-EXT-7); refused → not offered."""
@@ -247,6 +299,7 @@ class _Run:
         self.page = page
         self.rows: list[NewEvidence] = []
         self.pendings: list[PendingValue] = []
+        self.by_currency: set[tuple[str, int | None]] = set()   # (field, item position) read as thousands, DL-184
 
     def evidence(self, name: str, read: Read, position: int | None) -> None:
         text = read.source_text or read.value

@@ -65,6 +65,8 @@ label.choice input { width: auto; min-height: 0; }
 /* DL-175: the conversation's title, one line, cut with … */
 .chat-title { flex: 1; min-width: 0; margin: 0; font-size: 1rem; font-weight: 600; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; animation: chart-fade 0.4s ease-out; }
+.chat-title-form { flex: 1; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.chat-title-form input { flex: 1; min-width: 10rem; }
 .chat-title.muted { font-weight: 500; color: var(--muted); }
 
 /* DL-175: the mode picker in the message box's toolbar: a plain button, a menu that opens upward. */
@@ -209,6 +211,12 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .file-chip { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.25rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: 0.9rem; max-width: 100%; overflow-wrap: anywhere; }
 .file-chip button { min-width: 44px; min-height: 44px; }
 .attachment { display: flex; flex-direction: column; align-items: flex-end; gap: 0.125rem; }
+.file-card { display: flex; align-items: center; gap: 0.75rem; width: min(22rem, 80vw); padding: 0.5rem 0.75rem 0.5rem 0.5rem;
+  border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--user); color: var(--text); text-decoration: none; }
+.file-card-preview, .file-card-icon { flex: none; width: 3rem; height: 3rem; border-radius: var(--radius-control); object-fit: cover; }
+.file-card-icon { display: inline-flex; align-items: center; justify-content: center; background: var(--surface); color: var(--accent); }
+.file-card-text { display: flex; flex-direction: column; min-width: 0; gap: 0.1rem; }
+.file-card-text strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .thumb { display: block; max-width: 160px; max-height: 160px; border-radius: var(--radius-control); border: 1px solid var(--border); object-fit: cover; }
 .stage { font-size: 0.85rem; }
 .notice { font-size: 0.9rem; padding: 0.5rem 0.75rem; border-left: 3px solid var(--border); background: var(--surface); }
@@ -314,6 +322,9 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .completion-report { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg); padding: 0.75rem; margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; }
 .completion-report ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
 .completion-report p { margin: 0; }
+.completion-report:not([open]) { padding: 0.35rem 0.75rem; background: none; }
+.completion-report summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
+.completion-report summary .report-open { color: var(--link); text-decoration: underline; text-underline-offset: 0.2em; }
 .report-heading { font-weight: 600; margin-top: 0.25rem; }
 .report-decision { border-top: 1px solid var(--border); padding-top: 0.4rem; display: flex; flex-direction: column; gap: 0.3rem; }
 .report-review, .report-undo { display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-start; }
@@ -387,6 +398,15 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .movement-side { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
 .amount.in { color: var(--positive); }
 .pending-flag, .pending-value dd, .pending-value { color: var(--warning); }
+.hero-stat .all-time { display: block; margin-top: 0.25rem; font-size: 0.8rem; }
+.status-row { margin: 0.75rem 0; gap: 0.5rem; flex-wrap: wrap; }
+.completion { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.35rem; }
+.completion-track { flex: 1; max-width: 12rem; height: 4px; border-radius: var(--radius-pill); background: var(--border); overflow: hidden; }
+.completion-fill { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--completion); }
+.completion small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.completion-done { --completion: var(--positive); }
+.completion-waiting { --completion: var(--progress); }
+.completion-low { --completion: var(--warning); }
 .detail-head h2 { margin-bottom: 0; }
 .detail-amount { font-size: 1.5rem; font-weight: 600; margin: 0.25rem 0 0.75rem; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.5rem 1rem; margin: 0 0 0.75rem; }

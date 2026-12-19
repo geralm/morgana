@@ -82,7 +82,8 @@ export function TrendsTab() {
         </Field>
       </div>
       {!from && !to && <small className="muted">{i18n.t("trends.wholeSpan")}</small>}
-      {groups && groups.rows.length > 0 && <SimpleChart chart={charts.perGroup(groups, i18n.t(`trends.by.${grouping}`))} />}
+      {groups && groups.rows.length > 0 && <SimpleChart chart={charts.perGroup(groups, i18n.t(`trends.by.${grouping}`), undefined,
+        grouping.includes("category") ? i18n.t("movement.noCategory") : undefined)} />}
       {groups && groups.rows.length === 0 && <p className="muted">{i18n.t("trends.nothing")}</p>}
     </div>
   );

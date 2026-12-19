@@ -7,16 +7,21 @@
 use std::io::{BufRead, BufReader};
 use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::{Manager, RunEvent, Url, WebviewWindow};
+use tauri::webview::{DownloadEvent, NewWindowFeatures, NewWindowResponse};
+use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
 
 /// The running backend, stopped on exit.
 struct Backend(Mutex<Option<Child>>);
+
+/// Numbers the document windows, whose labels must differ.
+static WINDOWS_OPENED: AtomicU64 = AtomicU64::new(0);
 
 const START_TIMEOUT: Duration = Duration::from_secs(120); // the document reader loads its models at start
 
@@ -26,7 +31,14 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Backend(Mutex::new(None)))
         .setup(|app| {
-            let window = app.get_webview_window("main").expect("the main window is configured");
+            // built here from its configuration (`create: false`) so downloads and new windows can be handled
+            let config = app.config().app.windows.first().expect("the main window is configured").clone();
+            let downloads = app.handle().clone();
+            let windows = app.handle().clone();
+            let window = WebviewWindowBuilder::from_config(app.handle(), &config)?
+                .on_download(move |_, event| save_download(&downloads, event))
+                .on_new_window(move |url, features| open_window(&windows, url, features))
+                .build()?;
             let executable = app
                 .path()
                 .resource_dir()?
@@ -53,6 +65,13 @@ fn start_backend(handle: tauri::AppHandle, window: WebviewWindow, executable: st
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::inherit());
     // the first start of a new version copies the database before opening it (app/desktop/upgrade_backup.py)
     command.env("MORGANA_VERSION", handle.package_info().version.to_string());
+    // The feedback relay's address is public (the Discord webhook stays a secret of the relay, DL-175), so the build
+    // bakes it in (DL-184). An APP_FEEDBACK_URL already in the environment wins, as the child inherits it.
+    if let (Some(url), None) = (option_env!("MORGANA_FEEDBACK_URL"), std::env::var_os("APP_FEEDBACK_URL")) {
+        if !url.is_empty() {
+            command.env("APP_FEEDBACK_URL", url);
+        }
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -106,6 +125,68 @@ fn start_backend(handle: tauri::AppHandle, window: WebviewWindow, executable: st
         thread::sleep(Duration::from_millis(250));
     }
     problem(&window, "Morgana's engine is taking too long to start. Please open Morgana again.");
+}
+
+/// Every download (a backup, an Excel export, a document) is saved in the Downloads folder, as a browser does, under
+/// a name no file there has yet, and the owner is told where it went (DL-184). The same on macOS and Windows.
+fn save_download(handle: &tauri::AppHandle, event: DownloadEvent) -> bool {
+    match event {
+        DownloadEvent::Requested { url, destination } => {
+            let Ok(folder) = handle.path().download_dir() else { return false };
+            let name = destination
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .filter(|n| !n.is_empty())
+                .or_else(|| url.path_segments().and_then(|mut s| s.next_back()).map(str::to_owned))
+                .unwrap_or_else(|| "Morgana download".to_owned());
+            *destination = free_name(&folder, &name);
+            true
+        }
+        DownloadEvent::Finished { path, success, .. } => {
+            let (text, kind) = match (success, path) {
+                (true, Some(path)) => (format!("Saved to {}", path.display()), MessageDialogKind::Info),
+                _ => ("Morgana could not save the file. Check that the Downloads folder has free space.".to_owned(),
+                      MessageDialogKind::Warning),
+            };
+            // not blocking: this runs on the window's own thread
+            handle.dialog().message(text).title("Morgana").kind(kind).show(|_| {});
+            true
+        }
+        _ => true,
+    }
+}
+
+/// `name` in `folder`, or `name (2)`, `name (3)`… when a file already has it: nothing is overwritten.
+fn free_name(folder: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let path = std::path::Path::new(name);
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let extension = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let mut candidate = folder.join(name);
+    let mut n = 2;
+    while candidate.exists() {
+        candidate = folder.join(format!("{stem} ({n}){extension}"));
+        n += 1;
+    }
+    candidate
+}
+
+/// A link that opens a new window (an original document) opens in a second Morgana window, as Tauri's own example
+/// does it: the window is built with the request's features and handed back. Only the app's own pages open.
+fn open_window(handle: &tauri::AppHandle, url: Url, features: NewWindowFeatures) -> NewWindowResponse<tauri::Wry> {
+    if url.host_str() != Some("127.0.0.1") {
+        return NewWindowResponse::Deny;
+    }
+    let downloads = handle.clone();
+    let label = format!("document-{}", WINDOWS_OPENED.fetch_add(1, Ordering::Relaxed));
+    let built = WebviewWindowBuilder::new(handle, label, WebviewUrl::External("about:blank".parse().expect("a valid url")))
+        .window_features(features)
+        .title("Morgana")
+        .on_download(move |_, event| save_download(&downloads, event))
+        .build();
+    match built {
+        Ok(window) => NewWindowResponse::Create { window },
+        Err(_) => NewWindowResponse::Deny,
+    }
 }
 
 /// True once `GET /api/health` answers 200.

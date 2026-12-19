@@ -14,6 +14,7 @@ class AttachedFile(ApiModel):
     mime_type: str
     kind: Literal["photo", "pdf", "voice", "text"]
     kept: bool
+    size_bytes: int | None   # DL-184: shown on the chat's file card
 
 
 class ChatMessage(ApiModel):

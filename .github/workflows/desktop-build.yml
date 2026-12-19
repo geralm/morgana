@@ -95,6 +95,8 @@ jobs:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
           WINDOWS_COMPRESSION: ${{ inputs.windows_compression }}
           UPDATER: ${{ inputs.updater }}
+          # the feedback relay's public address, baked into the shell (main.rs, DL-184); unset = feedback off
+          MORGANA_FEEDBACK_URL: ${{ vars.MORGANA_FEEDBACK_URL }}
           # signs the update files; the apps check them against the public key in tauri.conf.json
           TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.updater && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.updater && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}

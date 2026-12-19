@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 from app.application.operations.audited_writer import AuditedWriter
@@ -13,7 +14,7 @@ from app.application.review.card_invalidator import CardInvalidator
 from app.application.review.review_item_factory import ReviewItemFactory
 from app.application.review.review_queries import ReviewQueries
 from app.domain.models.audit import OperationGroup
-from app.domain.models.enums import Actor, AuditAction, Mode, ReviewStatus, TriggerType
+from app.domain.models.enums import Actor, AuditAction, Mode, ReviewKind, ReviewStatus, TriggerType
 from app.domain.models.events import DomainEvent, EventType
 from app.domain.models.filter import Filter
 from app.domain.rules.card_number_masker import CardNumberMasker
@@ -88,6 +89,27 @@ class OperationExecutor:
 
     # ---- execution -----------------------------------------------------------------
 
+    async def _open_mismatches(self, uow: IUnitOfWork, writer: AuditedWriter,
+                               hc: HandlerContext) -> Result[set[str], ErrorDetail]:
+        """DL-184, VAL-4: the movements with an open `total_mismatch` card. A card whose movement now adds up closes,
+        resolved by the system, so one movement never holds two such cards and a fixed one does not wait."""
+        found = await uow.review_items.find(Filter.where(status=ReviewStatus.OPEN, kind=ReviewKind.TOTAL_MISMATCH))
+        if not found.is_success:
+            return found.propagate()
+        still_open: set[str] = set()
+        for card in found.value:
+            movement_id = str(card.subject_json.get("movement_id") or "")
+            if movement_id not in hc.balanced:
+                still_open.add(movement_id)
+                continue
+            now = self._clock.now()
+            closed = dataclasses.replace(card, status=ReviewStatus.RESOLVED, resolved_at=now, updated_at=now,
+                                         resolution_json={"decision": "balanced", "decided_by": "system"})
+            saved = await writer.update("review_items", card, closed, actor=Actor.SYSTEM)   # DL-10
+            if not saved.is_success:
+                return saved.propagate()
+        return Result.ok(still_open)
+
     async def _commit(self, uow: IUnitOfWork, writer: AuditedWriter, hc: HandlerContext, ctx: Context,
                       mode: Mode) -> Result[tuple[OperationResult, int | None, list[tuple[str, int]]], ErrorDetail]:
         """Returns the result, the new open count when review items changed, and the cards made outdated
@@ -108,7 +130,12 @@ class OperationExecutor:
             if not tapped.is_success:
                 return tapped.propagate()
             message_id = tapped.value.message_id if tapped.value is not None else None
+        mismatches = await self._open_mismatches(uow, writer, hc)
+        if not mismatches.is_success:
+            return mismatches.propagate()
         for follow_up in hc.follow_ups:   # date_check (VAL-3, DL-6), total_mismatch (VAL-4)
+            if follow_up.kind is ReviewKind.TOTAL_MISMATCH and follow_up.subject.get("movement_id") in mismatches.value:
+                continue   # DL-184: its open card already asks, and was made outdated above
             item = self._review_items.follow_up(follow_up, meta.value.data_version + 1, message_id)
             added = await writer.add("review_items", item, actor=Actor.SYSTEM)   # DL-10
             if not added.is_success:

@@ -77,7 +77,8 @@ The pipeline has four stages (DL-168, DL-181):
 Repository settings the stages need (Settings › Secrets and variables › Actions; Settings › Environments):
 - secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: the updater key; its public half is in `tauri.conf.json`. Losing the private key means installed apps can no longer be updated, so keep a copy outside GitHub;
 - environment `release` with the owner as required reviewer;
-- variable `MORGANA_DEPLOY_ENABLED` = `true` only once the deploy runner exists.
+- variable `MORGANA_DEPLOY_ENABLED` = `true` only once the deploy runner exists;
+- variable `MORGANA_FEEDBACK_URL`: the feedback relay's address (`tools/feedback-relay`), baked into the desktop apps; unset, their feedback is off (DL-184).
 
 The deploy runner (any Mac or Linux machine with 16 GB of memory and ~60 GB free):
 1. Install Vagrant with a provider (VMware Fusion on a Mac, VirtualBox or libvirt elsewhere), `ansible-core` and the `gh` CLI; `cd infra && vagrant up windows` once, to fetch the box (`MORGANA_WINDOWS_BOX` picks another), then `vagrant destroy -f windows`.

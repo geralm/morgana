@@ -36,6 +36,7 @@ class HandlerContext:
     validator: MovementValidator
     masker: CardNumberMasker
     follow_ups: list[FollowUp] = field(default_factory=list)
+    balanced: set[str] = field(default_factory=set)   # movements validated whose VAL-4 now holds (DL-184)
     report: dict[str, Any] = field(default_factory=dict)   # extra facts for the result (e.g. undo conflicts)
     approved_proposal: bool = False   # running an agent proposal the owner approved (DL-42)
 
@@ -82,6 +83,8 @@ class HandlerContext:
         outcome = self.validator.validate_movement(draft, accounts.value, categories.value, self.actor, self.today())
         if outcome.is_success:
             self.follow_ups.extend(outcome.value.follow_ups)
+            if self.validator.total_balances(draft):
+                self.balanced.add(draft.movement.id)
         return outcome
 
     async def accounts(self) -> Result[dict[str, Account], ErrorDetail]:

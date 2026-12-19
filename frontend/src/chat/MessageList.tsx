@@ -3,6 +3,8 @@ import { ReplyRating } from "./ReplyRating";
 import { MarkdownText } from "../shared/markdown/MarkdownText";
 import { ActivityWord } from "../shared/ActivityWord";
 import { ThinkingDots } from "../shared/ThinkingDots";
+import { FileSizeFormatter } from "../shared/FileSizeFormatter";
+import { Icon } from "../shared/Icon";
 import { Fragment, useEffect, useRef } from "react";
 import { Card } from "../cards/Card";
 import { ClassificationBatch } from "../cards/ClassificationBatch";
@@ -114,7 +116,9 @@ function others(list: ReviewCard[]): ReviewCard[] {
 }
 
 /** A photo, PDF or voice note the owner sent (FR-CAP-3): it opens or plays the original; while it is read, its
- * stage (NFR-10). A non-financial input that was not kept shows only its name (FR-CAP-4). */
+ * stage (NFR-10). A non-financial input that was not kept shows only its name (FR-CAP-4).
+ * DL-184: a photo or PDF is a wide card, as chat apps show uploads: a preview or the file icon, then the name, the
+ * kind and the size. */
 function Attachment({ file, stage }: { file: AttachedFile; stage: ProgressStage | undefined }) {
   const i18n = useI18n();
   const url = `/api/documents/${encodeURIComponent(file.id)}/file`;
@@ -129,15 +133,22 @@ function Attachment({ file, stage }: { file: AttachedFile; stage: ProgressStage 
       </li>
     );
   }
+  const details = [i18n.t(file.kind === "photo" ? "chat.files.kind.photo" : "chat.files.kind.pdf"),
+    file.size_bytes ? new FileSizeFormatter(i18n.language).format(file.size_bytes) : null].filter(Boolean).join(" · ");
   return (
     <li className="attachment">
-      <a href={url} target="_blank" rel="noopener noreferrer" aria-label={i18n.t("chat.files.open", { name: file.filename })}>
+      <a className="file-card" href={url} target="_blank" rel="noopener noreferrer"
+        aria-label={i18n.t("chat.files.open", { name: file.filename })}>
         {file.kind === "photo"
           // keyed by stage: a photo shown before it was stored loads again once it is
-          ? <img key={stage ?? "stored"} src={url} alt={file.filename} className="thumb" loading="lazy" />
-          : <span className="file-chip">📄 {file.filename}</span>}
+          ? <img key={stage ?? "stored"} src={url} alt="" className="file-card-preview" loading="lazy" />
+          : <span className="file-card-icon"><Icon name="file" size={26} /></span>}
+        <span className="file-card-text">
+          <strong>{file.filename}</strong>
+          <small className="muted">{details}</small>
+          {stage && stage !== "done" && <small className="muted stage">{i18n.t(`chat.stage.${stage}`)} <ThinkingDots /></small>}
+        </span>
       </a>
-      {stage && stage !== "done" && <span className="muted stage">{i18n.t(`chat.stage.${stage}`)} <ThinkingDots /></span>}
     </li>
   );
 }

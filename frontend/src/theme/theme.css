@@ -55,6 +55,7 @@
   --badge: #fbbf24;
   --on-badge: var(--brand-1);
   --positive: #4ade80;
+  --progress: #60a5fa;               /* values still to give (DL-184) */
   --danger-bg: #dc2626;
   --on-danger: #ffffff;
   --scrim: rgb(0 0 0 / 0.5);

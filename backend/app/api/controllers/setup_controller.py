@@ -122,7 +122,7 @@ class SetupController:
         found = await self._capabilities.models(body.capability, body.provider, body.api_key, body.endpoint)
         if not found.is_success:
             return self._mapper.to_response(found)
-        return JSONResponse({"models": [{"id": m.id, "accepts_images": m.accepts_images} for m in found.value]})
+        return JSONResponse({"models": [{"id": m.id, "accepts_images": m.accepts_images, "recommended": m.recommended} for m in found.value]})
 
     async def configure(self, body: CapabilitiesBody) -> JSONResponse:
         return self._mapper.to_response(await self._capabilities.configure(body.to_inputs()))

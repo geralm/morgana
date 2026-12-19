@@ -5,11 +5,13 @@ import type { ApiError, Capability, CapabilityView, ModelOption, ProviderKind } 
 import { Field } from "./Field";
 import { useServices } from "./AppServices";
 import { ErrorText } from "./ErrorText";
+import { ModelSuggestion } from "./ModelSuggestion";
 
 const PROVIDERS: ProviderKind[] = ["openai", "anthropic", "local"];
 const OTHER = "\u0000other";
 const LIST_DELAY_MS = 600;
 const keyMask = new KeyMask();
+const SUGGESTION = new ModelSuggestion();
 
 /** What was saved. The key is only the one the owner just typed; the server never sends a key back (AD-10). */
 export interface SavedProvider {
@@ -70,8 +72,11 @@ export function ProviderForm({ capability, current, onSaved, onSkip, providers =
                                                   endpoint: isLocal ? endpoint.trim() : null });
       if (id !== request.current) return;
       setListing(false);
-      if (found.ok) setModels(found.data.models);
-      else setListError(found.error);
+      if (found.ok) {
+        setModels(found.data.models);
+        // DL-184: with no model chosen yet, the suggested one is preselected; the owner can still pick another
+        setModel((chosen) => SUGGESTION.pick(found.data.models, chosen));
+      } else setListError(found.error);
     }, LIST_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [services, capability, provider, apiKey, endpoint, isLocal, canList]);
@@ -151,14 +156,16 @@ export function ProviderForm({ capability, current, onSaved, onSkip, providers =
           className={savedKey && current?.api_key_masked ? "saved-key" : undefined}
           onChange={(e) => setApiKey(e.target.value)} />
       </Field>
-      <Field label={i18n.t("provider.model")} hint={choosing ? undefined : modelHint}>
+      <Field label={i18n.t("provider.model")} hint={choosing
+        ? (options.find((m) => m.id === model)?.recommended ? i18n.t("provider.modelSuggested") : undefined) : modelHint}>
         {choosing ? (
           <select required value={model} onChange={(e) => {
             if (e.target.value === OTHER) { setTyping(true); setModel(""); } else setModel(e.target.value);
           }}>
             <option value="" disabled>{i18n.t("provider.modelChoose")}</option>
             {options.map((m) => (
-              <option key={m.id} value={m.id}>{m.accepts_images ? `${m.id} · ${i18n.t("provider.modelImages")}` : m.id}</option>
+              <option key={m.id} value={m.id}>{[m.id, m.recommended && i18n.t("provider.modelRecommended"),
+                m.accepts_images && i18n.t("provider.modelImages")].filter(Boolean).join(" · ")}</option>
             ))}
             <option value={OTHER}>{i18n.t("provider.modelOther")}</option>
           </select>
@@ -177,7 +184,8 @@ export function ProviderForm({ capability, current, onSaved, onSkip, providers =
             <select value={photoModel} onChange={(e) => { setPhotoTouched(true); setPhotoModel(e.target.value); }}>
               <option value="">{i18n.t("provider.photoNone")}</option>
               {options.map((m) => (
-                <option key={m.id} value={m.id}>{m.accepts_images ? `${m.id} · ${i18n.t("provider.modelImages")}` : m.id}</option>
+                <option key={m.id} value={m.id}>{[m.id, m.recommended && i18n.t("provider.modelRecommended"),
+                m.accepts_images && i18n.t("provider.modelImages")].filter(Boolean).join(" · ")}</option>
               ))}
             </select>
           ) : (
