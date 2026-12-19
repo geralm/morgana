@@ -14,6 +14,7 @@ class NumberReading:
 
     value: Decimal | None
     problem: NumberProblem | None = None
+    by_currency: bool = False   # an `ambiguous` mark read as thousands because the currency has fewer decimals
 
 
 class NumberText:
@@ -85,13 +86,21 @@ class PrintedAmountReader:
     """An amount as printed → signed integer minor units of a currency, or why not (FR-EXT-4, rule 7).
 
     More decimals than the currency has → `too_many_decimals`; fewer are padded ('2.5' → 2.50).
+    An `ambiguous` amount ('12,240') in a currency with fewer than 3 decimals can only be thousands, so it is read
+    that way and marked `by_currency`: the caller keeps it only when the receipt adds up (DL-184).
     """
+
+    _THOUSANDS_MARK = re.compile(r"(?<=\d)[.,](?=\d{3}(?!\d))")
 
     def __init__(self, numbers: NumberText) -> None:
         self._numbers = numbers
 
     def read(self, text: str | None, exponent: int) -> NumberReading:
         reading = self._numbers.read(text)
+        if reading.problem == "ambiguous" and text is not None and exponent < 3:
+            thousands = self._numbers.read(self._THOUSANDS_MARK.sub("", text))
+            if thousands.value is not None:
+                return NumberReading(thousands.value.scaleb(exponent).to_integral_value(), by_currency=True)
         if reading.value is None:
             return reading
         if -reading.value.as_tuple().exponent > exponent:  # type: ignore[operator]

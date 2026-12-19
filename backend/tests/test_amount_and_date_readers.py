@@ -42,9 +42,14 @@ class TestPrintedAmountReader:
         assert reader.minor(reader.read(printed, exponent)) == minor
 
     def test_more_decimals_than_the_currency_is_refused(self):
-        reading = PrintedAmountReader(NumberText()).read("4,199", 2)
-        assert reading.problem in ("ambiguous", "too_many_decimals") and reading.value is None
         assert PrintedAmountReader(NumberText()).read("12,50", 0).problem == "too_many_decimals"
+        assert PrintedAmountReader(NumberText()).read("4,199", 3).problem == "ambiguous"   # a 3-decimal currency
+
+    @pytest.mark.parametrize("printed, minor", [("12,240", 1224000), ("¢ 2.220", 222000), ("-1,750", -175000)])
+    def test_three_digits_after_one_mark_are_thousands_by_currency(self, printed, minor):
+        """DL-184: a 2-decimal currency cannot have 3 decimals; the reading is marked for reconciliation."""
+        reading = PrintedAmountReader(NumberText()).read(printed, 2)
+        assert (PrintedAmountReader.minor(reading), reading.by_currency) == (minor, True)
 
 
 class TestPrintedDateReader:
