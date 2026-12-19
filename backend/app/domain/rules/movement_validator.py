@@ -188,17 +188,23 @@ class MovementValidator:
         A mismatch opens a `total_mismatch` review item; items are still registered.
         Not checked while the total or any line total is missing (pending or not printed).
         """
+        if self._total_difference(draft) in (None, 0):
+            return None
+        return FollowUp(ReviewKind.TOTAL_MISMATCH, "VAL-4", {"movement_id": draft.movement.id, "field": "amount_minor"})
+
+    def total_balances(self, draft: MovementDraft) -> bool:
+        """VAL-4 can be checked and holds: an open `total_mismatch` card on this movement has nothing left to ask."""
+        return self._total_difference(draft) == 0
+
+    @staticmethod
+    def _total_difference(draft: MovementDraft) -> int | None:
         total = draft.movement.amount_minor
         active_items = [i for i in draft.items if i.lifecycle is Lifecycle.ACTIVE]
-        if total is None or not active_items:
-            return None
-        if any(i.line_total_minor is None for i in active_items):
+        if total is None or not active_items or any(i.line_total_minor is None for i in active_items):
             return None
         lines = sum((i.line_total_minor or 0) - (i.discount_minor or 0) for i in active_items)
         discounts = sum(d.amount_minor for d in draft.receipt_discounts if d.lifecycle is Lifecycle.ACTIVE)
-        if lines - discounts == total:
-            return None
-        return FollowUp(ReviewKind.TOTAL_MISMATCH, "VAL-4", {"movement_id": draft.movement.id, "field": "amount_minor"})
+        return lines - discounts - total
 
     # ---- links -----------------------------------------------------------------
 
