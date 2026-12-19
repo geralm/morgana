@@ -13,7 +13,9 @@ type DecisionState = "standing" | "reviewed" | "undone" | "gone";
 
 /** FR-MOD-5, DL-104: what the assistant did on its own in Automatic Mode, under its reply. Every figure is
  * copied from the report, which the server read from the stored records (rule 2). Each decision can be
- * reviewed (another option, DL-101) or undone (DL-102) with a preview first. */
+ * reviewed (another option, DL-101) or undone (DL-102) with a preview first.
+ * DL-184: it is one quiet line that opens to the whole report, and it starts open only when something waits for
+ * the owner (a card, a value left unread, a foreign amount), so routine work does not fill the conversation. */
 export function CompletionReport({ report }: { report: Report }) {
   const i18n = useI18n();
   const services = useServices();
@@ -37,9 +39,17 @@ export function CompletionReport({ report }: { report: Report }) {
     ["report.pending", report.pending_values], ["report.foreign", report.foreign_pending],
     ["report.changed", report.changed], ["report.cardsOpen", report.cards_open],
   ];
+  const waiting = report.cards_open + report.pending_values + report.foreign_pending;
+  const done = report.registered.length + report.attached + report.linked + report.changed
+    + report.deleted.length + report.decisions.length;
   return (
-    <section className="completion-report" aria-label={i18n.t("report.title")}>
-      <strong>{i18n.t("report.title")}</strong>
+    <details className="completion-report" aria-label={i18n.t("report.title")} open={waiting > 0}>
+      <summary>
+        {report.registered.length > 0 ? i18n.t("report.saved", { count: report.registered.length })
+          : i18n.t("report.done", { count: done })}
+        {waiting > 0 && <> · <span className="pending-flag">{i18n.t("report.waiting", { count: waiting })}</span></>}
+        {" · "}<span className="report-open">{i18n.t("report.review")}</span>
+      </summary>
       {report.registered.length > 0 && (
         <>
           <p>{i18n.t("report.registered", { count: report.registered.length })}</p>
@@ -76,7 +86,7 @@ export function CompletionReport({ report }: { report: Report }) {
           ))}
         </>
       )}
-    </section>
+    </details>
   );
 }
 
