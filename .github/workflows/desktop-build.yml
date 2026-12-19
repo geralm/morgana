@@ -9,6 +9,15 @@ on:
         description: "NSIS compression: lzma (default, smallest .exe, ~15 min slower) or zlib (faster build, bigger .exe)"
         type: string
         default: lzma
+      updater:
+        description: "Also build the signed update files the installed apps download (release.yml, DL-182)"
+        type: boolean
+        default: false
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
 
 permissions:
   contents: read
@@ -23,10 +32,12 @@ jobs:
             bundle: dmg
             exe: morgana-backend
             installer: desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            update: desktop/src-tauri/target/release/bundle/macos/*.app.tar.gz*
           - os: windows-latest
             bundle: nsis
             exe: morgana-backend.exe
             installer: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            update: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe.sig   # the installer is the update
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -67,13 +78,24 @@ jobs:
         working-directory: desktop
         run: >-
           corepack enable && pnpm install --frozen-lockfile && pnpm tauri build --bundles ${{ matrix.bundle }}
-          --config "{\"bundle\":{\"windows\":{\"nsis\":{\"compression\":\"$WINDOWS_COMPRESSION\"}}}}"
+          --config "{\"bundle\":{\"createUpdaterArtifacts\":$UPDATER,\"windows\":{\"nsis\":{\"compression\":\"$WINDOWS_COMPRESSION\"}}}}"
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
           WINDOWS_COMPRESSION: ${{ inputs.windows_compression }}
+          UPDATER: ${{ inputs.updater }}
+          # signs the update files; the apps check them against the public key in tauri.conf.json
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.updater && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.updater && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ matrix.installer }}
           archive: false   # downloads as the .dmg / .exe itself, named after the file (Morgana_<version>_…)
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.updater
+        with:
+          name: update-${{ matrix.bundle }}
+          path: ${{ matrix.update }}
           if-no-files-found: error
           retention-days: 14
