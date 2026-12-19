@@ -33,7 +33,7 @@ jobs:
             exe: morgana-backend
             installer: desktop/src-tauri/target/release/bundle/dmg/*.dmg
             update: desktop/src-tauri/target/release/bundle/macos/*.app.tar.gz*
-          - os: windows-latest
+          - os: windows-2025      # pinned: windows-latest moves to a new image on its own
             bundle: nsis
             exe: morgana-backend.exe
             installer: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
@@ -47,6 +47,8 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.11"
+          enable-cache: true   # the downloaded packages, kept between runs; uv.lock changes start it again
+          cache-dependency-glob: backend/uv.lock
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
@@ -61,7 +63,14 @@ jobs:
       - name: Sandbox limits on this OS (AD-14)
         working-directory: backend
         run: uv run --frozen python -m app.devtools sandbox-check
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: models
+        with:
+          path: ${{ runner.temp }}/models
+          # the models follow the locked packages and docingest's list of them
+          key: models-${{ runner.os }}-${{ hashFiles('backend/uv.lock', 'backend/libs/docingest/docingest/infrastructure/provisioning.py') }}
       - name: Reader models (downloaded once, bundled; nothing is downloaded by the installed app)
+        if: steps.models.outputs.cache-hit != 'true'
         working-directory: backend
         run: uv run --frozen python -m docingest.infrastructure.provisioning "$RUNNER_TEMP/models" --lang spa,eng
       - name: Freeze the backend
@@ -72,7 +81,7 @@ jobs:
         env:
           MORGANA_WEB_DIR: ${{ github.workspace }}/frontend/dist
           MORGANA_MODELS_DIR: ${{ runner.temp }}/models
-      - name: Smoke check of the frozen backend
+      - name: Smoke check of the frozen backend (also reads sample-receipt.pdf)
         run: python desktop/sidecar/smoke.py "desktop/sidecar/dist/morgana-backend/${{ matrix.exe }}"
       - name: Tauri bundle (unsigned)
         working-directory: desktop
