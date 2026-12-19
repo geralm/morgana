@@ -387,6 +387,14 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .movement-side { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
 .amount.in { color: var(--positive); }
 .pending-flag, .pending-value dd, .pending-value { color: var(--warning); }
+.status-row { margin: 0.75rem 0; gap: 0.5rem; flex-wrap: wrap; }
+.completion { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.35rem; }
+.completion-track { flex: 1; max-width: 12rem; height: 4px; border-radius: var(--radius-pill); background: var(--border); overflow: hidden; }
+.completion-fill { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--completion); }
+.completion small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.completion-done { --completion: var(--positive); }
+.completion-waiting { --completion: var(--progress); }
+.completion-low { --completion: var(--warning); }
 .detail-head h2 { margin-bottom: 0; }
 .detail-amount { font-size: 1.5rem; font-weight: 600; margin: 0.25rem 0 0.75rem; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.5rem 1rem; margin: 0 0 0.75rem; }

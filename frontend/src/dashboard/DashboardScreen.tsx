@@ -23,7 +23,7 @@ export function DashboardScreen({ onReview, onUnprocessed }: { onReview: () => v
       <section role="tabpanel" aria-label={i18n.t(`dashboard.tab.${tab}`)}>
         {tab === "overview" && <OverviewTab onReview={onReview} onUnprocessed={onUnprocessed} />}
         {tab === "trends" && <TrendsTab />}
-        {tab === "movements" && <MovementsTab />}
+        {tab === "movements" && <MovementsTab onUnprocessed={onUnprocessed} />}
       </section>
     </main>
   );

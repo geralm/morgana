@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 
 from app.domain.models.enums import Lifecycle, MovementType, ValueStatus
@@ -9,6 +10,11 @@ from app.domain.models.filter import Filter, FilterOp
 from app.domain.models.movement import Item, Movement
 from app.ports.persistence import IUnitOfWork, IUnitOfWorkFactory
 from app.shared.result import ErrorDetail, ErrorType, Result
+
+
+class MovementStatus(str, Enum):
+    TO_CONFIRM = "to_confirm"
+    CONFIRMED = "confirmed"
 
 
 @dataclass(frozen=True)
@@ -23,6 +29,7 @@ class MovementFilter:
     category_id: str | None = None
     text: str | None = None
     pending: bool = False
+    status: MovementStatus | None = None   # DL-184: the list's selector
     include_deleted: bool = False
 
 
@@ -142,13 +149,19 @@ class MovementBrowser:
             return False
         if text and not any(text in (s or "").casefold() for s in (m.merchant, m.note, *(i.original_text for i in items))):
             return False
-        return not filters.pending or self._has_pending(m, items)
+        pending = self._has_pending(m, items)
+        if filters.status is not None and pending != (filters.status is MovementStatus.TO_CONFIRM):
+            return False
+        return not filters.pending or pending
+
+    def _needed(self, m: Movement, items: list[Item]) -> list[ValueStatus | None]:
+        """DL-184: the values a movement's totals need: its type, date, amount and merchant, and each product's line
+        total. A product's quantity or unit price left pending shows on its line, but never keeps the movement
+        "to confirm" (FR-EXT-4)."""
+        return [m.type_status, m.date_status, m.amount_status, m.merchant_status, *(i.line_total_status for i in items)]
 
     def _has_pending(self, m: Movement, items: list[Item]) -> bool:
-        """FR-EXT-4: a value that could not be read, on the movement or one of its products."""
-        values = [m.type_status, m.date_status, m.amount_status, m.merchant_status]
-        values += [s for i in items for s in (i.line_total_status, i.quantity_status, i.unit_price_status)]
-        return self._PENDING in values
+        return self._PENDING in self._needed(m, items)
 
     def _row(self, m: Movement, items: list[Item], n: dict[str, dict[str, Any]]) -> dict[str, Any]:
         return {"id": m.id, "type": m.type.value, "date": m.date, "date_status": m.date_status.value,
@@ -157,7 +170,13 @@ class MovementBrowser:
                 "category_id": m.category_id, "category": n["categories"].get(m.category_id),
                 "category_source": m.category_source.value if m.category_source else None,
                 "decided_by": m.decided_by.value if m.decided_by else None, "lifecycle": m.lifecycle.value,
-                "item_count": len(items), "pending": self._has_pending(m, items), "version": m.version}
+                "item_count": len(items), "pending": self._has_pending(m, items), **self._completion(m, items),
+                "version": m.version}
+
+    def _completion(self, m: Movement, items: list[Item]) -> dict[str, int]:
+        """DL-184: how many of the needed values are given, for the list's completion bar (counts, not figures)."""
+        needed = self._needed(m, items)
+        return {"resolved": sum(1 for v in needed if v is not self._PENDING), "needed": len(needed)}
 
     @staticmethod
     def _item(i: Item, tags: list[str], n: dict[str, dict[str, Any]]) -> dict[str, Any]:

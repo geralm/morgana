@@ -24,8 +24,8 @@ from app.domain.models.enums import (
     ValueStatus,
 )
 from app.domain.rules.card_number_masker import CardNumberMasker
-from app.domain.rules.line_total_check import LineTotalCheck
 from app.domain.rules.currency_detector import CurrencyDetector, CurrencyReading, PrintedAmount
+from app.domain.rules.line_total_check import LineTotalCheck
 from app.domain.rules.number_text import NumberProblem, NumberText, PrintedAmountReader
 from app.domain.rules.printed_date_reader import PrintedDateReader
 

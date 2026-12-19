@@ -21,6 +21,8 @@ export interface MovementRow {
   lifecycle: "active" | "deleted";
   item_count: number;
   pending: boolean;
+  resolved: number;   // DL-184: needed values given, of `needed`
+  needed: number;
   version: number;
 }
 
@@ -98,8 +100,12 @@ export interface MovementFilters {
   category_id?: string;
   text?: string;
   pending?: boolean;
+  status?: MovementStatus;
   include_deleted?: boolean;
 }
+
+/** DL-184: the list's selector. */
+export type MovementStatus = "to_confirm" | "confirmed";
 
 /** `POST /api/movements/product` (DL-149): a product bought, saved as one expense with that product line. */
 export interface ProductFormBody {

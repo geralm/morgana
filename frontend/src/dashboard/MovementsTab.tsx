@@ -8,7 +8,7 @@ import { MoneyFormatter } from "../shared/MoneyFormatter";
 import { useI18n } from "../shared/i18n/I18n";
 import { useLiveRefresh } from "../shared/LiveRefresh";
 import type { ApiError } from "../types/api";
-import type { AccountView, MovementFilters, MovementRow, MovementType } from "../types/dashboard";
+import type { AccountView, MovementFilters, MovementRow, MovementStatus, MovementType } from "../types/dashboard";
 import { MovementDetailView } from "./MovementDetail";
 import { MovementFormView } from "./MovementForm";
 
@@ -24,9 +24,27 @@ export interface MovementContext {
   accounts: AccountView[];
 }
 
-/** FR-DSH-1, DL-123: every movement, newest first, 50 at a time, with filters by date, type, account, category, text
- * and "has unread values"; a movement opens its detail; "Add" opens the form (FR-DSH-2). */
-export function MovementsTab() {
+const STATUSES: (MovementStatus | undefined)[] = [undefined, "to_confirm", "confirmed"];
+
+/** DL-184: how many of a movement's needed values are given, as a bar and as text (colour is never the only
+ * signal): green when complete, blue while values wait, yellow under 10%. The counts come from the server. */
+export function CompletionBar({ resolved, needed }: { resolved: number; needed: number }) {
+  const i18n = useI18n();
+  const percent = needed === 0 ? 100 : Math.floor((resolved / needed) * 100);
+  const tone = percent >= 100 ? "done" : percent < 10 ? "low" : "waiting";
+  const label = i18n.t("movements.completion", { resolved, needed, percent });
+  return (
+    <span className={`completion completion-${tone}`} role="img" aria-label={label}>
+      <span className="completion-track"><span className="completion-fill" style={{ width: `${percent}%` }} /></span>
+      <small>{resolved} / {needed} · {percent}%</small>
+    </span>
+  );
+}
+
+/** FR-DSH-1, DL-123: every movement, newest first, 50 at a time, with filters by date, type, account, category and
+ * text; the selector shows all, those to confirm or the confirmed ones (DL-184), beside a link to the documents
+ * still waiting; a movement opens its detail; "Add" opens the form (FR-DSH-2). */
+export function MovementsTab({ onUnprocessed }: { onUnprocessed: () => void }) {
   const i18n = useI18n();
   const services = useServices();
   const [context, setContext] = useState<MovementContext | null>(null);
@@ -36,6 +54,13 @@ export function MovementsTab() {
   const [error, setError] = useState<ApiError | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [unread, setUnread] = useState(0);
+
+  const loadUnread = useCallback(() => {
+    void services.unprocessed.list("open").then((r) => r.ok && setUnread(r.data.open_count));
+  }, [services]);
+  useLiveRefresh(["unprocessed_item"], loadUnread);
+  useEffect(loadUnread, [loadUnread]);
 
   useEffect(() => {
     void Promise.all([services.settings.get(), services.catalog.list(), services.accounts.list()]).then(([s, c, a]) => {
@@ -77,6 +102,16 @@ export function MovementsTab() {
       <div className="row between">
         <button type="button" className="primary" onClick={() => setAdding(true)}>{i18n.t("movements.add")}</button>
       </div>
+      <div className="row between status-row">
+        <div className="segmented" role="radiogroup" aria-label={i18n.t("movements.status")}>
+          {STATUSES.map((status) => (
+            <button key={status ?? "all"} type="button" role="radio" aria-checked={filters.status === status}
+              className={filters.status === status ? "current" : ""} onClick={() => set({ status })}>{i18n.t(`movements.status.${status ?? "all"}`)}</button>
+          ))}
+        </div>
+        {unread > 0 && <button type="button" className="link" onClick={onUnprocessed}>
+          {i18n.t("movements.unread", { count: unread })}</button>}
+      </div>
       <details className="filter-box">
         <summary>{i18n.t("movements.filters")}</summary>
         <div className="filters">
@@ -108,8 +143,6 @@ export function MovementsTab() {
             </select>
           </Field>
         </div>
-        <label className="inline"><input type="checkbox" checked={filters.pending ?? false}
-          onChange={(e) => set({ pending: e.target.checked || undefined })} />{i18n.t("filters.pending")}</label>
         <label className="inline"><input type="checkbox" checked={filters.include_deleted ?? false}
           onChange={(e) => set({ include_deleted: e.target.checked || undefined })} />{i18n.t("filters.deleted")}</label>
       </details>
@@ -126,6 +159,7 @@ export function MovementsTab() {
                   {m.category && <> · {context.categories.label(m.category_id) || m.category}</>}
                   {m.item_count > 0 && <> · {i18n.t("movements.products", { count: m.item_count })}</>}
                 </small>
+                {m.lifecycle === "active" && <CompletionBar resolved={m.resolved} needed={m.needed} />}
               </span>
               <span className="movement-side">
                 <span className={`amount ${m.type === "expense" ? "" : "in"}`}>

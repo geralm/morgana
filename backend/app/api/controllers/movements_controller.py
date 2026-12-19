@@ -13,7 +13,7 @@ from app.api.schemas.operation_schemas import WriteResult
 from app.api.write_response import WriteResponse
 from app.application.dashboard.dashboard_writes import DashboardWrites, MovementForm, ProductForm
 from app.application.query.history_queries import HistoryQueries
-from app.application.query.movement_browser import MovementBrowser, MovementFilter
+from app.application.query.movement_browser import MovementBrowser, MovementFilter, MovementStatus
 from app.domain.models.enums import MovementType
 from app.shared.result import Result
 
@@ -86,9 +86,10 @@ class MovementsController:
                    type: MovementType | None = None, account_id: str | None = Query(default=None, max_length=64),
                    category_id: str | None = Query(default=None, max_length=64),
                    text: str | None = Query(default=None, max_length=200), pending: bool = False,
-                   include_deleted: bool = False, offset: int = Query(default=0, ge=0),
+                   status: MovementStatus | None = None, include_deleted: bool = False, offset: int = Query(default=0, ge=0),
                    limit: int = Query(default=MovementBrowser.PAGE, ge=1, le=MovementBrowser.PAGE)) -> JSONResponse:
-        filters = MovementFilter(date_from, date_to, type, account_id, category_id, text, pending, include_deleted)
+        filters = MovementFilter(date_from, date_to, type, account_id, category_id, text, pending, status=status,
+                                 include_deleted=include_deleted)
         return self._mapper.to_response(await self._browser.page(filters, offset, limit))
 
     async def get(self, movement_id: str) -> JSONResponse:
