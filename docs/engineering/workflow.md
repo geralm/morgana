@@ -70,9 +70,20 @@ The pipeline has four stages (DL-168, DL-181):
 ```
 
 - every push runs `ci.yml`: ruff, mypy on the gated packages, the critical tests, the frontend build, the relay tests, and the desktop backend frozen and smoke-checked (`desktop/sidecar/smoke.py`);
-- main runs `staging.yml`: the whole suite and both images; the `.dmg` and `.exe` (`desktop-build.yml`, with the sandbox check on each OS); each is installed on a clean machine and smoke-checked there. Only a commit with all green is a candidate;
-- a `v*-rc.N` tag runs `deploy.yml` on the owner's self-hosted runner: `infra/ansible/upgrade.yml` installs the previous release on the Vagrant Windows box, restores the owner's backup, installs the candidate and compares every stored row and file (`infra/upgrade_check.py`); the backup never leaves that machine;
-- a `v*` tag runs `release.yml`: after approval, a draft GitHub Release with the installers and their checksums.
+- main runs `staging.yml`: the whole suite (on Linux, and the backend's on macOS and Windows too) and both images; the `.dmg` and `.exe` (`desktop-build.yml`, with the sandbox check on each OS); each is installed on a clean machine and smoke-checked there. Only a commit with all green is a candidate. To try a branch: Actions › staging › Run workflow;
+- a `v*-rc.N` tag runs `deploy.yml` on the owner's self-hosted runner: `infra/ansible/upgrade.yml` installs the previous release on the Vagrant Windows box, restores the owner's backup, installs the candidate and compares every stored row and file (`infra/upgrade_check.py`); the backup never leaves that machine. **Prepared, switched off** until a runner machine exists (below);
+- a `v*` tag runs `release.yml`: the tag must equal the version in `desktop/src-tauri/tauri.conf.json`; after approval, a draft GitHub Release with the installers, the signed update files, `latest.json` and the checksums. Publishing it offers the update to every installed app (DL-182).
+
+Repository settings the stages need (Settings › Secrets and variables › Actions; Settings › Environments):
+- secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: the updater key; its public half is in `tauri.conf.json`. Losing the private key means installed apps can no longer be updated, so keep a copy outside GitHub;
+- environment `release` with the owner as required reviewer;
+- variable `MORGANA_DEPLOY_ENABLED` = `true` only once the deploy runner exists.
+
+The deploy runner (any Mac or Linux machine with 16 GB of memory and ~60 GB free):
+1. Install Vagrant with a provider (VMware Fusion on a Mac, VirtualBox or libvirt elsewhere), `ansible-core` and the `gh` CLI; `cd infra && vagrant up windows` once, to fetch the box (`MORGANA_WINDOWS_BOX` picks another), then `vagrant destroy -f windows`.
+2. Settings › Actions › Runners › New self-hosted runner: follow GitHub's steps on that machine, add the label `morgana-deploy`, and run it as a service.
+3. Export a backup (Settings › Data) to that machine; set `MORGANA_DEPLOY_BACKUP` to its path in the runner's `.env` file.
+4. Set the variable `MORGANA_DEPLOY_ENABLED` to `true`. The first rc tag needs a published release to upgrade from.
 
 A phase that makes a package type-clean removes it from the mypy ignore list in `backend/pyproject.toml`. A new critical test (one that holds a rule of `AGENTS.md`) joins the list in `ci.yml`.
 

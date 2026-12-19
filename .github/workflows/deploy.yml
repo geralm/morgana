@@ -1,8 +1,11 @@
+# PREPARED, SWITCHED OFF (DL-182): runs only once the repository variable MORGANA_DEPLOY_ENABLED is "true", after a
+# runner machine is set up (docs/engineering/workflow.md, "The deploy runner"). Until then an rc tag does nothing.
+#
 # Stage 3 of 4, deploy (DL-181): a release-candidate tag (v1.2.0-rc.1) is installed over the previous release on the
 # staging test machine, with REAL data: the owner's backup on the owner's own runner, which never leaves it.
 # The output holds table names and counts only (AD-21).
 #
-# Needs on the self-hosted runner (labels: self-hosted, morgana-deploy): Vagrant with the box of infra/Vagrantfile,
+# Needs on the self-hosted runner (labels: self-hosted, morgana-deploy; any machine the owner chooses): Vagrant with the box of infra/Vagrantfile,
 # ansible-core with infra/ansible/requirements.yml, the gh CLI, and MORGANA_DEPLOY_BACKUP: the path of a .mor
 # backup exported from Settings › Data. Runs on tags only, never for pull requests or forks.
 name: deploy
@@ -16,6 +19,7 @@ permissions:
 
 jobs:
   desktop:
+    if: vars.MORGANA_DEPLOY_ENABLED == 'true'
     uses: ./.github/workflows/desktop-build.yml
 
   upgrade-with-real-data:
@@ -25,8 +29,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: morgana-nsis
+          pattern: Morgana_*-setup.exe
           path: candidate
+          merge-multiple: true
       - name: The previous published release
         run: gh release download --repo "$GITHUB_REPOSITORY" --pattern "*-setup.exe" --dir previous
         env:
@@ -39,7 +44,7 @@ jobs:
         run: >-
           ansible-playbook upgrade.yml -l windows
           -e previous="$(ls "$GITHUB_WORKSPACE"/previous/*-setup.exe)"
-          -e candidate="$(ls "$GITHUB_WORKSPACE"/candidate/nsis/*-setup.exe)"
+          -e candidate="$(ls "$GITHUB_WORKSPACE"/candidate/*-setup.exe)"
           -e backup="$MORGANA_DEPLOY_BACKUP"
       - name: Back to the clean state
         if: always()
