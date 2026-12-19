@@ -15,7 +15,7 @@ Free · runs on your computer · your data stays with you
 
 </div>
 
-<!-- GIF: the chat answering a calculation, docs/images/morgana-chat.gif -->
+<p align="center"><img alt="Asking Morgana how much was spent on health products: it answers €29.20 from the stored receipts" src="docs/images/morgana-chat.gif" width="760"></p>
 
 ## Install
 
