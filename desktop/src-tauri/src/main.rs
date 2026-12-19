@@ -53,6 +53,13 @@ fn start_backend(handle: tauri::AppHandle, window: WebviewWindow, executable: st
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::inherit());
     // the first start of a new version copies the database before opening it (app/desktop/upgrade_backup.py)
     command.env("MORGANA_VERSION", handle.package_info().version.to_string());
+    // The feedback relay's address is public (the Discord webhook stays a secret of the relay, DL-175), so the build
+    // bakes it in (DL-184). An APP_FEEDBACK_URL already in the environment wins, as the child inherits it.
+    if let (Some(url), None) = (option_env!("MORGANA_FEEDBACK_URL"), std::env::var_os("APP_FEEDBACK_URL")) {
+        if !url.is_empty() {
+            command.env("APP_FEEDBACK_URL", url);
+        }
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

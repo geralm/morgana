@@ -1,3 +1,9 @@
 name = "morgana-feedback-relay"
 main = "worker.js"
 compatibility_date = "2026-12-01"
+
+# DL-184: 5 sends a minute per sender address, counted by Cloudflare across every Worker instance (worker.js)
+[[ratelimits]]
+name = "FEEDBACK_LIMITER"
+namespace_id = "1001"
+simple = { limit = 5, period = 60 }

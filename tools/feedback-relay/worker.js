@@ -7,10 +7,14 @@ const MAX_TEXT = 2000;
 const MAX_BODY = 65_536;
 const MAX_DIAGNOSTICS = 49_152;
 const DIAGNOSTICS_SCHEMAS = { 1: ["schema", "days", "app", "providers", "turns", "ratings", "documents", "review"] };
-const PER_MINUTE = 5;            // per sender address, best effort (counts live in one Worker instance)
-const recent = new Map();        // address -> timestamps of the last minute
+const PER_MINUTE = 5;            // per sender address
+const recent = new Map();        // address -> timestamps of the last minute, where no limiter is bound
 
-function tooMany(address) {
+// The address is public: it ships inside every desktop app (DL-184), so the limit is kept by Cloudflare's rate
+// limiter (FEEDBACK_LIMITER in wrangler.toml), shared by every Worker instance. Without that binding (local runs,
+// the tests) the count lives in this instance.
+async function tooMany(address, env) {
+  if (env.FEEDBACK_LIMITER) return !(await env.FEEDBACK_LIMITER.limit({ key: address })).success;
   const now = Date.now();
   const times = (recent.get(address) ?? []).filter((t) => now - t < 60_000);
   times.push(now);
@@ -39,7 +43,7 @@ export default {
   async fetch(request, env) {
     if (request.method !== "POST") return new Response("POST only", { status: 405 });
     if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return new Response("too large", { status: 413 });
-    if (tooMany(request.headers.get("cf-connecting-ip") ?? "unknown")) return new Response("slow down", { status: 429 });
+    if (await tooMany(request.headers.get("cf-connecting-ip") ?? "unknown", env)) return new Response("slow down", { status: 429 });
     const raw = await request.text();   // measured here too: a chunked request sends no content-length
     if (raw.length > MAX_BODY) return new Response("too large", { status: 413 });
     let body;
