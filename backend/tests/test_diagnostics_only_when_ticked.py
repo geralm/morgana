@@ -52,7 +52,7 @@ def _paths(value: Any, prefix: str = "") -> list[str]:
 
 
 def _documented() -> list[re.Pattern[str]]:
-    fields = re.findall(r"^\| `([^`]+)` \|", DOC.read_text(), flags=re.MULTILINE)
+    fields = re.findall(r"^\| `([^`]+)` \|", DOC.read_text(encoding="utf-8"), flags=re.MULTILINE)
     return [re.compile("^" + re.escape(f).replace(r"\*", r"[^.\[]+") + "$") for f in fields]
 
 

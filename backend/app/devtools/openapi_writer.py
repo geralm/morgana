@@ -30,7 +30,9 @@ class OpenApiWriter:
             Path(f"{folder}/data").mkdir()
             try:
                 from app.main import create_app
-                return create_app()
+                app = create_app()
+                app.state.container.platform.single_process_guard.release()   # before the folder is deleted
+                return app
             finally:
                 for key, value in previous.items():
                     if value is None:

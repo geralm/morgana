@@ -35,3 +35,10 @@ class SingleProcessGuard:
             )
         self._lock = lock
         return Result.ok(None)
+
+    def release(self) -> None:
+        """Lets the store go, for a tool that builds the app only to read it (OpenApiWriter): Windows cannot
+        delete a folder holding a locked file."""
+        if self._lock is not None:
+            self._lock.release()
+            self._lock = None
