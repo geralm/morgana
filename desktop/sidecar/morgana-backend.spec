@@ -29,7 +29,7 @@ if web:
 models = os.environ.get("MORGANA_MODELS_DIR")
 # Provisioned but never read by the reader's settings (docingest's DoclingLoader, docling 2.104 defaults), left out
 # to keep the installer small: TableFormer runs in ACCURATE mode, picture classification is off, and RapidOCR runs
-# its ONNX models (the PyTorch copies are the same models). ~240 MB.
+# its ONNX models (the PyTorch copies are the same models). ~240 MB. The Docker image removes the same (backend/Dockerfile).
 UNUSED_MODELS = ("docling/docling-project--docling-models/model_artifacts/tableformer/fast/",
                  "docling/docling-project--DocumentFigureClassifier-v2.5/",
                  "docling/RapidOcr/torch/")
