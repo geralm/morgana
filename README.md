@@ -4,117 +4,80 @@
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/morgana-logo-dark.svg">
   <img alt="Morgana" src="docs/images/morgana-logo-light.svg" width="360">
 </picture>
-<br></br>
 
-**The problem**: Your receipts are all on paper. You'd like them digital, but spreadsheets like Excel take too much work, and you still can't easily see where your money goes.
+**Your receipts, invoices and voice notes, turned into clear records you can ask about in plain words.**
 
-**The solution**: Morgana turns the receipts, invoices and voice notes you already have into clear, trustworthy records you can question through a simple chat.
+<a href="https://github.com/geralm/morgana/releases/latest"><img alt="Download for macOS" src="https://img.shields.io/badge/Download_for_macOS-Apple_silicon-CE87D6?style=for-the-badge&logo=apple&logoColor=white&labelColor=100D14"></a>
+&nbsp;
+<a href="https://github.com/geralm/morgana/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/badge/Download_for_Windows-10_and_11-CE87D6?style=for-the-badge&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoNy41djcuNUgwek04LjUgMEgxNnY3LjVIOC41ek0wIDguNWg3LjVWMTZIMHpNOC41IDguNUgxNlYxNkg4LjV6Ii8+PC9zdmc+&labelColor=100D14"></a>
 
-Self-hosted · single owner · your data stays on your machine
+Free · runs on your computer · your data stays with you
 
 </div>
 
+<p align="center"><img alt="Asking Morgana how much was spent on health products: it answers €29.20 from the stored receipts" src="docs/images/morgana-chat.gif" width="760"></p>
+
 ## Install
 
-You only need **Docker** with Compose v2.
+### Mac (Apple silicon, macOS 14+)
 
-**1 · Get the code**
+1. Download `Morgana_<version>_aarch64.dmg`, open it, agree to the license and drag Morgana to **Applications**.
+2. Morgana isn't signed by Apple yet, so macOS calls it "damaged" the first time. Open **Terminal** once and run:
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/Morgana.app
+   ```
+3. Open Morgana.
+
+> [!NOTE]
+> Intel Macs aren't supported by the app yet. Use Docker below for now.
+
+### Windows 10 and 11 (64-bit)
+
+1. Download `Morgana_<version>_x64-setup.exe` and run it.
+2. If "Windows protected your PC" appears, click **More info › Run anyway**.
+3. Open Morgana from the Start menu.
+
+### Docker (Linux, Intel Macs, servers)
+
+You need [Docker](https://docs.docker.com/get-docker/) with Compose.
 
 ```sh
-git clone https://github.com/geralm/morgana.git morgana
-cd morgana
-```
-
-<sub>The repository is private: sign in to GitHub when asked (with a [token](https://github.com/settings/tokens) as the password), or run `gh auth login` first.</sub>
-
-**2 · Start it**
-
-```sh
+git clone https://github.com/geralm/morgana.git && cd morgana
 docker compose up --build -d
 ```
 
-**3 · Open it**
+Then open **<http://localhost:8080>**.
 
-Go to **<http://localhost:8080>** and follow the setup screen:
+> [!TIP]
+> Update: `git pull && docker compose up --build -d`. Stop: `docker compose down` (your data stays).
+> Never run `docker compose down -v`: it deletes your data. To use Morgana from your phone, put it behind HTTPS,
+> for example with `tailscale serve --bg 8080`.
 
-- enter your email and choose a password: you log in with them;
-- set your currency;
-- add an AI provider key, now or later in Settings.
+The first screen walks you through setup: your email and password, your currency, and your AI provider key.
 
-Already have a backup? Choose **Restore from a backup** on that screen instead.
+## FAQ
 
----
+**Why Morgana?**
+Keeping receipts is painful: paper piles up, photos get lost in WhatsApp, and spreadsheets take too much time.
+Send Morgana a photo, a PDF or a voice note, and ask in plain words: *"How much did I spend on food this month?"*
 
-## Everyday
+**Is it free?**
+Yes, Morgana is free, with no payments or subscriptions. You connect your own AI provider (OpenAI, Anthropic or a
+model you run yourself), and that provider charges you directly for what you use.
 
-| | |
-| --- | --- |
-| Stop | `docker compose down` (your data stays) |
-| Update | `git pull && docker compose up --build -d` |
-| Back up | **Settings › Backup and restore › Download a backup** |
-| Move to another machine | Install there, then **Restore from a backup** at setup |
+**Where is my data?**
+On your computer, or your own server with Docker. We never receive it. What you send to the assistant goes to the
+AI provider you chose, so pick one you trust.
 
-**Forgot your password?** On the server, set your email and a new password; every device is logged out:
+**How do I update?**
+The app tells you when a new version is out. Your data is backed up before the update and stays where it is.
 
-```sh
-docker compose stop backend
-docker compose run --rm backend python -m app.devtools set-login
-docker compose start backend
-```
-
-> [!WARNING]
-> Never run `docker compose down -v` or `docker volume rm`: they delete all your data.
-
-> [!NOTE]
-> Morgana serves plain HTTP. Beyond `localhost`, put it behind HTTPS: [Tailscale](#private-https-with-tailscale) below, or a reverse proxy (Caddy, Traefik, nginx).
+**How do I back up or move to another computer?**
+**Settings › Backup and restore › Download a backup**, then choose **Restore from a backup** when you set up the
+new install.
 
 ---
 
-## Private HTTPS with Tailscale
+> **Creator note:** Writing here is always the hardest thing. Enjoy Morgana!
 
-Reach Morgana from your phone or laptop at a private `https://…ts.net` address, with no ports opened to the internet.
-
-**1 · Once, in the [Tailscale admin console](https://login.tailscale.com/admin/dns):** enable **MagicDNS** and **HTTPS Certificates**.
-
-**2 · On the machine running Morgana:**
-
-```sh
-tailscale serve --bg 8080
-```
-
-If Tailscale runs in a container with `network_mode: host`, prefix the command with `docker exec <tailscale-container>`.
-
-**3 · Open** the address it prints, e.g. `https://<machine>.<tailnet>.ts.net`, from any device on your tailnet.
-
-**Optional · close plain HTTP.** In `docker-compose.yml`, set the frontend's port to `"127.0.0.1:8080:8080"`, then run `docker compose up -d`. Morgana then answers only through Tailscale and on the machine itself.
-
-<sub>Use `serve`, not `funnel`: funnel makes the app public. To turn it off: `tailscale serve --https=443 off`.</sub>
-
----
-
-## Architecture
-
-Where Morgana is heading: the target of the port now under way. Details and phases: [`docs/engineering/architecture.md`](docs/engineering/architecture.md).
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/target-architecture-dark.svg">
-  <img alt="Target architecture: web app, API, ledger, ingestion worker, agent, query engine, LLM gateway, sandbox runner, over a platform of database, object storage and outbox" src="docs/images/target-architecture.svg" width="760">
-</picture>
-
-## License and terms
-
-Morgana is **source-available**, not open source: you may download it, run it for yourself or your organization,
-read the code and change it. You may not sell it, offer it as a competing product or service, or use the Morgana name
-and logo for your own version.
-
-| File | What it covers |
-|---|---|
-| [`LICENSE.md`](LICENSE.md) | Functional Source License 1.1 (FSL-1.1-ALv2); each version also becomes Apache 2.0 two years after release |
-| [`TRADEMARKS.md`](docs/TRADEMARKS.md) | The Morgana name, logo and look |
-| [Terms of Use](frontend/src/legal/TERMS.md) | Your data, AI providers, feedback, no advice, no warranty. Creating an account accepts them |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to contribute, and the contribution agreement |
-| [`THIRD-PARTY-NOTICES.md`](docs/THIRD-PARTY-NOTICES.md) | The open-source packages Morgana uses, with their licenses |
-
----
-
-<sub>Product spec: [`docs/spec/`](docs/spec/README.md) · Engineering docs: [`docs/engineering/`](docs/engineering/README.md) · Contributors and coding agents: [`AGENTS.md`](AGENTS.md)</sub>
+<sub>Source-available under the [Functional Source License](LICENSE.md) · [Terms of Use](frontend/src/legal/TERMS.md) · [Contributing](CONTRIBUTING.md) · Docs for developers: [`docs/`](docs/engineering/README.md) and [`AGENTS.md`](AGENTS.md)</sub>

@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.composition.agent_module import AgentModule
@@ -102,11 +103,14 @@ def create_app() -> FastAPI:
         await container.chat_turns.wait_idle()
         await container.event_log.stop()
 
-    app = FastAPI(title="Finance Assistant", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app = FastAPI(title="Morgana", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     _logger.info("instance_ready", extra={"fields": {"store_open": container.instance_store.is_open()}})
     app.state.container = container
     for router in container.api.routers():
         app.include_router(router)
+    if container.config.web_dir is not None:
+        # The desktop build serves the web app itself (DL-181); mounted after the routes, so /api/* wins.
+        app.mount("/", StaticFiles(directory=container.config.web_dir, html=True), name="web")
     # Starlette runs the last-added middleware first: the setup gate, then the session guard.
     app.middleware("http")(container.api.session_guard)
     app.middleware("http")(container.api.setup_gate)

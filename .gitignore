@@ -25,3 +25,11 @@ frontend/public/fonts/
 
 # The instance's own settings for docker compose (e.g. APP_FEEDBACK_URL, DL-175); never committed
 .env
+
+# Desktop build output (DL-181)
+desktop/sidecar/build/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+
+# The owner's own notes on ideas for 1.0.0, never committed
+/1_0_0.md

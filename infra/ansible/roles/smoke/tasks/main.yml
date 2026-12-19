@@ -1,0 +1,16 @@
+- name: Smoke check on Windows
+  when: ansible_os_family == "Windows"
+  block:
+    - ansible.windows.win_copy:
+        src: "{{ playbook_dir }}/../../desktop/sidecar/smoke.py"
+        dest: 'C:\Users\{{ ansible_user }}\smoke.py'
+    - ansible.windows.win_command: '{{ check_python }} C:\Users\{{ ansible_user }}\smoke.py "{{ backend_exe }}"'
+      register: smoke
+    - ansible.builtin.debug: { var: smoke.stdout_lines }
+
+- name: Smoke check on macOS
+  when: ansible_os_family == "Darwin"
+  block:
+    - ansible.builtin.command: '{{ check_python }} "{{ playbook_dir }}/../../desktop/sidecar/smoke.py" "{{ backend_exe }}"'
+      register: smoke
+    - ansible.builtin.debug: { var: smoke.stdout_lines }

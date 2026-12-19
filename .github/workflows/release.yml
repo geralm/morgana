@@ -1,0 +1,74 @@
+# Stage 4 of 4, release (DL-181): a version tag (v1.2.0) builds the installers, writes their checksums and opens a
+# DRAFT GitHub Release. The `release` environment waits for the owner's approval before the draft is created, and
+# the owner publishes it. Tag a release only after its v*-rc.N passed deploy.yml.
+# Unsigned until the Apple and Windows signing accounts exist; the README says how to open an unsigned build.
+# The update files are signed with the updater key (secrets TAURI_SIGNING_PRIVATE_KEY and _PASSWORD, DL-182), and
+# latest.json tells the installed apps about this version once the release is published (drafts are not seen).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    if: ${{ !contains(github.ref_name, '-rc.') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The tag is the app's version (the updater compares the version inside the app with latest.json)
+        run: |
+          app="v$(jq -r .version desktop/src-tauri/tauri.conf.json)"
+          [ "$app" = "$GITHUB_REF_NAME" ] || { echo "::error::tag $GITHUB_REF_NAME but tauri.conf.json says $app"; exit 1; }
+
+  desktop:
+    needs: version
+    uses: ./.github/workflows/desktop-build.yml
+    with:
+      updater: true
+    secrets: inherit
+
+  draft:
+    needs: desktop
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: Morgana_*
+          path: built
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: update-*
+          path: update
+          merge-multiple: true
+      - name: Update files and latest.json
+        run: |
+          mkdir out && find built -type f \( -name "*.dmg" -o -name "*.exe" \) -exec cp {} out/ \;
+          version="${GITHUB_REF_NAME#v}"
+          mac="Morgana_${version}_aarch64.app.tar.gz"   # Tauri names it Morgana.app.tar.gz
+          cp update/Morgana.app.tar.gz "out/$mac"
+          exe="$(cd out && ls -- *-setup.exe)"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          jq -n --arg version "$version" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg notes "https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME" \
+            --arg mac_url "$base/$mac" --rawfile mac_sig update/Morgana.app.tar.gz.sig \
+            --arg exe_url "$base/$exe" --rawfile exe_sig "update/$exe.sig" \
+            '{version: $version, notes: $notes, pub_date: $date, platforms: {
+               "darwin-aarch64": {url: $mac_url, signature: $mac_sig},
+               "windows-x86_64": {url: $exe_url, signature: $exe_sig}}}' > out/latest.json
+          cat out/latest.json
+      - name: Checksums
+        run: cd out && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - name: Draft release
+        run: >-
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --draft
+          --title "Morgana $GITHUB_REF_NAME" --notes "Unsigned beta. See README, Install the desktop app."
+        env:
+          GH_TOKEN: ${{ github.token }}

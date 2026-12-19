@@ -9,7 +9,6 @@ from __future__ import annotations
 import io
 import json
 import os
-import resource
 import sys
 import traceback
 from typing import Any
@@ -22,7 +21,13 @@ class SandboxBootstrap:
     _BLOCKED_PREFIXES = ("socket.", "subprocess.", "ctypes.", "os.exec", "os.posix_spawn", "os.spawn", "os.fork",
                          "pty.", "webbrowser.", "urllib.", "http.", "ftplib.", "smtplib.", "telnetlib.")
     _BLOCKED = frozenset({"os.system", "os.forkpty", "os.kill", "os.killpg", "signal.pthread_kill", "sys.addaudithook",
-                          "sys.remote_exec"})
+                          "sys.remote_exec",
+                          # Windows: open a file with its program, start a process, write the registry or a hive
+                          # file (reading the local registry stays allowed: dateutil reads its time zones there)
+                          "os.startfile", "_winapi.CreateProcess", "_winapi.CreateJunction",
+                          "winreg.CreateKey", "winreg.SetValue", "winreg.DeleteKey", "winreg.DeleteValue",
+                          "winreg.SaveKey", "winreg.LoadKey", "winreg.DisableReflectionKey",
+                          "winreg.EnableReflectionKey"})
     _PATH_EVENTS = frozenset({"os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.chmod", "os.chown", "os.link",
                               "os.symlink", "os.truncate", "os.utime", "shutil.rmtree",
                               "shutil.copyfile", "shutil.move", "os.chdir", "os.chflags", "os.lchown"})
@@ -33,16 +38,24 @@ class SandboxBootstrap:
         self._work = os.path.realpath(os.getcwd())
         self._readable = tuple(os.path.realpath(p) for p in
                                {sys.prefix, sys.base_prefix, sys.exec_prefix, sys.base_exec_prefix,
-                                *[p for p in sys.path if p], "/usr/share/zoneinfo", "/usr/lib/locale"})
+                                *[p for p in sys.path if p], "/usr/share/zoneinfo", "/usr/lib/locale",
+                                # frozen into the desktop app (DL-181), imports read the archive in the executable
+                                *([sys.executable] if getattr(sys, "frozen", False) else [])})
         self._real_stdout = sys.stdout
 
     def main(self) -> None:
         request = json.loads(sys.stdin.read())
+        packages = request.get("packages") or []   # set by the parent only for a Windows venv (SubprocessSandbox)
+        sys.path.extend(packages)
+        self._readable += tuple(os.path.realpath(p) for p in packages)
         limits = request["limits"]
         with open("input.json", "w", encoding="utf-8") as f:   # before the limits: the tables are ours, not the code's
             json.dump(request["tables"], f)
         del request["tables"]
         self._limit(limits)
+        # Loaded before the hook, so the hook refuses every ctypes event: importing ctypes opens the running program
+        # (POSIX) or kernel32 (Windows), and numpy and pandas import it.
+        import ctypes  # noqa: F401
         sys.addaudithook(self._hook)
         captured = io.StringIO()
         sys.stdout = captured
@@ -64,16 +77,20 @@ class SandboxBootstrap:
         return self._answer(True, value, captured, limits, None, None)
 
     def _limit(self, limits: dict[str, Any]) -> None:
+        if sys.platform == "win32":
+            return   # no setrlimit: the parent has put this process in a Job Object with the limits (DL-181)
+        import resource
         cpu, memory, size = limits["cpu_seconds"], limits["memory_bytes"], limits["file_size_bytes"]
         resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
-        resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+        if sys.platform != "darwin":   # macOS refuses it; the parent watches the memory there (DL-181)
+            resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
         resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))   # no new processes or threads
 
     def _hook(self, event: str, args: tuple[Any, ...]) -> None:
-        if event == "ctypes.dlopen" and args == (None,):
-            return    # importing ctypes opens the running program itself (numpy and pandas do); nothing else of ctypes
+        if event == "winreg.ConnectRegistry" and args and args[0] is not None:
+            raise PermissionError(f"Not allowed in a custom calculation: {event}")   # another computer's registry
         if event in self._BLOCKED or event.startswith(self._BLOCKED_PREFIXES):
             raise PermissionError(f"Not allowed in a custom calculation: {event}")
         if event == "open":
@@ -102,9 +119,9 @@ class SandboxBootstrap:
 
     @staticmethod
     def _inside(path: str | bytes, root: str) -> bool:
-        text = os.fsdecode(path)
-        real = os.path.realpath(text)
-        return real == root or real.startswith(root.rstrip("/") + "/")
+        real = os.path.normcase(os.path.realpath(os.fsdecode(path)))
+        root = os.path.normcase(root)   # Windows paths compare without case
+        return real == root or real.startswith(root.rstrip(os.sep) + os.sep)
 
     @staticmethod
     def _describe(error: BaseException) -> str:

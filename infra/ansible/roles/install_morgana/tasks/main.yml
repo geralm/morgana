@@ -1,0 +1,50 @@
+# Installs `installer` the way a user would, silently, and sets `backend_exe` to the installed backend.
+- name: Install on Windows (current user, no administrator)
+  when: ansible_os_family == "Windows"
+  block:
+    - name: Copy the installer
+      ansible.windows.win_copy:
+        src: "{{ installer }}"
+        dest: 'C:\Users\{{ ansible_user }}\Downloads\morgana-setup.exe'
+    - name: Run it silently
+      ansible.windows.win_command: 'C:\Users\{{ ansible_user }}\Downloads\morgana-setup.exe /S'
+    - name: The installed backend
+      ansible.builtin.set_fact:
+        backend_exe: 'C:\Users\{{ ansible_user }}\AppData\Local\Morgana\backend\morgana-backend.exe'
+    - name: It is there
+      ansible.windows.win_stat:
+        path: "{{ backend_exe }}"
+      register: installed
+      failed_when: not installed.stat.exists
+
+# The disk image asks the user to agree to the license before it opens. Done as Homebrew does: declining must show
+# the license; a copy converted to a plain image (UDTO) carries no agreement and opens without asking.
+- name: Install on macOS (drag to Applications)
+  when: ansible_os_family == "Darwin"
+  vars:
+    plain_image: /tmp/morgana-plain.cdr
+  block:
+    - name: Opening the disk image asks to agree to the license
+      ansible.builtin.command: hdiutil attach -nobrowse -readonly -mountpoint /tmp/morgana-dmg "{{ installer }}"
+      args:
+        stdin: qn
+      register: declined
+      failed_when: declined.rc == 0 or "Functional Source License" not in declined.stdout
+      changed_when: false
+    - name: A copy without the agreement
+      ansible.builtin.command: hdiutil convert -quiet -format UDTO -o "{{ plain_image }}" "{{ installer }}"
+    - name: Mount it
+      ansible.builtin.command: hdiutil attach -nobrowse -readonly -mountpoint /tmp/morgana-dmg "{{ plain_image }}"
+    - name: Copy the app to Applications
+      ansible.builtin.command: ditto /tmp/morgana-dmg/Morgana.app "{{ ansible_env.HOME }}/Applications/Morgana.app"
+    # an app without a valid signature is "damaged" to Gatekeeper, with no Open Anyway; ad-hoc is valid
+    - name: Its signature is valid
+      ansible.builtin.command: codesign --verify --deep --strict "{{ ansible_env.HOME }}/Applications/Morgana.app"
+      changed_when: false
+    - name: Unmount
+      ansible.builtin.command: hdiutil detach /tmp/morgana-dmg
+    - name: Delete the copy
+      ansible.builtin.file: { path: "{{ plain_image }}", state: absent }
+    - name: The installed backend
+      ansible.builtin.set_fact:
+        backend_exe: "{{ ansible_env.HOME }}/Applications/Morgana.app/Contents/Resources/backend/morgana-backend"

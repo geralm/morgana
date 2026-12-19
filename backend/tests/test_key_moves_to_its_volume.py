@@ -4,6 +4,7 @@ Two different keys stop the start and both are kept. Real container and stores."
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 
 from app.config.bootstrap_config import BootstrapConfig
@@ -34,7 +35,8 @@ def test_key_moves_to_its_volume(tmp_path: Path) -> None:
     moved = _container(tmp_path, keys=tmp_path / "keys")
     assert moved.start().is_success
     assert (tmp_path / "keys" / "secret.key").read_bytes() == key
-    assert (tmp_path / "keys" / "secret.key").stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":   # Windows has no mode bits: the key is private through the user profile's permissions
+        assert (tmp_path / "keys" / "secret.key").stat().st_mode & 0o777 == 0o600
     assert not (tmp_path / "data" / "secret.key").exists()
     assert asyncio.run(moved.storage.get("documents/receipt.pdf")).value == DOCUMENT
     assert asyncio.run(moved.secrets.get("agent_api_key")).value == "sk-test-0123456789abcdef"

@@ -24,7 +24,7 @@ def test_key_is_masked_in_responses_files_and_logs(api, capfd: pytest.CaptureFix
     assert agent["api_key_masked"] == "sk-…9abcd"         # kept by the later save without a key (DL-45, DL-147)
 
     for path in api.data_dir.rglob("*"):
-        if path.is_file():
+        if path.is_file() and path.name != ".lock":   # the process id only; Windows refuses to read it while locked
             assert b"TESTKEY" not in path.read_bytes(), path.name
     captured = capfd.readouterr()
     assert "TESTKEY" not in captured.out + captured.err

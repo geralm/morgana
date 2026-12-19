@@ -28,7 +28,8 @@ class SandboxCheck:
              lambda r: r.error is SandboxError.IMPORT_REFUSED),
             ("runaway loop stopped", "while True:\n    pass",
              lambda r: r.error is SandboxError.TIMEOUT),
-            ("memory blow-up stopped", "x = bytearray(2 * 1024 ** 3)\nprint(1)",
+            # filled, not only reserved: macOS caps the memory in use, not the address space (DL-181)
+            ("memory blow-up stopped", "x = b'x' * (2 * 1024 ** 3)\nprint(1)",
              lambda r: r.error is SandboxError.MEMORY),
             ("network call refused",
              "import json\nimport pandas as pd\nprint(json.dumps(len(pd.read_csv('http://127.0.0.1:9/x.csv'))))",

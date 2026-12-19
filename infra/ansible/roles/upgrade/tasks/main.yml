@@ -1,0 +1,23 @@
+# previous → restore the backup → candidate → the same data. Windows test machines only (the Vagrant box).
+- name: Upgrade check on Windows
+  when: ansible_os_family == "Windows"
+  vars:
+    home: 'C:\Users\{{ ansible_user }}\morgana-upgrade-home'
+    check: 'C:\Users\{{ ansible_user }}\upgrade_check.py'
+    backup_copy: 'C:\Users\{{ ansible_user }}\backup.mor'
+  block:
+    - ansible.windows.win_copy: { src: "{{ playbook_dir }}/../upgrade_check.py", dest: "{{ check }}" }
+    - ansible.windows.win_copy: { src: "{{ backup }}", dest: "{{ backup_copy }}" }
+    - ansible.builtin.include_role: { name: install_morgana }
+      vars: { installer: "{{ previous }}" }
+    - ansible.windows.win_command: '{{ check_python }} {{ check }} before "{{ backend_exe }}" {{ home }} {{ backup_copy }}'
+      register: before
+    - ansible.builtin.include_role: { name: install_morgana }
+      vars: { installer: "{{ candidate }}" }
+    - ansible.windows.win_command: '{{ check_python }} {{ check }} after "{{ backend_exe }}" {{ home }}'
+      register: after
+    - ansible.builtin.debug: { msg: "{{ before.stdout_lines + after.stdout_lines }}" }
+  always:
+    - name: Delete the real data from the test machine
+      ansible.windows.win_file: { path: "{{ item }}", state: absent }
+      loop: ["{{ backup_copy }}", "{{ home }}"]

@@ -1,5 +1,6 @@
-# Walking skeleton (DL-168): every push gets a fast answer from lint, types and the critical tests.
-# The full suite and the images run on main, in candidate.yml.
+# Stage 1 of 4, build (DL-168, DL-181): every push gets a fast answer from lint, types, the critical tests, the
+# web app build and the desktop backend freezing. The full suite, the images and the installers run on main, in
+# staging.yml.
 name: ci
 
 on:
@@ -68,3 +69,29 @@ jobs:
       - name: Feedback relay tests (DL-176)
         working-directory: tools/feedback-relay
         run: node --test worker.test.mjs
+
+  desktop-sidecar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Web app
+        working-directory: frontend
+        run: corepack enable && pnpm install --frozen-lockfile && pnpm build
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      - name: Freeze the backend (without the reader, for speed)
+        working-directory: backend
+        run: >-
+          uv sync --frozen --group desktop &&
+          uv run --frozen pyinstaller ../desktop/sidecar/morgana-backend.spec --noconfirm --log-level WARN
+          --distpath ../desktop/sidecar/dist --workpath ../desktop/sidecar/build
+        env:
+          MORGANA_WEB_DIR: ${{ github.workspace }}/frontend/dist
+      - name: Smoke check (starts, serves the web app, one instance, sandbox)
+        run: python3 desktop/sidecar/smoke.py desktop/sidecar/dist/morgana-backend/morgana-backend

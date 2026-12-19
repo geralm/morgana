@@ -1,0 +1,72 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Morgana",
+  "version": "0.1.0",
+  "identifier": "io.github.geralm.morgana",
+  "build": {
+    "frontendDist": "../loading"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Morgana",
+        "width": 1200,
+        "height": 820,
+        "minWidth": 380,
+        "minHeight": 560,
+        "backgroundColor": "#100D14",
+        "theme": "Dark"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["dmg", "app", "nsis"],
+    "category": "Finance",
+    "shortDescription": "Your finance assistant",
+    "longDescription": "Morgana turns receipts, invoices and notes into reliable financial records and answers questions about them.",
+    "publisher": "geralm",
+    "copyright": "© geralm. Source-available under FSL-1.1-ALv2.",
+    "licenseFile": "../../LICENSE.md",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../sidecar/dist/morgana-backend/": "backend/"
+    },
+    "macOS": {
+      "minimumSystemVersion": "14.0",
+      "signingIdentity": "-",
+      "hardenedRuntime": false,
+      "dmg": {
+        "background": "../branding/dmg-background.png",
+        "windowSize": { "width": 660, "height": 400 },
+        "appPosition": { "x": 180, "y": 200 },
+        "applicationFolderPosition": { "x": 480, "y": 200 }
+      }
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "../branding/nsis-header.bmp",
+        "sidebarImage": "../branding/nsis-sidebar.bmp"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU3REU5QjRCMTY1MTE4MTcKUldRWEdGRVdTNXZlVnpnQ2xESjAyR1hXc0F1Q3M3dkhRci81NDV1aE12RlhENXJYWm1LN2thYnkK",
+      "endpoints": ["https://github.com/geralm/morgana/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

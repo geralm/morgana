@@ -32,7 +32,7 @@ class BackupUploads:
         path = self._directory / f"{secrets.token_hex(8)}.zip"
         size = 0
         try:
-            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
             with os.fdopen(descriptor, "wb") as out:
                 while chunk := await upload.read(self._CHUNK):
                     size += len(chunk)

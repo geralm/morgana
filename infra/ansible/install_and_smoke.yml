@@ -1,0 +1,9 @@
+# Staging (DL-181): install the built app on a clean machine and run the smoke check on what was installed.
+#   ansible-playbook install_and_smoke.yml -l windows -e installer=/path/Morgana_0.1.0_x64-setup.exe
+#   ansible-playbook install_and_smoke.yml -l local   -e installer=/path/Morgana_0.1.0_aarch64.dmg
+- hosts: all
+  gather_facts: true
+  roles:
+    - check_tools
+    - install_morgana
+    - smoke

@@ -1,0 +1,110 @@
+# The desktop installers (DL-181), built on each OS by staging.yml and release.yml: the web app, the backend
+# frozen with the document reader and its models, its smoke check, then the Tauri bundle (unsigned for now).
+name: desktop-build
+
+on:
+  workflow_call:
+    inputs:
+      windows_compression:
+        description: "NSIS compression: lzma (default, smallest .exe, ~15 min slower) or zlib (faster build, bigger .exe)"
+        type: string
+        default: lzma
+      updater:
+        description: "Also build the signed update files the installed apps download (release.yml, DL-182)"
+        type: boolean
+        default: false
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15          # Apple silicon; PyTorch ships no Intel-Mac build; the app still targets macOS 14+
+            bundle: dmg
+            exe: morgana-backend
+            installer: desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            update: desktop/src-tauri/target/release/bundle/macos/*.app.tar.gz*
+          - os: windows-2025      # pinned: windows-latest moves to a new image on its own
+            bundle: nsis
+            exe: morgana-backend.exe
+            installer: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            update: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe.sig   # the installer is the update
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+          enable-cache: true   # the downloaded packages, kept between runs; uv.lock changes start it again
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Web app
+        working-directory: frontend
+        run: corepack enable && pnpm install --frozen-lockfile && pnpm build
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      - name: Backend with the reader and the build tool
+        working-directory: backend
+        run: uv sync --frozen --group desktop --extra reader
+      - name: Sandbox limits on this OS (AD-14)
+        working-directory: backend
+        run: uv run --frozen python -m app.devtools sandbox-check
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: models
+        with:
+          path: ${{ runner.temp }}/models
+          # the models follow the locked packages and docingest's list of them
+          key: models-${{ runner.os }}-${{ hashFiles('backend/uv.lock', 'backend/libs/docingest/docingest/infrastructure/provisioning.py') }}
+      - name: Reader models (downloaded once, bundled; nothing is downloaded by the installed app)
+        if: steps.models.outputs.cache-hit != 'true'
+        working-directory: backend
+        run: uv run --frozen python -m docingest.infrastructure.provisioning "$RUNNER_TEMP/models" --lang spa,eng
+      - name: Freeze the backend
+        working-directory: backend
+        run: >-
+          uv run --frozen pyinstaller ../desktop/sidecar/morgana-backend.spec --noconfirm --log-level WARN
+          --distpath ../desktop/sidecar/dist --workpath ../desktop/sidecar/build
+        env:
+          MORGANA_WEB_DIR: ${{ github.workspace }}/frontend/dist
+          MORGANA_MODELS_DIR: ${{ runner.temp }}/models
+      - name: Smoke check of the frozen backend (also reads sample-receipt.pdf)
+        run: python desktop/sidecar/smoke.py "desktop/sidecar/dist/morgana-backend/${{ matrix.exe }}"
+      - name: Tauri bundle (unsigned)
+        working-directory: desktop
+        run: >-
+          corepack enable && pnpm install --frozen-lockfile && pnpm tauri build --bundles ${{ matrix.bundle }}
+          --config "{\"bundle\":{\"createUpdaterArtifacts\":$UPDATER,\"windows\":{\"nsis\":{\"compression\":\"$WINDOWS_COMPRESSION\"}}}}"
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+          WINDOWS_COMPRESSION: ${{ inputs.windows_compression }}
+          UPDATER: ${{ inputs.updater }}
+          # signs the update files; the apps check them against the public key in tauri.conf.json
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.updater && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.updater && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ matrix.installer }}
+          archive: false   # downloads as the .dmg / .exe itself, named after the file (Morgana_<version>_…)
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.updater
+        with:
+          name: update-${{ matrix.bundle }}
+          path: ${{ matrix.update }}
+          if-no-files-found: error
+          retention-days: 14

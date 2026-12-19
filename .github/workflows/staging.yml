@@ -1,0 +1,87 @@
+# Stage 2 of 4, staging (DL-168, DL-181): on main, the whole suite, then the server images and the desktop
+# installers; each installer is installed on a clean machine and smoke-checked there. Only a commit with all green
+# is a candidate. Stages: ci.yml (build) → staging.yml → deploy.yml (a v*-rc.N tag) → release.yml (a v* tag).
+name: staging
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Backend, all tests
+        working-directory: backend
+        run: uv sync --frozen && uv run --frozen pytest -q -p no:cacheprovider
+      - name: Frontend, all tests
+        working-directory: frontend
+        run: corepack enable && pnpm install --frozen-lockfile && pnpm test
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
+  desktop-os-tests:
+    uses: ./.github/workflows/backend-os-tests.yml
+
+  images:
+    needs: full-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Backend image
+        run: docker build -t morgana-backend:${{ github.sha }} backend
+      - name: Frontend image
+        run: docker build -t morgana-frontend:${{ github.sha }} frontend
+
+  desktop:
+    needs: [full-tests, desktop-os-tests]
+    uses: ./.github/workflows/desktop-build.yml
+    with:
+      windows_compression: zlib   # a faster test build; release.yml builds the smallest .exe (lzma)
+
+  installed:
+    needs: desktop
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            bundle: dmg
+            artifact: Morgana_*.dmg
+          - os: windows-2025
+            bundle: nsis
+            artifact: Morgana_*-setup.exe
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ matrix.artifact }}
+          path: installer
+          merge-multiple: true
+      - name: Install and smoke-check on macOS (the Ansible playbook, on this machine)
+        if: runner.os == 'macOS'
+        run: |
+          pipx install ansible-core==2.22.1
+          cd infra/ansible
+          ansible-galaxy collection install -r requirements.yml   # Ansible resolves every module, even skipped ones
+          ansible-playbook install_and_smoke.yml -l local -e installer="$(find "$GITHUB_WORKSPACE/installer" -name '*.dmg')"
+      - name: Install and smoke-check on Windows (what the playbook's Windows tasks do; Ansible cannot run on Windows)
+        if: runner.os == 'Windows'
+        run: |
+          "$(find installer -name '*-setup.exe')" //S
+          python desktop/sidecar/smoke.py "$LOCALAPPDATA/Morgana/backend/morgana-backend.exe"

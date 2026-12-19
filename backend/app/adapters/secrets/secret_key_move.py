@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from pathlib import Path
 
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -46,12 +47,14 @@ class SecretKeyMove:
         self._target.parent.mkdir(parents=True, exist_ok=True)
         temporary = self._target.with_name(self._target.name + ".tmp")
         temporary.unlink(missing_ok=True)   # left by a move interrupted before the rename
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
         with os.fdopen(descriptor, "wb") as handle:
             handle.write(key)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, self._target)
+        if sys.platform == "win32":
+            return   # Windows cannot open a folder to flush it; NTFS journals the rename itself
         folder = os.open(self._target.parent, os.O_RDONLY)
         try:
             os.fsync(folder)

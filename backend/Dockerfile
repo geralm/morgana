@@ -37,7 +37,13 @@ COPY --from=deps /app/.venv /app/.venv
 
 # docingest models, downloaded once at build time (architecture.md §2, DL-54): Tesseract spa/eng and
 # Docling's layout, table and RapidOCR models. Nothing is downloaded at runtime; offline mode is forced.
+# Removed, unused by the reader's settings (the desktop app leaves out the same, desktop/sidecar/morgana-backend.spec):
+# TableFormer's fast mode (the accurate mode runs), the picture classifier (off) and RapidOCR's PyTorch copies
+# (RapidOCR runs on onnxruntime).
 RUN python -m docingest.infrastructure.provisioning /opt/models --lang spa,eng \
+ && rm -rf /opt/models/docling/docling-project--docling-models/model_artifacts/tableformer/fast \
+           /opt/models/docling/docling-project--DocumentFigureClassifier-v2.5 \
+           /opt/models/docling/RapidOcr/torch \
  && chmod -R a+rX /opt/models
 ENV HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1
