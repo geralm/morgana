@@ -30,3 +30,6 @@ frontend/public/fonts/
 desktop/sidecar/build/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+
+# The owner's own notes on ideas for 1.0.0, never committed
+/1_0_0.md
