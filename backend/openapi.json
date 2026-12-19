@@ -2876,11 +2876,16 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "recommended": {
+            "title": "Recommended",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
-          "accepts_images"
+          "accepts_images",
+          "recommended"
         ],
         "title": "ModelOption",
         "type": "object"

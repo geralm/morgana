@@ -110,10 +110,12 @@ class IEmbedder(Protocol):
 @dataclass(frozen=True)
 class ModelOption:
     """One model a provider offers for a key (owner testing note 2, DL-143). `accepts_images` is what the provider's
-    own model information says: True or False, or None when it says nothing (never guessed, DL-144)."""
+    own model information says: True or False, or None when it says nothing (never guessed, DL-144). `recommended`
+    marks the model Morgana suggests for this provider (DL-184)."""
 
     id: str
     accepts_images: bool | None = None
+    recommended: bool = False
 
 
 class IModelCatalog(Protocol):

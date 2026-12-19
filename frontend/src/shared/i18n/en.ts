@@ -64,6 +64,8 @@ export const en = {
   "provider.modelsNeedKey": "Enter the API key to choose from the provider's models.",
   "provider.modelsNeedEndpoint": "Enter the endpoint URL to choose from its models.",
   "provider.modelImages": "reads images",
+  "provider.modelSuggested": "We suggest this model: it works well with Morgana. You can choose another.",
+  "provider.modelRecommended": "recommended",
   "provider.apiKey": "API key",
   "provider.apiKeyKeep": "Saved key: {masked}. Leave empty to keep it, or type a new one to replace it.",
   "provider.apiKeyWillSave": "Will be saved as {masked}.",

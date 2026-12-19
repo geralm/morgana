@@ -51,6 +51,7 @@ export interface CapabilityBody {
 export interface ModelOption {
   id: string;
   accepts_images: boolean | null;
+  recommended?: boolean;   // DL-184: the model Morgana suggests for this provider
 }
 
 export interface CapabilityView {

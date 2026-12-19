@@ -66,6 +66,8 @@ export const es: Messages = {
   "provider.modelsNeedKey": "Introduce la clave API para elegir entre los modelos del proveedor.",
   "provider.modelsNeedEndpoint": "Introduce la URL del endpoint para elegir entre sus modelos.",
   "provider.modelImages": "lee imágenes",
+  "provider.modelSuggested": "Te recomendamos este modelo: funciona bien con Morgana. Puedes elegir otro.",
+  "provider.modelRecommended": "recomendado",
   "provider.apiKey": "Clave de API",
   "provider.apiKeyKeep": "Clave guardada: {masked}. Déjala vacía para conservarla o escribe una nueva para sustituirla.",
   "provider.apiKeyWillSave": "Se guardará como {masked}.",

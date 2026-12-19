@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import logging
 from typing import Any
 
@@ -7,6 +8,7 @@ from anthropic import AsyncAnthropic
 from openai import AsyncOpenAI
 
 from app.adapters.llm.provider_gate import ProviderGate
+from app.adapters.llm.recommended_models import RecommendedModels
 from app.domain.models.enums import ProviderKind
 from app.ports.llm import ModelOption
 from app.shared.result import ErrorDetail, ErrorType, Result
@@ -27,6 +29,7 @@ class ProviderModelCatalog:
 
     def __init__(self, gate: ProviderGate) -> None:
         self._gate = gate
+        self._recommended = RecommendedModels()
 
     async def models(self, provider: ProviderKind, api_key: str | None,
                      endpoint: str | None) -> Result[list[ModelOption], ErrorDetail]:
@@ -46,7 +49,8 @@ class ProviderModelCatalog:
             return Result.fail(ErrorType.INTERNAL_ERROR, ErrorDetail(
                 "models_unavailable", "The provider's model list could not be loaded. Type the model name instead.",
                 {"retryable": ProviderGate.retryable(error)}))
-        return Result.ok(sorted(found, key=lambda m: m.id))
+        return Result.ok(sorted((dataclasses.replace(m, recommended=self._recommended.is_recommended(provider, m.id))
+                                 for m in found), key=lambda m: m.id))
 
     async def _openai_compatible(self, api_key: str | None, endpoint: str | None) -> list[ModelOption]:
         client = AsyncOpenAI(api_key=api_key or "not-needed", base_url=endpoint or None,
