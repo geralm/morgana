@@ -61,5 +61,12 @@
         "sidebarImage": "../branding/nsis-sidebar.bmp"
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU3REU5QjRCMTY1MTE4MTcKUldRWEdGRVdTNXZlVnpnQ2xESjAyR1hXc0F1Q3M3dkhRci81NDV1aE12RlhENXJYWm1LN2thYnkK",
+      "endpoints": ["https://github.com/geralm/morgana/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

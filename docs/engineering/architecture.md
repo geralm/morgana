@@ -27,6 +27,7 @@ Decided, and applied by the port phases below. A phase marked done is reflected 
 | DL-178 | 👍/👎 on replies, a content-free metric per reply, anonymous usage details with feedback when ticked (§1, docs/DIAGNOSTICS.md) | done |
 | DL-180 | Setup: welcome, how to start, account with currency and time zone lists, one AI step with an optional photo model on the same key | done |
 | DL-181 | Desktop app (Tauri shell, backend as sidecar, no Docker), the tab named Morgana with its mark, a four-stage pipeline (§1) | in progress |
+| DL-182 | Desktop updates (the shell offers a newer published version; the database is copied first), the deploy stage prepared and switched off | in progress |
 | DL-173 | Users log in with email and password; identities per login method; `set-login` as the way back in (§5) | done |
 | DL-172 | One dark brand theme with gradients; every colour, shape and font in `theme/theme.css`; Satoshi served from a local, git-ignored folder | 4b, done |
 
@@ -55,7 +56,7 @@ finance-assistant/
 ├── AGENTS.md
 ├── docker-compose.yml
 ├── docs/spec/
-├── desktop/                       # the desktop app (DL-181): Tauri shell (src-tauri/), loading screen, branding
+├── desktop/                       # the desktop app (DL-181): Tauri shell (src-tauri/, updater DL-182), loading screen, branding
 │   └── sidecar/                   #   images, the backend's PyInstaller recipe and smoke.py
 ├── infra/                         # test machines (Vagrantfile), Ansible playbooks, upgrade_check.py (DL-181)
 ├── backend/
@@ -67,7 +68,8 @@ finance-assistant/
 │       ├── main.py                # create_app() + Container: builds the context modules in order
 │       ├── composition/           # one module per context: Platform, Ledger, Intake, Insights, Agent, Api
 │       ├── desktop/               # `python -m app.desktop`: the desktop app's sidecar; app-data folders, one instance,
-│       │                          #   127.0.0.1 on a free port, serves the web app itself (APP_WEB_DIR) (DL-181)
+│       │                          #   127.0.0.1 on a free port, serves the web app itself (APP_WEB_DIR) (DL-181);
+│       │                          #   copies the database before a new version opens it (DL-182)
 │       ├── shared/                # Result, ErrorType, ErrorDetail, TextNormalizer, Clock, IdGenerator (conventions.md)
 │       ├── config/                # settings model, instance setup state
 │       ├── domain/

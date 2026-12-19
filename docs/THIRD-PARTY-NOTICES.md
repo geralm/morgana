@@ -176,9 +176,10 @@ Besides the backend and frontend packages above:
 - **Python 3.11** (Python Software Foundation License): the interpreter, frozen with the backend.
 - **PyInstaller bootloader** (GPL-2.0 with the bootloader exception): the exception allows shipping the frozen app
   under any license. PyInstaller itself is a build tool and is not shipped.
-- **Tauri and 377 Rust crates** of the shell (`desktop/src-tauri/Cargo.lock`): MIT, Apache-2.0, BSD-3-Clause,
+- **Tauri and 440 Rust crates** of the shell (`desktop/src-tauri/Cargo.lock`): MIT, Apache-2.0, BSD-3-Clause,
   Zlib, ISC, Unicode-3.0, Unlicense or CC0, mostly dual MIT OR Apache-2.0. Five are MPL-2.0 and used unchanged:
-  cssparser, cssparser-macros, dtoa-short, option-ext, selectors. r-efi is taken under MIT.
+  cssparser, cssparser-macros, dtoa-short, option-ext, selectors. r-efi is taken under MIT. webpki-root-certs
+  (the root certificates the updater trusts, from Mozilla) is CDLA-Permissive-2.0.
   List them: `cargo metadata --format-version 1 --locked` in `desktop/src-tauri` (each package's `license`).
 
 Regenerate after changing dependencies: see AGENTS.md › Commands, "Third-party notices".

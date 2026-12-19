@@ -1,6 +1,7 @@
 // The Morgana desktop shell (DL-181). It starts the bundled backend (`backend/morgana-backend`, the frozen
 // `python -m app.desktop`), shows the loading screen until the backend answers `/api/health`, then opens the web
 // app the backend serves on 127.0.0.1. Quitting stops the backend, so it never outlives the window.
+// Once the app is open it offers a newer published version, if there is one (DL-182).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::io::{BufRead, BufReader};
@@ -11,6 +12,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use tauri::{Manager, RunEvent, Url, WebviewWindow};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_updater::UpdaterExt;
 
 /// The running backend, stopped on exit.
 struct Backend(Mutex<Option<Child>>);
@@ -19,6 +22,8 @@ const START_TIMEOUT: Duration = Duration::from_secs(120); // the document reader
 
 fn main() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Backend(Mutex::new(None)))
         .setup(|app| {
             let window = app.get_webview_window("main").expect("the main window is configured");
@@ -46,6 +51,8 @@ fn main() {
 fn start_backend(handle: tauri::AppHandle, window: WebviewWindow, executable: std::path::PathBuf) {
     let mut command = Command::new(&executable);
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::inherit());
+    // the first start of a new version copies the database before opening it (app/desktop/upgrade_backup.py)
+    command.env("MORGANA_VERSION", handle.package_info().version.to_string());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -77,6 +84,9 @@ fn start_backend(handle: tauri::AppHandle, window: WebviewWindow, executable: st
     if line == "MORGANA_RUNNING" {
         return problem(&window, "Morgana is already open in another window.");
     }
+    if line == "MORGANA_BACKUP_FAILED" {
+        return problem(&window, "Morgana could not back up your data before opening this version, so it did not open it. Check that the disk has free space, then open Morgana again.");
+    }
     let Some(port) = line.strip_prefix("MORGANA_PORT=").and_then(|p| p.parse::<u16>().ok()) else {
         return problem(&window, "Morgana's engine stopped while starting. Please open Morgana again.");
     };
@@ -86,6 +96,7 @@ fn start_backend(handle: tauri::AppHandle, window: WebviewWindow, executable: st
         if healthy(port) {
             let url = Url::parse(&format!("http://127.0.0.1:{port}/")).expect("a valid local address");
             let _ = window.navigate(url);
+            offer_update(&handle);
             return;
         }
         if exited(&handle) {
@@ -114,11 +125,45 @@ fn healthy(port: u16) -> bool {
 fn exited(handle: &tauri::AppHandle) -> bool {
     let state = handle.state::<Backend>();
     let mut backend = state.0.lock().unwrap();
-    backend.as_mut().map_or(true, |child| !matches!(child.try_wait(), Ok(None)))
+    backend.as_mut().is_none_or(|child| !matches!(child.try_wait(), Ok(None)))
+}
+
+/// Offers a newer published version (DL-182). "Install now" downloads it, stops the backend, installs it and opens
+/// Morgana again; the new version's backend copies the database before opening it. Offline, or no newer version:
+/// nothing is shown. The update is checked against the public key in tauri.conf.json before it is installed.
+fn offer_update(handle: &tauri::AppHandle) {
+    let Ok(updater) = handle.updater() else { return };
+    let Ok(Some(update)) = tauri::async_runtime::block_on(updater.check()) else { return };
+    let install = handle
+        .dialog()
+        .message(format!(
+            "Morgana {} is available (you have {}).\n\nYour data stays where it is, and a copy is kept before the new version opens it.",
+            update.version, update.current_version
+        ))
+        .title("Update available")
+        .buttons(MessageDialogButtons::OkCancelCustom("Install now".into(), "Later".into()))
+        .blocking_show();
+    if !install {
+        return;
+    }
+    let Ok(bytes) = tauri::async_runtime::block_on(update.download(|_, _| {}, || {})) else {
+        return warn(handle, "The update could not be downloaded. Morgana will offer it again next time.");
+    };
+    if let Some(child) = handle.state::<Backend>().0.lock().unwrap().take() {
+        stop(child); // its files are replaced, and the new version's backend opens the data
+    }
+    if update.install(bytes).is_err() {
+        warn(handle, "The update could not be installed. Morgana opens again with the version you have.");
+    }
+    handle.restart(); // macOS; on Windows install() hands over to the installer, which opens the new version
+}
+
+fn warn(handle: &tauri::AppHandle, text: &str) {
+    handle.dialog().message(text).title("Update").kind(MessageDialogKind::Warning).blocking_show();
 }
 
 fn problem(window: &WebviewWindow, text: &str) {
-    let _ = window.eval(&format!("window.morganaProblem({text:?})"));
+    let _ = window.eval(format!("window.morganaProblem({text:?})"));
 }
 
 /// Asks the backend to stop (it finishes the request in hand and closes the database), then makes sure it did.
