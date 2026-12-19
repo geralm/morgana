@@ -31,6 +31,7 @@ export function OverviewTab({ onReview, onUnprocessed }: { onReview: () => void;
   const [products, setProducts] = useState<QueryAnswer | null>(null);
   const [shops, setShops] = useState<QueryAnswer | null>(null);
   const [changes, setChanges] = useState<QueryAnswer | null>(null);
+  const [allTime, setAllTime] = useState<QueryAnswer | null>(null);
   const [counts, setCounts] = useState<{ reviews: number; unprocessed: number }>({ reviews: 0, unprocessed: 0 });
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -42,13 +43,14 @@ export function OverviewTab({ onReview, onUnprocessed }: { onReview: () => void;
     }
     const current = trend.data.rows[trend.data.rows.length - 1] as { start: string; end: string };
     const range = { date_from: current.start, date_to: current.end };
-    const [byCategory, byProduct, byShop, changed] = await Promise.all([
+    const [byCategory, byProduct, byShop, changed, everything] = await Promise.all([
       services.analysis.spending({ ...range, group_by: "top_category" }),
       services.analysis.rank({ ...range, by: "product", metric: "amount", top_n: TOP }),
       services.analysis.spending({ ...range, group_by: "merchant" }),
       services.analysis.priceChanges({ top_n: TOP }),
+      services.analysis.spending({}),   // DL-184: every counted expense, with no date range
     ]);
-    const failed = [byCategory, byProduct, byShop, changed].find((r) => !r.ok);
+    const failed = [byCategory, byProduct, byShop, changed, everything].find((r) => !r.ok);
     if (failed && !failed.ok) {
       setError(failed.error);
       return;
@@ -59,6 +61,7 @@ export function OverviewTab({ onReview, onUnprocessed }: { onReview: () => void;
     if (byProduct.ok) setProducts(byProduct.data);
     if (byShop.ok) setShops(byShop.data);
     if (changed.ok) setChanges(changed.data);
+    if (everything.ok) setAllTime(everything.data);
   }, [services]);
   const loadCounts = useCallback(async () => {
     const [reviews, unprocessed] = await Promise.all([services.review.list(), services.unprocessed.list("open")]);
@@ -90,6 +93,8 @@ export function OverviewTab({ onReview, onUnprocessed }: { onReview: () => void;
           <p className="stat-value">{total === null || !months ? "…" : money.fromMinor(total, months.currency)}</p>
           <small className="muted">{i18n.t("chart.basis.net")}
             {pending > 0 && <> · {i18n.t("chart.pending", { count: pending })}</>}</small>
+          {allTime && <small className="muted all-time">{i18n.t("overview.allTime", {
+            total: money.fromMinor(Number(allTime.totals.amount_minor ?? 0), allTime.currency) })}</small>}
         </section>
         <button type="button" className="stat" onClick={onReview}>
           <h2>{i18n.t("overview.reviews")}</h2>
@@ -101,7 +106,7 @@ export function OverviewTab({ onReview, onUnprocessed }: { onReview: () => void;
         </button>
       </div>
       {months && <SimpleChart chart={charts.perPeriod(months, i18n.t("overview.trend"), "line")} />}
-      {month && month.rows.length > 0 && <SimpleChart chart={charts.perGroup(month, i18n.t("overview.byCategory"))} />}
+      {month && month.rows.length > 0 && <SimpleChart chart={charts.perGroup(month, i18n.t("overview.byCategory"), undefined, i18n.t("movement.noCategory"))} />}
       {month && month.rows.length === 0 && <p className="muted">{i18n.t("overview.nothingThisMonth")}</p>}
       <div className="overview-grid">
         {products && products.rows.length > 0 && (

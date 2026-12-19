@@ -387,6 +387,7 @@ table.usage th, table.usage td { text-align: left; padding: 0.35rem 0.25rem; bor
 .movement-side { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
 .amount.in { color: var(--positive); }
 .pending-flag, .pending-value dd, .pending-value { color: var(--warning); }
+.hero-stat .all-time { display: block; margin-top: 0.25rem; font-size: 0.8rem; }
 .status-row { margin: 0.75rem 0; gap: 0.5rem; flex-wrap: wrap; }
 .completion { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.35rem; }
 .completion-track { flex: 1; max-width: 12rem; height: 4px; border-radius: var(--radius-pill); background: var(--border); overflow: hidden; }

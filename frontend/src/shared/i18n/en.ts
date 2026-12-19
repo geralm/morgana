@@ -331,6 +331,7 @@ export const en = {
   "danger.deleting": "Deleting…",
   "danger.cancel": "Cancel",
   "overview.thisMonth": "Spent this month",
+  "overview.allTime": "Total spent so far: {total}",
   "overview.reviews": "To review",
   "overview.unprocessed": "Not processed",
   "overview.byCategory": "This month by category",

@@ -334,6 +334,7 @@ export const es: Messages = {
   "danger.deleting": "Borrando…",
   "danger.cancel": "Cancelar",
   "overview.thisMonth": "Gastado este mes",
+  "overview.allTime": "Gasto total hasta hoy: {total}",
   "overview.reviews": "Por revisar",
   "overview.unprocessed": "Sin procesar",
   "overview.byCategory": "Este mes por categoría",
