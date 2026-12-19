@@ -3,7 +3,8 @@
     python smoke.py <path to morgana-backend executable>
 
 It runs the backend on a throwaway home folder and checks that it starts, serves the web app and the API, keeps
-to one instance and runs a calculation in its sandbox. Exit 0 = all pass. Standard library only.
+to one instance and runs a calculation in its sandbox; a build with the reader's models also reads
+sample-receipt.pdf (read_check.py). Exit 0 = all pass. Standard library only.
 """
 from __future__ import annotations
 
@@ -40,6 +41,7 @@ class BackendSmoke:
                     self._check_http(port)
                     self._check_single_instance(env)
                 self._check_sandbox(env, home)
+                self._check_reader(env)
             finally:
                 server.terminate()
                 try:
@@ -131,6 +133,25 @@ class BackendSmoke:
             print("ok   the sandbox runs a pandas calculation")
         else:
             self._failures.append(f"sandbox: {envelope.get('error')} {envelope.get('detail')}")
+
+    def _check_reader(self, env: dict[str, str]) -> None:
+        if next(self._executable.parent.rglob("models/docling"), None) is None:
+            print("skip the reader: this build has no models")
+            return
+        here = Path(__file__).resolve().parent
+        child = subprocess.run([str(self._executable), "--sandbox", str(here / "read_check.py")],
+                               env=dict(env, MORGANA_READ_CHECK_PDF=str(here / "sample-receipt.pdf")),
+                               capture_output=True, text=True, timeout=300)
+        lines = child.stdout.strip().splitlines()
+        try:
+            answer = json.loads(lines[-1]) if lines else {}
+        except ValueError:
+            answer = {}
+        if answer.get("ok"):
+            print("ok   the reader reads a PDF")
+        else:
+            detail = answer.get("detail") or f"exit {child.returncode} {child.stderr[-500:]!r}"
+            self._failures.append(f"reader: {detail}")
 
 
 if __name__ == "__main__":
