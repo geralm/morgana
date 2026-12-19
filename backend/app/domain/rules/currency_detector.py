@@ -38,11 +38,13 @@ class CurrencyDetector:
         "฿": "THB", "₫": "VND", "₱": "PHP", "₴": "UAH", "₦": "NGN", "R$": "BRL", "US$": "USD", "U$S": "USD",
         "C$": "CAD", "CA$": "CAD", "A$": "AUD", "AU$": "AUD", "NZ$": "NZD", "MX$": "MXN", "HK$": "HKD",
         "S$": "SGD", "zł": "PLN", "Kč": "CZK", "Ft": "HUF", "lei": "RON", "CHF": "CHF", "Fr.": "CHF",
+        "₡": "CRC",
     }
     _SHARED = {
         "$": {"USD", "MXN", "CAD", "AUD", "NZD", "ARS", "CLP", "COP", "UYU", "HKD", "SGD", "TWD", "DOP", "CUP"},
         "kr": {"SEK", "NOK", "DKK", "ISK"},
         "¥": {"JPY", "CNY"},
+        "¢": {"CRC"},   # Costa Rican receipts print the colón as the cent sign
     }
     _CODE = re.compile(r"(?<![A-Za-z])([A-Z]{3})(?![A-Za-z])")
     _NUMBER = r"\d(?:[\d.,' ]*\d)?"
