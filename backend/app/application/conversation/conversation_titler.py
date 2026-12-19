@@ -9,7 +9,7 @@ from app.domain.models.events import DomainEvent, EventType
 from app.domain.rules.card_number_masker import CardNumberMasker
 from app.ports.events import IEventBus
 from app.ports.llm import ContentPart, IAgentLLMResolver
-from app.shared.result import ErrorDetail, Result
+from app.shared.result import ErrorDetail, ErrorType, Result
 
 
 class _Title(BaseModel):
@@ -51,6 +51,22 @@ class ConversationTitler:
         await self._events.publish(DomainEvent(EventType.CONVERSATION_UPDATED,
                                                {"conversation_id": saved.value.id, "title": title}))
         return Result.ok(title)
+
+    async def rename(self, title: str) -> Result[str, ErrorDetail]:
+        """DL-184: the owner names the current conversation; the name is masked (INV-10) and at most 60 characters."""
+        name = " ".join(self._masker.mask(title).split())[:self.MAX_LENGTH]
+        if not name:
+            return Result.fail(ErrorType.VALIDATION_ERROR, ErrorDetail(
+                "invalid_input", "Write a name for the conversation.", {"fields": {"title": "required"}}))
+        current = await self._conversations.current()
+        if not current.is_success:
+            return current.propagate()
+        saved = await self._conversations.set_title(current.value, name)
+        if not saved.is_success:
+            return saved.propagate()
+        await self._events.publish(DomainEvent(EventType.CONVERSATION_UPDATED,
+                                               {"conversation_id": saved.value.id, "title": name}))
+        return Result.ok(name)
 
     async def _ask(self, message: str) -> str | None:
         agent = await self._agent_llm.resolve()

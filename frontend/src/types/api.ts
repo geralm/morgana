@@ -188,6 +188,7 @@ export interface AttachedFile {
   mime_type: string;
   kind: "photo" | "pdf" | "voice";
   kept?: boolean;   // false: a non-financial input whose file was not kept (FR-CAP-4, DL-96)
+  size_bytes?: number | null;   // DL-184: shown on the file card
 }
 
 /** An input, or part of one, that could not be processed (FR-ERR-2, `GET /api/unprocessed`). */

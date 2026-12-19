@@ -22,6 +22,11 @@ export class MessagesApi {
     return this.client.get("/conversations/current");
   }
 
+  /** DL-184: the owner renames the current conversation. */
+  rename(title: string): Promise<ApiResult<ConversationView>> {
+    return this.client.put("/conversations/current/title", { title });
+  }
+
   /** DL-178: 👍/👎 on a reply; null clears it. */
   rate(messageId: string, rating: Rating | null, reason: RatingReason | null = null): Promise<ApiResult<unknown>> {
     return this.client.put(`/messages/${encodeURIComponent(messageId)}/rating`, { rating, reason });

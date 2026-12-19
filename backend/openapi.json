@@ -483,6 +483,17 @@
           "mime_type": {
             "title": "Mime Type",
             "type": "string"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
           }
         },
         "required": [
@@ -490,7 +501,8 @@
           "filename",
           "mime_type",
           "kind",
-          "kept"
+          "kept",
+          "size_bytes"
         ],
         "title": "AttachedFile",
         "type": "object"
@@ -5518,6 +5530,20 @@
         "title": "TermsBody",
         "type": "object"
       },
+      "TitleBody": {
+        "properties": {
+          "title": {
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "TitleBody",
+        "type": "object"
+      },
       "UnprocessedClosed": {
         "additionalProperties": false,
         "properties": {
@@ -7509,6 +7535,57 @@
           }
         },
         "summary": "Current",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
+    "/api/conversations/current/title": {
+      "put": {
+        "operationId": "rename_api_conversations_current_title_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Rename",
         "tags": [
           "conversations"
         ]

@@ -109,7 +109,7 @@ class ApiModule:
                                                 self.account, CurrencyCatalog(), mapper)
         self.auth_controller = AuthController(self.password_login, self.auth, self.session_cookie, mapper)
         self.me_controller = MeController(self.account, mapper)
-        self.conversations_controller = ConversationsController(intake.conversations, mapper)   # DL-175
+        self.conversations_controller = ConversationsController(intake.conversations, intake.conversation_titler, mapper)   # DL-175
         self.feedback_controller = FeedbackController(
             FeedbackSender(HttpFeedbackRelay(p.config.feedback_url), CardNumberMasker(),   # DL-175
                            DiagnosticsReport(p.unit_of_work_factory, p.clock)), mapper)   # DL-178
