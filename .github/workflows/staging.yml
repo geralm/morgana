@@ -31,6 +31,25 @@ jobs:
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
+  desktop-os-tests:
+    # The backend suite on the desktop systems: the sandbox, file locks, paths and permissions differ there (DL-181).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+      - name: Backend, all tests
+        run: uv sync --frozen && uv run --frozen pytest -q -p no:cacheprovider
+
   images:
     needs: full-tests
     runs-on: ubuntu-latest
@@ -42,7 +61,7 @@ jobs:
         run: docker build -t morgana-frontend:${{ github.sha }} frontend
 
   desktop:
-    needs: full-tests
+    needs: [full-tests, desktop-os-tests]
     uses: ./.github/workflows/desktop-build.yml
     with:
       windows_compression: zlib   # a faster test build; release.yml builds the smallest .exe (lzma)
