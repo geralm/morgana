@@ -66,8 +66,9 @@ fn start_backend(handle: tauri::AppHandle, window: WebviewWindow, executable: st
     // the first start of a new version copies the database before opening it (app/desktop/upgrade_backup.py)
     command.env("MORGANA_VERSION", handle.package_info().version.to_string());
     // The feedback relay's address is public (the Discord webhook stays a secret of the relay, DL-175), so the build
-    // bakes it in (DL-184). An APP_FEEDBACK_URL already in the environment wins, as the child inherits it.
-    if let (Some(url), None) = (option_env!("MORGANA_FEEDBACK_URL"), std::env::var_os("APP_FEEDBACK_URL")) {
+    // bakes in APP_FEEDBACK_URL, the name the backend reads (DL-184, DL-185). One set where Morgana runs wins, as the
+    // child inherits it.
+    if let (Some(url), None) = (option_env!("APP_FEEDBACK_URL"), std::env::var_os("APP_FEEDBACK_URL")) {
         if !url.is_empty() {
             command.env("APP_FEEDBACK_URL", url);
         }
